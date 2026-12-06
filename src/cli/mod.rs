@@ -105,8 +105,8 @@ struct ServeArgs {
     /// 8777].
     #[arg(long)]
     port: Option<u16>,
-    /// The address to listen on: 127.0.0.1, ::1 or localhost, as there is no sign-in yet
-    /// [default: $SHAPE_BIND, else 127.0.0.1].
+    /// The address to listen on: 127.0.0.1, ::1 or localhost unless sign-in is on (the
+    /// OIDC_... variables) [default: $SHAPE_BIND, else 127.0.0.1].
     #[arg(long)]
     bind: Option<String>,
     /// The address browsers use [default: $SHAPE_PUBLIC_URL, else http://localhost:<port>].
@@ -123,8 +123,11 @@ fn env_value(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
-/// Starts the service with the options given, else the environment, else the defaults.
+/// Starts the service with the options given, else the environment, else the defaults. Sign-in
+/// is on when the environment names a provider (`OIDC_...`, see `shape::service::auth`).
 fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
+    let sign_in = shape::service::auth::settings::Settings::from_env(env_value)
+        .map_err(|e| anyhow::anyhow!("sign-in settings: {e}"))?;
     let port = match (args.port, env_value("SHAPE_PORT")) {
         (Some(port), _) => port,
         (None, Some(text)) => text
@@ -144,6 +147,7 @@ fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
             Some(folder) => shape::service::page::Page::Folder(folder),
             None => shape::service::page::Page::Built,
         },
+        sign_in,
     })
 }
 

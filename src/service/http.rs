@@ -23,6 +23,8 @@ pub struct Answer {
     pub body: Cow<'static, [u8]>,
     /// A body that arrives over time, sent in place of `body` as it comes.
     pub stream: Option<Stream>,
+    /// Headers of this answer only (such as `location` or `set-cookie`), after the others.
+    pub extra: Vec<(&'static str, String)>,
 }
 
 /// A body read as it comes: each read that returns something is sent at once.
@@ -46,7 +48,14 @@ impl Answer {
             content_type,
             body: body.into(),
             stream: None,
+            extra: Vec::new(),
         }
+    }
+
+    /// The same answer with one more header. A header may be given more than once.
+    pub fn with_header(mut self, name: &'static str, value: String) -> Answer {
+        self.extra.push((name, value));
+        self
     }
 
     /// An answer whose body is read from `body` as it comes, until it ends.
@@ -95,7 +104,8 @@ impl Answer {
 /// Sends `answer` to the client of `request`. A stream goes out in chunks, each as soon as it is
 /// read; to an HTTP/1.0 client, which knows no chunks, all at once when it ends.
 pub fn respond(request: tiny_http::Request, mut answer: Answer) -> std::io::Result<()> {
-    let names = answer.headers();
+    let mut names: Vec<(&str, &str)> = answer.headers();
+    names.extend(answer.extra.iter().map(|(n, v)| (*n, v.as_str())));
     let headers: Vec<tiny_http::Header> = names
         .iter()
         .filter_map(|(name, value)| tiny_http::Header::from_bytes(*name, *value).ok())
@@ -302,6 +312,15 @@ impl<'a> Incoming<'a> {
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
+    }
+
+    /// The values of every header `name` (any case), in their order.
+    pub fn headers_named(&self, name: &str) -> Vec<&str> {
+        self.headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+            .collect()
     }
 
     /// The body of a write: from the service's own page, `application/json`, at most `limit`

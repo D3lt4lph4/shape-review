@@ -2,6 +2,7 @@
 //! from the shared [`Context`] and returns an [`Answer`]; the checks every request goes through
 //! are already done by [`crate::service::http::Incoming::accept`].
 
+mod auth;
 mod compare;
 mod fields;
 mod repos;
@@ -9,6 +10,7 @@ mod review;
 mod settings;
 mod sync;
 
+use crate::service::auth::User;
 use crate::service::http::{plain_name, Answer, Incoming};
 use crate::service::Context;
 use serde_json::json;
@@ -31,11 +33,13 @@ enum Route<'a> {
     Platform(&'a str),
     Sync,
     SyncEvents,
+    Auth,
+    AuthCheck,
 }
 
 impl Route<'_> {
     /// Whether the route, with this method, is kept for admins: every change of the settings,
-    /// the platforms, and the sync.
+    /// the platforms, the sync, and the sign-in settings.
     fn admin_only(&self, method: &str) -> bool {
         match self {
             Route::Repos => method != "GET",
@@ -43,7 +47,9 @@ impl Route<'_> {
             | Route::Platforms
             | Route::Platform(_)
             | Route::Sync
-            | Route::SyncEvents => true,
+            | Route::SyncEvents
+            | Route::Auth
+            | Route::AuthCheck => true,
             Route::Status
             | Route::Branches(_)
             | Route::BranchGraph(..)
@@ -80,6 +86,8 @@ fn parse(route: &str) -> Parsed<'_> {
         ["platforms", name] => Route::Platform(name),
         ["sync"] => Route::Sync,
         ["sync", "events"] => Route::SyncEvents,
+        ["auth"] => Route::Auth,
+        ["auth", "check"] => Route::AuthCheck,
         _ => return Parsed::Unknown,
     };
     let names: &[&str] = match &found {
@@ -90,7 +98,13 @@ fn parse(route: &str) -> Parsed<'_> {
         | Route::Review(n)
         | Route::Platform(n) => &[n],
         Route::BranchGraph(n, i) => &[n, i],
-        Route::Status | Route::Repos | Route::Platforms | Route::Sync | Route::SyncEvents => &[],
+        Route::Status
+        | Route::Repos
+        | Route::Platforms
+        | Route::Sync
+        | Route::SyncEvents
+        | Route::Auth
+        | Route::AuthCheck => &[],
     };
     if names.iter().all(|n| plain_name(n)) {
         Parsed::Route(found)
@@ -99,11 +113,27 @@ fn parse(route: &str) -> Parsed<'_> {
     }
 }
 
-/// Answers one accepted request.
+/// Answers one accepted request. With sign-in, `/auth/...` is sign-in itself, and anything else
+/// needs a session: without one, the page sends the browser to sign in and every other request
+/// is answered 401.
 pub fn handle(ctx: &Context, request: &mut Incoming) -> Answer {
+    let mut user = None;
+    if let Some(auth) = &ctx.auth {
+        if request.path.starts_with("/auth/") {
+            return crate::service::auth::flow::handle(auth, request);
+        }
+        user = auth.user(&request.headers_named("cookie"));
+        if user.is_none() {
+            if request.method == "GET" && request.path == "/" {
+                return Answer::new(302, "text/plain; charset=utf-8", Vec::new())
+                    .with_header("location", "/auth/login".to_string());
+            }
+            return Answer::error(401, "sign in first");
+        }
+    }
     if let Some(route) = request.path.strip_prefix("/api/") {
         let route = route.to_string();
-        return api(ctx, request, &route);
+        return api(ctx, request, &route, user.as_ref());
     }
     if request.method != "GET" {
         return Answer::text(405, "method not allowed");
@@ -118,8 +148,8 @@ pub fn handle(ctx: &Context, request: &mut Incoming) -> Answer {
 }
 
 /// The endpoints under `/api/`: called only from the service's own page or by a program, and a
-/// write always from the page.
-fn api(ctx: &Context, request: &mut Incoming, route: &str) -> Answer {
+/// write always from the page. `user` is the signed-in user, `None` without sign-in.
+fn api(ctx: &Context, request: &mut Incoming, route: &str, user: Option<&User>) -> Answer {
     if !ctx.allowed.same_origin(request, request.method != "GET") {
         return Answer::error(403, "refused: not from this page");
     }
@@ -128,10 +158,13 @@ fn api(ctx: &Context, request: &mut Incoming, route: &str) -> Answer {
         Parsed::BadName => return Answer::error(400, "bad name in the path"),
         Parsed::Unknown => return Answer::error(404, "no such route"),
     };
-    // Until sign-in exists there is no user: nobody is held back from the settings, and the
-    // review state is the shared one. With sign-in, the user's account id and role come here.
-    let (admin, account): (bool, Option<&str>) = (true, None);
-    dispatch(ctx, request, found, admin, account)
+    // Without sign-in there is no user: nobody is held back from the settings, and the review
+    // state is the shared one. With sign-in, the user's role and account id.
+    let (admin, account) = match user {
+        Some(user) => (user.admin, Some(user.sub.as_str())),
+        None => (true, None),
+    };
+    dispatch(ctx, request, found, admin, account, user)
 }
 
 /// The one check of the routes kept for admins: refused unless `admin`.
@@ -144,13 +177,14 @@ fn admin_check(admin: bool) -> Result<(), Answer> {
 }
 
 /// Calls the function of the route for the request's method, for an account that is `admin` or
-/// not, called `account` (none without sign-in).
+/// not, called `account`, signed in as `user` (both none without sign-in).
 fn dispatch(
     ctx: &Context,
     request: &mut Incoming,
     found: Route,
     admin: bool,
     account: Option<&str>,
+    user: Option<&User>,
 ) -> Answer {
     let method = request.method.clone();
     if found.admin_only(&method) {
@@ -160,7 +194,7 @@ fn dispatch(
     }
     match (method.as_str(), found) {
         (_, Route::Review(name)) => review::review(ctx, request, name, account),
-        ("GET", Route::Status) => status(ctx),
+        ("GET", Route::Status) => status(ctx, user),
         ("GET", Route::Repos) => repos::list(ctx, admin),
         ("POST", Route::Repos) => settings::add_repo(ctx, request),
         ("PATCH", Route::Repo(name)) => settings::set_repo(ctx, request, name),
@@ -174,18 +208,23 @@ fn dispatch(
         ("DELETE", Route::Platform(name)) => settings::remove_platform(ctx, name),
         ("POST", Route::Sync) => sync::start(ctx, request),
         ("GET", Route::SyncEvents) => sync::events(ctx),
+        ("GET", Route::Auth) => auth::info(ctx, user),
+        ("POST", Route::Auth) => auth::update(ctx, request),
+        ("POST", Route::AuthCheck) => auth::check(ctx, request),
         _ => Answer::error(405, "method not allowed"),
     }
 }
 
 /// `GET /api/status`: the service answers, and whether a sync runs. `shape` names what runs the
-/// settings and the sync: the service itself (the page warns only when it is `cargo`).
-fn status(ctx: &Context) -> Answer {
+/// settings and the sync: the service itself (the page warns only when it is `cargo`). With
+/// sign-in, `user` is who is signed in.
+fn status(ctx: &Context, user: Option<&User>) -> Answer {
     let running = ctx.jobs.running();
-    Answer::json(
-        200,
-        &json!({ "ok": true, "shape": "serve", "sync": { "running": running } }),
-    )
+    let mut status = json!({ "ok": true, "shape": "serve", "sync": { "running": running } });
+    if let Some(user) = user {
+        status["user"] = json!({ "name": user.name, "admin": user.admin });
+    }
+    Answer::json(200, &status)
 }
 
 #[cfg(test)]
@@ -330,7 +369,7 @@ mod tests {
         let Parsed::Route(found) = parse(&route) else {
             panic!("not a route: {url}");
         };
-        dispatch(ctx, &mut request, found, admin, None)
+        dispatch(ctx, &mut request, found, admin, None, None)
     }
 
     fn json_of(answer: &Answer) -> Value {

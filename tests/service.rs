@@ -34,6 +34,7 @@ fn shape(args: &[&str]) -> Command {
         .env_remove("SHAPE_PORT")
         .env_remove("SHAPE_BIND")
         .env_remove("SHAPE_PUBLIC_URL")
+        .env_remove("OIDC_ISSUER")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -306,7 +307,10 @@ fn refuses_a_public_address_without_sign_in() {
     pipe.read_to_string(&mut stderr).unwrap();
     assert_eq!(stderr.trim().lines().count(), 1, "{stderr}");
     assert!(stderr.contains("refusing to listen on 0.0.0.0"), "{stderr}");
-    assert!(stderr.contains("sign-in is not available yet"), "{stderr}");
+    assert!(
+        stderr.contains("without sign-in: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET"),
+        "{stderr}"
+    );
 }
 
 const REPOS: &str = r#"{"version":1,"updated":"2026-12-06T08:00:00Z","repos":[
