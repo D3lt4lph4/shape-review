@@ -51,15 +51,6 @@ impl Language {
         }
     }
 
-    /// The table of class roles read for the language when none is named.
-    pub fn default_roles_file(self) -> &'static str {
-        match self {
-            Language::Java => "data/class-roles.toml",
-            Language::Rust => "data/class-roles-rust.toml",
-            Language::TypeScript => "data/class-roles-ts.toml",
-        }
-    }
-
     /// The lower-case name, as typed on the command line.
     pub fn name(self) -> &'static str {
         match self {

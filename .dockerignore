@@ -4,13 +4,6 @@
 !src
 !data
 !docker/entrypoint.sh
-!mockups/package.json
-!mockups/package-lock.json
-!mockups/serve.mjs
-!mockups/auth.mjs
-!mockups/build-layouts.mjs
-!mockups/placed-layout.mjs
-!mockups/graph-split.js
 !mockups/review-app.html
 !mockups/layout-worker.js
 !docker/ca

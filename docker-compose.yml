@@ -4,32 +4,39 @@
 name: shape-review
 
 services:
-  shape:
-    build: .
-    image: shape-review:local
+  # One PostgreSQL server: Keycloak's database, and shape's (made by shape-db-init).
+  keycloak-db:
+    image: postgres:17-alpine
     restart: unless-stopped
-    depends_on: [keycloak]
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${SHAPE_PORT:-8777}:8777"
     environment:
-      SHAPE_PUBLIC_URL: ${SHAPE_PUBLIC_URL:-http://localhost:8777}
-      # The realm as the browser reaches it, and as this container reaches it.
-      OIDC_ISSUER: ${KEYCLOAK_URL:-http://localhost:8080}/realms/shape
-      OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/shape
-      OIDC_CLIENT_ID: shape-review
-      OIDC_CLIENT_SECRET: ${SHAPE_CLIENT_SECRET:?set SHAPE_CLIENT_SECRET in .env}
-      # Never asks; a host seen for the first time is trusted and remembered.
-      GIT_SSH_COMMAND: ssh -oBatchMode=yes -oConnectTimeout=20 -oStrictHostKeyChecking=accept-new
-    # Platform tokens (GITHUB_TOKEN=..., one per line), named by `token_env` in the settings.
-    env_file:
-      - path: tokens.env
-        required: false
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
     volumes:
-      - shape-home:/home/shape
-      # Local clones to follow, read-only: a repository's source is then /sources/<folder>.
-      - ${SOURCES_DIR:-./docker/sources}:/sources:ro
-      # SSH keys (and known_hosts) for git@... sources, read-only.
-      - ${SSH_DIR:-./docker/ssh}:/run/shape-ssh:ro
+      - keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Makes shape's role and database on that server if missing and sets its password, at every
+  # `up`, then stops. Needed because the server's own first-start scripts ran long ago.
+  shape-db-init:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    entrypoint: ["sh", "/shape-db-init.sh"]
+    environment:
+      PGHOST: keycloak-db
+      PGUSER: keycloak
+      PGDATABASE: keycloak
+      PGPASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      SHAPE_DB_PASSWORD: ${SHAPE_DB_PASSWORD:?set SHAPE_DB_PASSWORD in .env}
+    volumes:
+      - ./docker/shape-db-init.sh:/shape-db-init.sh:ro
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
@@ -59,20 +66,43 @@ services:
     volumes:
       - ./docker/keycloak:/opt/keycloak/data/import:ro
 
-  keycloak-db:
-    image: postgres:17-alpine
+  # `shape serve`: the review page and its endpoints. Its home, the volume shape-home, holds the
+  # mirrors, the graphs and the key that seals the platforms' tokens; its state is in the
+  # database `shape`.
+  shape:
+    build: .
+    image: shape-review:local
     restart: unless-stopped
+    depends_on:
+      shape-db-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${SHAPE_PORT:-8777}:8777"
     environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      SHAPE_DATABASE_URL: postgres://shape:${SHAPE_DB_PASSWORD:?set SHAPE_DB_PASSWORD in .env}@keycloak-db:5432/shape
+      SHAPE_PUBLIC_URL: ${SHAPE_PUBLIC_URL:-http://localhost:8777}
+      # The realm as the browser reaches it, and as this container reaches it.
+      OIDC_ISSUER: ${KEYCLOAK_URL:-http://localhost:8080}/realms/shape
+      OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/shape
+      OIDC_CLIENT_ID: shape-review
+      OIDC_CLIENT_SECRET: ${SHAPE_CLIENT_SECRET:?set SHAPE_CLIENT_SECRET in .env}
+      # Never asks; a host seen for the first time is trusted and remembered.
+      GIT_SSH_COMMAND: ssh -oBatchMode=yes -oConnectTimeout=20 -oStrictHostKeyChecking=accept-new
     volumes:
-      - keycloak-db:/var/lib/postgresql/data
+      - shape-home:/home/shape
+      # Local clones to follow, read-only: a repository's source is then /sources/<folder>.
+      - ${SOURCES_DIR:-./docker/sources}:/sources:ro
+      # SSH keys (and known_hosts) for git@... sources, read-only.
+      - ${SSH_DIR:-./docker/ssh}:/run/shape-ssh:ro
+    # Answers, with or without a session (401 when sign-in is on and there is none).
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8777/api/status); [ \"$$code\" = 200 ] || [ \"$$code\" = 401 ]"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
 
 volumes:
   shape-home:

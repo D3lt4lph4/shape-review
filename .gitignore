@@ -13,7 +13,7 @@ node_modules/
 /shape.toml.imported
 /repos/
 
-# Docker: secrets, platform tokens, and the default folders for keys and local clones
+# Docker: secrets, the platform tokens file of older versions, and the default folders for keys and local clones
 /.env
 /tokens.env
 /docker/ssh/

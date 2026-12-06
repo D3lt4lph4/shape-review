@@ -173,19 +173,22 @@ struct Options {
     /// read.
     #[arg(long, value_parser = ["java", "rust", "typescript"])]
     lang: Option<String>,
-    /// The library roles table.
-    #[arg(long, default_value = "data/library-roles.toml")]
-    roles: PathBuf,
+    /// The library roles table [default: data/library-roles.toml, built into the program].
+    #[arg(long)]
+    roles: Option<PathBuf>,
     /// The class roles table, for every language read [default: data/class-roles.toml for
-    /// Java, data/class-roles-rust.toml for Rust, data/class-roles-ts.toml for TypeScript].
+    /// Java, data/class-roles-rust.toml for Rust, data/class-roles-ts.toml for TypeScript, built
+    /// into the program].
     #[arg(long)]
     class_roles: Option<PathBuf>,
-    /// The member kinds table (endpoint and injection annotations).
-    #[arg(long, default_value = "data/member-kinds.toml")]
-    member_kinds: PathBuf,
-    /// The table of which Maven library each Java import package comes from.
-    #[arg(long, default_value = "data/java-libraries.toml")]
-    java_libraries: PathBuf,
+    /// The member kinds table (endpoint and injection annotations) [default:
+    /// data/member-kinds.toml, built into the program].
+    #[arg(long)]
+    member_kinds: Option<PathBuf>,
+    /// The table of which Maven library each Java import package comes from [default:
+    /// data/java-libraries.toml, built into the program].
+    #[arg(long)]
+    java_libraries: Option<PathBuf>,
     /// Which methods carry their lines as written: the ones the branch adds, changes or removes,
     /// every method, or none.
     #[arg(long, default_value = "changed", value_parser = ["all", "changed", "none"])]
