@@ -12,6 +12,7 @@ mod sync;
 
 use crate::service::auth::User;
 use crate::service::http::{plain_name, Answer, Incoming};
+use crate::service::page;
 use crate::service::Context;
 use serde_json::json;
 
@@ -147,8 +148,27 @@ pub fn handle(ctx: &Context, request: &mut Incoming) -> Answer {
             Some(html) => Answer::html(html),
             None => Answer::text(404, "no page"),
         },
+        "/layout-worker.js" => worker(ctx, request),
         _ => Answer::text(404, "not found"),
     }
+}
+
+/// The content type of the layout worker.
+pub const SCRIPT_TYPE: &str = "text/javascript; charset=utf-8";
+
+/// `GET /layout-worker.js`: the script the page lays out its maps with, in a Web Worker. A
+/// browser keeps it and asks each time whether it changed (`no-cache` and an `ETag` of its
+/// content): 304 while it is the same.
+fn worker(ctx: &Context, request: &Incoming) -> Answer {
+    let Some(file) = ctx.page.worker() else {
+        return Answer::text(404, "no layout worker");
+    };
+    let answer = if page::still_fresh(&request.headers_named("if-none-match"), &file.etag) {
+        Answer::new(304, SCRIPT_TYPE, Vec::new())
+    } else {
+        Answer::new(200, SCRIPT_TYPE, file.body)
+    };
+    answer.with_cache("no-cache").with_header("etag", file.etag)
 }
 
 /// The endpoints under `/api/`: called only from the service's own page or by a program, and a
@@ -276,6 +296,34 @@ mod tests {
             v,
             json!({ "ok": true, "shape": "serve", "sync": { "running": false }, "database": true })
         );
+    }
+
+    #[test]
+    fn the_layout_worker_is_kept_until_it_changes() {
+        let worker = ask("GET", "/layout-worker.js", &[]);
+        assert_eq!((worker.status, worker.content_type), (200, SCRIPT_TYPE));
+        let tag = worker
+            .extra
+            .iter()
+            .find(|(name, _)| *name == "etag")
+            .map(|(_, value)| value.clone())
+            .unwrap();
+        assert_eq!(tag, page::etag_of(&worker.body));
+        let headers = worker.headers();
+        assert!(headers.contains(&("cache-control", "no-cache")));
+        assert!(headers.contains(&("x-content-type-options", "nosniff")));
+        assert!(headers.contains(&("x-frame-options", "DENY")));
+        // The same tag back: not sent again.
+        let again = ask("GET", "/layout-worker.js", &[("If-None-Match", &tag)]);
+        assert_eq!(again.status, 304);
+        assert!(again.body.is_empty());
+        assert!(again.extra.contains(&("etag", tag.clone())));
+        let other = ask("GET", "/layout-worker.js", &[("If-None-Match", "\"old\"")]);
+        assert_eq!((other.status, other.body.len()), (200, worker.body.len()));
+        // Nothing else beside the page is served, and the worker is only read.
+        assert_eq!(ask("GET", "/layout-worker.js.map", &[]).status, 404);
+        assert_eq!(ask("GET", "/placed-layout.mjs", &[]).status, 404);
+        assert_eq!(ask("POST", "/layout-worker.js", &[]).status, 405);
     }
 
     #[test]

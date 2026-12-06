@@ -7,8 +7,9 @@ use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::io::{Cursor, Read, Write};
 
-/// The headers every answer carries besides its content type: nothing is kept in a cache, the
-/// content type is not guessed, and the page cannot be shown inside another site's frame.
+/// The headers every answer carries besides its content type: nothing is kept in a cache (unless
+/// the answer says otherwise, see [`Answer::with_cache`]), the content type is not guessed, and the
+/// page cannot be shown inside another site's frame.
 pub const SAFETY_HEADERS: [(&str, &str); 3] = [
     ("cache-control", "no-store"),
     ("x-content-type-options", "nosniff"),
@@ -25,6 +26,8 @@ pub struct Answer {
     pub stream: Option<Stream>,
     /// Headers of this answer only (such as `location` or `set-cookie`), after the others.
     pub extra: Vec<(&'static str, String)>,
+    /// A `cache-control` rule in place of `no-store`, for a file a browser may keep.
+    pub cache: Option<&'static str>,
 }
 
 /// A body read as it comes: each read that returns something is sent at once.
@@ -49,7 +52,14 @@ impl Answer {
             body: body.into(),
             stream: None,
             extra: Vec::new(),
+            cache: None,
         }
+    }
+
+    /// The same answer with `rule` as its `cache-control` header in place of `no-store`.
+    pub fn with_cache(mut self, rule: &'static str) -> Answer {
+        self.cache = Some(rule);
+        self
     }
 
     /// The same answer with one more header. A header may be given more than once.
@@ -93,10 +103,16 @@ impl Answer {
         )
     }
 
-    /// Every header the answer is sent with: its content type and the [`SAFETY_HEADERS`].
+    /// Every header the answer is sent with: its content type and the [`SAFETY_HEADERS`], the
+    /// answer's own cache rule in place of the one there if it has one.
     pub fn headers(&self) -> Vec<(&'static str, &'static str)> {
         let mut headers = vec![("content-type", self.content_type)];
-        headers.extend(SAFETY_HEADERS);
+        headers.extend(
+            SAFETY_HEADERS.map(|(name, value)| match (name, self.cache) {
+                ("cache-control", Some(rule)) => (name, rule),
+                _ => (name, value),
+            }),
+        );
         headers
     }
 }
@@ -596,6 +612,14 @@ mod tests {
         for header in SAFETY_HEADERS {
             assert!(headers.contains(&header));
         }
+        // A file a browser may keep changes only its cache rule.
+        let kept = Answer::new(200, "text/javascript", Vec::new()).with_cache("no-cache");
+        let headers = kept.headers();
+        assert_eq!(headers.len(), 1 + SAFETY_HEADERS.len());
+        assert!(headers.contains(&("cache-control", "no-cache")));
+        assert!(!headers.contains(&("cache-control", "no-store")));
+        assert!(headers.contains(&("x-content-type-options", "nosniff")));
+        assert!(headers.contains(&("x-frame-options", "DENY")));
     }
 
     #[test]

@@ -365,6 +365,9 @@
   .st-hint { margin: 4px 0 0; font-size: 12px; color: #9db8d9; }
   .st-opts { margin-top: 10px; } .st-opts > summary { min-height: 40px; display: flex; align-items: center; color: #9db8d9; font-size: 13.5px; cursor: pointer; }
   .st-hide { display: none !important; }
+  .st-tok { display: flex; gap: 8px; margin-top: 8px; }
+  .st-tok input { flex: 1; min-width: 0; min-height: 40px; font: 16px "IBM Plex Sans", system-ui, sans-serif; color: #e6f0ff; background: #0b2545; border: 1px solid #1f426f; border-radius: 8px; padding: 6px 9px; }
+  .st-tok input::placeholder { color: #6f8db3; }
   .hp-page { max-width: 760px; margin: 0 auto; color: #e6f0ff; font: 15px/1.55 "IBM Plex Sans", system-ui, sans-serif; overflow-wrap: anywhere; }
   .hp-intro { margin: 8px 0 0; color: #c6d8f0; }
   .hp-sec { margin-top: 26px; }
@@ -423,7 +426,7 @@ var RV = (function () {
   var wide = window.matchMedia('(min-width: 1100px)');
   function settle() { if (wide.matches && shown === 'fd') RV.tab('om'); }
   if (wide.addEventListener) wide.addEventListener('change', settle);
-  if (!params.get('data')) document.body.classList.add('rv-listing');
+  document.body.classList.add('rv-listing');
   RV.tab = function (name) {
     if (name === shown) return;
     at[shown] = window.scrollY; shown = name;
@@ -437,7 +440,7 @@ var RV = (function () {
   RV.show = function (text, layout) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
-    RV.startFindings(g); RV.startMap(g, l);
+    RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
     settle();
   };
@@ -757,10 +760,11 @@ RV.startCs = function (G) {
 };
 </script>
 <script>
-// The placed map of one graph (docs/graph-format.md), drawn from a layout made at build time by
-// mockups/build-layouts.mjs (mockups/placed-layout.mjs): main classes with the classes they use
-// around them, modules packed toward 5:4, one block per language. In the review page it is started
-// by RV.startMap(graph, layout); alone, it reads ?data=<graph file> and the layout beside it.
+// The placed map of one graph (docs/graph-format.md): main classes with the classes they use
+// around them, modules packed toward 5:4, one block per language. The layout is worked out in this
+// browser by layout-worker.js (built from mockups/placed-layout.mjs by build-review-app.py) and
+// kept here in IndexedDB; a page saved as one file carries it inlined. In the review page it is
+// started by RV.startMap(graph, layout or null, graph text); alone, it reads window.PM_DATA.
 (function () {
   var NS = 'http://www.w3.org/2000/svg', RV = window.RV;
   var SLOT = { in: 'takes', out: 'returns', throws: 'throws', uses: 'uses', shows: 'shows', behind: 'behind it' };
@@ -787,16 +791,32 @@ RV.startCs = function (G) {
   var STATUS = { added: 'new', changed: 'changed', removed: 'removed' };
 
   // ---- start on one graph and its layout -------------------------------------------------
-  function start(graph, layout) {
+  // Without a layout, and with the graph's text, the layout is asked for; the map is drawn again
+  // when it comes, with what was asked of it meanwhile (a class to show, a stack).
+  var later = null, source = null;
+  function start(graph, layout, text, from) {
     G = graph; L = layout; by = {}; links = []; libUses = []; libs = {}; out = {}; into = {}; boxes = {}; wires = []; mwires = [];
     sel = null; trace = null; mapS = null; sheet.hidden = true; world.textContent = ''; if (tbar) { tbar.remove(); tbar = null; }
     [].forEach.call(view.querySelectorAll('.pm-msg'), function (e) { e.remove(); });
     G.nodes.forEach(function (n) { by[n.id] = n; if (n.kind === 'library') libs[n.id] = n; });
     rust = G.nodes.some(function (n) { return n.kind === 'class' && n.lang === 'rust'; });
     key.style.display = G.base ? '' : 'none';
-    if (!L || !L.packings || !L.graph || L.graph.head !== G.head.commit) {
-      el(view, 'p', 'No map for this graph yet: run node mockups/build-layouts.mjs after shape.', 'pm-msg'); D = null; return;
+    D = null; source = null;
+    if (!L && text != null && !window.RV_DATA) {
+      later = null;
+      var mine = G, line = el(view, 'p', 'Laying out the map…', 'pm-msg');
+      layoutOf(G, text).then(function (got) {
+        if (G !== mine) return;
+        var then = later; later = null; start(mine, got.layout, null, got.from); if (then && D) then();
+      }, function (err) {
+        if (G === mine && err !== REPLACED) line.textContent = 'The map could not be laid out: ' + err.message;
+      });
+      return;
     }
+    if (!L || !L.packings || !L.graph || L.graph.head !== G.head.commit) {
+      el(view, 'p', window.RV_DATA ? 'This file holds no map.' : 'No map for this graph.', 'pm-msg'); return;
+    }
+    source = from || 'given';
     pack = packing(); D = placed(pack);
     G.links.forEach(function (l) {
       if (l.kind === 'uses' && by[l.from] && libs[l.to]) { libUses.push(l); return; }
@@ -1042,13 +1062,13 @@ RV.startCs = function (G) {
   }
   // A class picked from a list: in a stack, it is selected there when the stack shows it.
   function pick(id, move) { if (trace && trace.boxes[id]) { tselect(id); return; } if (trace) leaveTrace(); select(id, move); }
-  function focusClass(id) { if (trace) leaveTrace(); if (D && D.nodes[id]) select(id, true); }
+  function focusClass(id) { if (!D) { later = function () { focusClass(id); }; return; } if (trace) leaveTrace(); if (D.nodes[id]) select(id, true); }
 
   // ---- a call stack on its own ------------------------------------------------------------
   // Only its classes, top to bottom by how deep in the stack they are called. Three or more classes
   // behind one interface are folded into one box until it is tapped.
   function showTrace(t) {
-    if (!D) return;
+    if (!D) { later = function () { showTrace(t); }; return; }
     if (!trace) mapS = { k: S.k, x: S.x, y: S.y };
     clear(); if (trace) trace.world.remove();
     var members = {}, fold = {}, grp = {}; t.open = t.open || {};
@@ -1190,6 +1210,99 @@ RV.startCs = function (G) {
     return { text: o.join(''), w: W, h: H };
   }
 
+  // ---- the layout: from this browser's store, else from the worker -------------------------
+  // A layout is kept under everything that could change it: the version of the layout code, the
+  // repository, the two commits, the project, and the graph's text itself (its length and a hash).
+  var LAYOUT_VERSION = 5;  // put in by build-review-app.py from placed-layout.mjs
+  var KEEP = 40, REPLACED = new Error('replaced');
+  function layoutKey(g, text) {
+    var h = 0x811c9dc5, ps = g.projects || [];
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return [LAYOUT_VERSION, g.repo || '', g.base ? g.base.commit : '', g.head ? g.head.commit : '', ps.length === 1 ? ps[0].id : '', text.length, (h >>> 0).toString(36)].join('|');
+  }
+  function layoutOf(g, text) {
+    var key = layoutKey(g, text);
+    return kept(key).then(function (l) {
+      if (l && l.version === LAYOUT_VERSION) return { layout: l, from: 'cache' };
+      return compute(text).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
+    });
+  }
+
+  // The store: a failure of any kind (private mode, no room) answers null and only costs time.
+  var store = null;
+  function opened() {
+    if (store) return store;
+    store = new Promise(function (ok) {
+      var t = setTimeout(function () { ok(null); }, 3000);
+      function done(d) { clearTimeout(t); ok(d); }
+      try {
+        var rq = indexedDB.open('shape-layouts', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('layouts', { keyPath: 'key' }).createIndex('at', 'at'); };
+        rq.onsuccess = function () { var d = rq.result; d.onversionchange = function () { d.close(); store = null; }; done(d); };
+        rq.onerror = function (e) { e.preventDefault(); done(null); };
+        rq.onblocked = function () { done(null); };
+      } catch (e) { done(null); }
+    });
+    return store;
+  }
+  function kept(key) {
+    return opened().then(function (d) {
+      if (!d) return null;
+      return new Promise(function (ok) {
+        try {
+          var tx = d.transaction('layouts', 'readwrite'), s = tx.objectStore('layouts'), rq = s.get(key);
+          tx.onerror = function (e) { e.preventDefault(); ok(null); }; tx.onabort = function () { ok(null); };
+          rq.onsuccess = function () { var v = rq.result; if (v) { v.at = Date.now(); s.put(v); } ok(v ? v.layout : null); };
+        } catch (e) { ok(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  // Keeps a layout; past KEEP layouts, the ones used longest ago go.
+  function keep(key, layout) {
+    opened().then(function (d) {
+      if (!d) return;
+      try {
+        var tx = d.transaction('layouts', 'readwrite'), s = tx.objectStore('layouts');
+        tx.onerror = function (e) { e.preventDefault(); };
+        s.put({ key: key, at: Date.now(), layout: layout });
+        var n = s.count();
+        n.onsuccess = function () {
+          var over = n.result - KEEP; if (over <= 0) return;
+          s.index('at').openCursor().onsuccess = function (e) { var c = e.target.result; if (!c || over-- <= 0) return; c['delete'](); c['continue'](); };
+        };
+      } catch (e) { /* no room or no store: the layout is worked out again next time */ }
+    }).catch(function () {});
+  }
+
+  // The worker: one layout at a time; a newer one asked for replaces any still waiting.
+  var worker = null, running = null, waiting = null, jobs = 0;
+  function compute(text) {
+    return new Promise(function (ok, fail) {
+      if (waiting) waiting.fail(REPLACED);
+      waiting = { id: ++jobs, text: text, ok: ok, fail: fail }; next();
+    });
+  }
+  function next() {
+    if (running || !waiting) return;
+    if (!worker) {
+      try { worker = new Worker('layout-worker.js'); } catch (e) { worker = null; }
+      if (!worker) { var w = waiting; waiting = null; w.fail(new Error('this browser cannot run the layout worker')); return; }
+      worker.onmessage = function (e) {
+        var j = running; running = null;
+        if (j && e.data.id === j.id) { if (e.data.error) j.fail(new Error(e.data.error)); else j.ok(e.data.layout); }
+        next();
+      };
+      worker.onerror = function (e) {
+        e.preventDefault();
+        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running, w = waiting;
+        running = waiting = null; worker.terminate(); worker = null;
+        if (j) j.fail(why); if (w) w.fail(why);
+      };
+    }
+    running = waiting; waiting = null;
+    worker.postMessage({ id: running.id, graph: running.text });
+  }
+
   // ---- hand-overs with the rest of the review page -----------------------------------------
   if (RV && RV.show) {
     RV.startMap = start;
@@ -1198,26 +1311,29 @@ RV.startCs = function (G) {
     RV.mapFocus = focusClass;
     RV.mapShown = resized;
     RV.omResize = resized;
+    // The layout drawn, or null; and where it came from: 'cache', 'worker' or 'given'.
+    RV.mapLayout = function () { return D ? L : null; };
+    RV.mapSource = function () { return D ? source : null; };
     return;
   }
   window.addEventListener('resize', resized);
-  // Alone: the data inlined by build-placed.mjs, or ?data=<graph file> and the layout beside it.
-  if (window.PM_DATA) { start(window.PM_DATA.graph, window.PM_DATA.layout); return; }
-  var file = new URLSearchParams(location.search).get('data') || 'data/btlr.json';
-  Promise.all([file, file.replace(/\.json$/, '.layout.json')].map(function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); }))
-    .then(function (got) { start(got[0], got[1]); });
+  // Alone: the graph and its layout inlined in window.PM_DATA.
+  if (window.PM_DATA) start(window.PM_DATA.graph, window.PM_DATA.layout);
 })();
 </script>
 <script>
-// The settings screen, shown only when the page is served by serve.mjs (its /api): the repositories
-// and platforms of shape.toml, and `shape sync` with its progress. See docs/repositories.md.
+// The settings screen, for those who may change the settings: the repositories and platforms the
+// service keeps, the platforms' tokens, and `shape sync` with its progress, all through the
+// service's endpoints (src/service/routes.rs). See docs/repositories.md.
 // Its second tab is the sign-in: the provider's address, client and admin role, and who has signed in.
 // Started by RV.settings.start(status) and drawn by RV.settings.render(container, tab); the shell routes to it.
+// A token typed here goes to the service and nowhere else: the field is emptied as it is sent, and
+// the page only ever knows whether a platform has one.
 (function () {
   var RV = window.RV; if (!RV) return;
   var S = RV.settings = {}, host = null, status = null, data = null, form = null, errs = {}, busy = false, tab = '', authInfo = null, authNote = null;
   var sync = { running: false, watching: false, per: {}, error: null };
-  var NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/, VAR = /^[A-Za-z_][A-Za-z0-9_]*$/, HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$/;
+  var NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/, HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$/;
 
   function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (to) to.appendChild(e); return e; }
   function shown() { return new URLSearchParams(location.hash.slice(1)).has('settings'); }
@@ -1231,10 +1347,18 @@ RV.startCs = function (G) {
   S.render = function (container, which) { host = container; tab = which === 'signin' ? 'signin' : ''; authNote = null; draw(); reload(); };
   function reload() {
     if (tab === 'signin') return call('GET', 'auth').then(function (r) { authInfo = r; if (shown()) draw(); });
-    return Promise.all([call('GET', 'repos'), call('GET', 'platforms')]).then(function (r) { data = { repos: r[0], platforms: r[1] }; if (shown()) draw(); });
+    return Promise.all([call('GET', 'repos'), call('GET', 'platforms')]).then(function (r) { data = { repos: settingsOf(r[0]), platforms: r[1] }; if (shown()) draw(); });
+  }
+  // The repositories as their settings say: GET api/repos gives each one's last sync result with
+  // its settings beside it.
+  function settingsOf(res) {
+    if (!res.ok || res.settingsError) return { ok: false, error: res.error || res.settingsError };
+    return { ok: true, repos: res.repos.filter(function (e) { return e.settings; }).map(function (e) {
+      var r = { name: e.name, enabled: e.enabled, source: e.source }; for (var k in e.settings) r[k] = e.settings[k]; return r;
+    }) };
   }
 
-  // ---------- sync: started here, followed through GET /api/sync (also after a reload) ----------
+  // ---------- sync: started here, followed through GET /api/sync/events (also after a reload) ----------
   function startSync(names) {
     if (sync.running) return;
     sync.running = true; sync.per = {}; sync.error = null; paint();
@@ -1245,7 +1369,8 @@ RV.startCs = function (G) {
   }
   function watch() {
     if (sync.watching) return; sync.watching = sync.running = true; sync.per = {};
-    fetch('api/sync', { cache: 'no-store' }).then(function (r) {
+    fetch('api/sync/events', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
       var reader = r.body.getReader(), dec = new TextDecoder(), rest = '';
       function pump() {
         return reader.read().then(function (x) {
@@ -1277,7 +1402,7 @@ RV.startCs = function (G) {
     if (p.step === 'done') {
       var e = p.entry;
       if (e.outcome !== 'ok') return ['bad', 'failed: ' + e.error];
-      return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '') + (e.layout && e.layout !== 'ok' ? ' · layout ' + e.layout : '')];
+      return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '')];
     }
     return ['run', { waiting: 'waiting', fetch: 'fetching…', list: 'listing…', build: 'building ' + p.done + '/' + p.total, project: 'reading the project…', layout: 'layout…' }[p.step] || p.step];
   }
@@ -1290,10 +1415,10 @@ RV.startCs = function (G) {
     var se = host.querySelector('.st-syncerr'); if (se) { se.textContent = sync.error || ''; se.hidden = !sync.error; }
   }
 
-  // ---------- changes: one shape command each; its refusal is shown as it is ----------
-  function write(route, body, key) {
+  // ---------- changes: one endpoint each; its refusal is shown as it is ----------
+  function write(method, route, body, key) {
     busy = true; errs[key] = null; paint();
-    return call('POST', route, body).then(function (res) {
+    return call(method, route, body).then(function (res) {
       busy = false;
       if (res.ok) { form = null; errs = {}; RV.refresh(); return reload(); }
       fail(key, res.error || 'refused'); paint();
@@ -1393,11 +1518,11 @@ RV.startCs = function (G) {
     el(it, 'div', 'st-res', resolved(r));
     var pr = el(it, 'div', 'st-prog'); pr.dataset.prog = r.name; pr.hidden = true;
     if (form === 'edit:' + r.name) { it.appendChild(repoForm(r)); return it; }
-    if (form === 'rm:' + r.name) { it.appendChild(removeBox('Remove ' + r.name + ' from the settings?', 'rm:' + r.name, 'Also delete its mirror and its data folder', function (purge) { return write('repos/remove', { name: r.name, purge: purge }, 'rm:' + r.name); })); return it; }
+    if (form === 'rm:' + r.name) { it.appendChild(removeBox('Remove ' + r.name + ' from the settings?', 'rm:' + r.name, 'Also delete its mirror and its data folder', function (purge) { return write('DELETE', 'repos/' + encodeURIComponent(r.name) + '?purge=' + !!purge, null, 'rm:' + r.name); })); return it; }
     var acts = el(it, 'div', 'st-acts');
     btn(acts, 'Sync', function () { startSync([r.name]); });
     btn(acts, 'Edit', to('edit:' + r.name));
-    btn(acts, r.enabled ? 'Disable' : 'Enable', function () { write('repos/' + (r.enabled ? 'disable' : 'enable'), { name: r.name }, 'act:' + r.name); });
+    btn(acts, r.enabled ? 'Disable' : 'Enable', function () { write('PATCH', 'repos/' + encodeURIComponent(r.name), { enabled: !r.enabled }, 'act:' + r.name); });
     btn(acts, 'Remove', to('rm:' + r.name));
     errLine(it, 'act:' + r.name);
     return it;
@@ -1441,17 +1566,17 @@ RV.startCs = function (G) {
         if (!NAME.test(v(name))) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
         b = { name: v(name), source: v(src), branches: br.checked };
         if (v(plat)) b.platform = v(plat); if (v(proj)) b.project = v(proj); if (v(tgt)) b.target = v(tgt); if (v(lang)) b.lang = v(lang);
-        return write('repos/add', b, key);
+        return write('POST', 'repos', b, key);
       }
-      b = { name: r.name }; var clear = [];
+      b = {}; var clear = [];
       if (v(src) && v(src) !== r.source) b.source = v(src);
       [['platform', plat], ['project', proj], ['target', tgt], ['lang', lang]].forEach(function (x) {
         var now = v(x[1]), was = r[x[0]] || ''; if (now === was) return; if (now) b[x[0]] = now; else clear.push(x[0]);
       });
       if (br.checked !== r.branches) b.branches = br.checked;
       if (clear.length) b.clear = clear;
-      if (Object.keys(b).length === 1) { form = null; draw(); return; }
-      write('repos/set', b, key);
+      if (!Object.keys(b).length) { form = null; draw(); return; }
+      write('PATCH', 'repos/' + encodeURIComponent(r.name), b, key);
     };
     return f;
   }
@@ -1470,43 +1595,62 @@ RV.startCs = function (G) {
     var it = el(null, 'div', 'st-item'), top = el(it, 'div', 'st-top');
     el(top, 'span', 'st-name', p.name); el(top, 'span', 'st-tag', p.kind);
     if (p.host) el(it, 'div', 'st-src', p.host);
+    var route = 'platforms/' + encodeURIComponent(p.name);
     if (p.kind !== 'git') {
       var line = el(it, 'div', 'st-res');
-      if (p.tokenEnv) { line.appendChild(document.createTextNode('token in ' + p.tokenEnv + ' ')); el(line, 'span', p.tokenSet ? 'st-yes' : 'st-no', p.tokenSet ? 'set' : 'not set'); }
-      else line.appendChild(document.createTextNode('no token'));
+      line.appendChild(document.createTextNode('token ')); el(line, 'span', p.tokenSet ? 'st-yes' : 'st-no', p.tokenSet ? 'set' : 'not set');
       if (p.cli) { var tool = p.kind === 'github' ? 'gh' : 'glab'; line.appendChild(document.createTextNode(' · ' + tool + ' ')); el(line, 'span', p.cliInstalled ? 'st-yes' : 'st-no', p.cliInstalled ? 'installed' : 'not installed'); }
+      if (p.tokenSet && p.tokenReadable === false) el(it, 'p', 'st-warn', 'stored token cannot be read, set it again');
+      it.appendChild(tokenForm(p, route));
     }
-    if (form === 'rmp:' + p.name) it.appendChild(removeBox('Remove the platform ' + p.name + '?', 'rmp:' + p.name, null, function () { return write('platforms/remove', { name: p.name }, 'rmp:' + p.name); }));
-    else btn(el(it, 'div', 'st-acts'), 'Remove', to('rmp:' + p.name));
+    if (form === 'rmt:' + p.name) { it.appendChild(removeBox('Remove the token of ' + p.name + '?', 'rmt:' + p.name, null, function () { return write('DELETE', route + '/token', null, 'rmt:' + p.name); })); return it; }
+    if (form === 'rmp:' + p.name) { it.appendChild(removeBox('Remove the platform ' + p.name + '?', 'rmp:' + p.name, null, function () { return write('DELETE', route, null, 'rmp:' + p.name); })); return it; }
+    var acts = el(it, 'div', 'st-acts');
+    if (p.tokenSet) btn(acts, 'Remove token', to('rmt:' + p.name));
+    btn(acts, 'Remove', to('rmp:' + p.name));
     return it;
+  }
+  // A password field and Save: the token is read from the field, which is emptied at once, and sent
+  // to PUT api/platforms/<name>/token; it is never shown again nor kept in the page.
+  function tokenForm(p, route) {
+    var key = 'tok:' + p.name, f = el(null, 'form'); f.noValidate = true;
+    var row = el(f, 'div', 'st-tok'), i = el(row, 'input');
+    i.type = 'password'; i.autocomplete = 'new-password'; i.spellcheck = false; i.setAttribute('autocapitalize', 'off');
+    i.placeholder = p.tokenSet ? 'New token' : 'Token'; i.setAttribute('aria-label', 'Token for ' + p.name);
+    var save = el(row, 'button', 'st-btn st-w st-primary', 'Save'); save.type = 'submit';
+    errLine(f, key);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var body = { token: i.value.trim() }; i.value = '';
+      if (!body.token) return fail(key, 'Paste the token first.');
+      write('PUT', route + '/token', body, key);
+    };
+    return f;
   }
   function platformForm() {
     var key = 'add-platform', f = el(null, 'form', 'st-form'); f.noValidate = true;
     var name = input(f, 'Name', '', 'e.g. work');
     var kind = select(f, 'Kind', [['github', 'GitHub'], ['gitlab', 'GitLab'], ['git', 'plain git']], 'github');
     var host = input(f, 'Host', '', '');
-    var token = input(f, 'Token variable', '', 'e.g. WORK_GITLAB_TOKEN');
-    var hint = el(f, 'p', 'st-hint', 'The token itself is set on this PC as an environment variable.');
     var cli = check(f, '', true);
     function kindChanged() {
       var k = kind.value, git = k === 'git';
       host.placeholder = k === 'gitlab' ? 'gitlab.com' : 'github.com';
       cli.nextSibling.textContent = 'Use ' + (k === 'gitlab' ? 'glab' : 'gh') + ' when installed';
-      [host.parentNode, token.parentNode, hint, cli.parentNode].forEach(function (e) { e.classList.toggle('st-hide', git); });
+      [host.parentNode, cli.parentNode].forEach(function (e) { e.classList.toggle('st-hide', git); });
     }
     kind.onchange = kindChanged; kindChanged();
     buttons(f, 'Add');
     errLine(f, key);
     f.onsubmit = function (e) {
       e.preventDefault();
-      var b = { name: name.value.trim(), kind: kind.value }, h = host.value.trim(), t = token.value.trim();
+      var b = { name: name.value.trim(), kind: kind.value }, h = host.value.trim();
       if (!NAME.test(b.name)) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
       if (b.kind !== 'git') {
         if (h && !HOST.test(h)) return fail(key, 'A host is a name such as gitlab.example.com, with :port if needed.');
-        if (t && !VAR.test(t)) return fail(key, 'The token variable is the name of an environment variable: letters, digits and _, not starting with a digit.');
-        if (h) b.host = h; if (t) b.tokenEnv = t; b.cli = cli.checked;
+        if (h) b.host = h; b.cli = cli.checked;
       }
-      write('platforms/add', b, key);
+      write('POST', 'platforms', b, key);
     };
     return f;
   }
@@ -1972,8 +2116,8 @@ RV.startCs = function (G) {
 // One project of a graph that holds several (docs/graph-format.md, "Projects"): its classes, the
 // packages above them, the libraries they use, the links between them, and the findings and
 // overlaps that concern them. Links to another project, such as a front end's requests to the back
-// end, are left out. Used by the review page (inlined by build-review-app.py) and by
-// build-layouts.mjs, so that a map is laid out for exactly what the page shows.
+// end, are left out. Used by the review page and its layout worker (both written by
+// build-review-app.py), so that a map is laid out for exactly what the page shows.
 function splitGraph(g, id) {
   var keep = {}, by = {}, anyUse = false;
   g.nodes.forEach(function (n) { by[n.id] = n; });
@@ -2014,20 +2158,21 @@ function moduleLabel(by, id) {
   for (var q = by[p.parent]; q && q.parent && by[q.parent] && by[q.parent].lang; q = by[q.parent]) names.unshift(q.name);
   return names.join(sep);
 }
-// The shell of the review page: the bar, the repositories (repos.json from `shape sync`, see
-// docs/repositories.md), the merge requests of each (index.json, see docs/mr-index.md) and the
-// project on its target branch, one project of the repository at a time, the export menu, moving
-// between merge requests, and the review state of each.
-//   #repos                 the repositories            #settings[=signin]  the settings (served by serve.mjs only)
+// The shell of the review page: the bar, the repositories (GET api/repos, the last result of
+// `shape sync`, see docs/repositories.md), the merge requests of each (api/repos/<name>/branches,
+// see docs/mr-index.md) and the project on its target branch, one project of the repository at a
+// time, the export menu, moving between merge requests, and the review state of each. Everything
+// comes from the service's endpoints (src/service/routes.rs); a page saved as one file carries its
+// data inlined (window.RV_DATA, see build-standalone.py) and asks nothing.
+//   #repos                 the repositories            #settings[=signin]  the settings (admins only)
 //   #repo=<name>           its merge requests          #repo=<name>&mr=<id>   one merge request
 //   #repo=<name>&project   the project on the target branch, nothing compared
 //   #docs[=<language>]     how each language is read
-//   ?mrs=<folder>          one folder below viewer/data, as before repositories; #mr=<id> or #project inside it
 //   no hash                the repositories, or the merge requests of the only one
 (function () {
   var RV = window.RV || {}, alone = !RV.show;
-  var params = new URLSearchParams(location.search), inline = window.RV_DATA || null;
-  var pinned = params.get('mrs') || (inline && inline.index ? '' : null);   // one folder, without repositories
+  var inline = window.RV_DATA || null;
+  var pinned = inline && inline.index ? '' : null;   // one list of merge requests inlined, without repositories
   var listEl = document.getElementById('mr-list'), nav = document.getElementById('mr-nav'), panel = document.getElementById('mr-panel');
   var bar = document.getElementById('ap-bar'), subEl = document.getElementById('mr-sub');
   var repos = null, api = null, canSet = false, cur = null, ctxs = {}, shown = null, shownHead = null, at = -1, listY = {}, seq = 0;
@@ -2039,32 +2184,28 @@ function moduleLabel(by, id) {
   function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (r.status === 401 && !alone) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function remember(key, value) { try { if (value == null) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } return null; }
 
-  // ---------- start: one graph file (?data=, or inlined alone), or repositories and their merge requests ----------
-  if (!alone && inline && inline.graph) { single(null); return; }
-  if (!alone && params.get('data')) { single(params.get('data')); return; }
-  var gotRepos = inline ? Promise.resolve(inline.repos || null) : getJSON('data/repos.json').then(function (r) { return r && r.repos ? r : null; }, function () { return null; });
-  // The settings API answers only when served by serve.mjs; a static copy has none (and asks nothing).
-  var gotApi = inline || alone ? Promise.resolve(null) : getJSON('api/status').then(function (s) { return s && s.ok ? s : null; }, function () { return null; });
+  // ---------- start: one graph inlined, or repositories and their merge requests ----------
+  if (!alone && inline && inline.graph) { single(); return; }
+  function endpoint(route) { return 'api/' + route; }
+  var gotRepos = inline ? Promise.resolve(inline.repos || null) : getJSON(endpoint('repos')).then(function (r) { return r && r.repos ? r : null; }, function () { return null; });
+  // A page saved as one file has no service (and asks nothing).
+  var gotApi = inline || alone ? Promise.resolve(null) : getJSON(endpoint('status')).then(function (s) { return s && s.ok ? s : null; }, function () { return null; });
   Promise.all([gotRepos, gotApi]).then(function (r) {
     repos = r[0]; api = r[1];
-    if (!repos && pinned == null && !api) { if (alone) return; single('data/btlr.json'); return; }
+    if (!repos && pinned == null && !api) { if (!alone) listEl.appendChild(el('p', 'mr-empty', 'The service did not answer: load the page again.')); return; }
     canSet = !!(api && RV.settings && (!api.user || api.user.admin));
     if (canSet) RV.settings.start(api);
     window.addEventListener('hashchange', route); route();
   });
-  // One graph without any list: no bar, straight into the tabs.
-  function single(url) {
+  // One graph inlined without any list: no bar, straight into the tabs.
+  function single() {
     document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
-    var got = url ? Promise.all([fetch(url).then(function (r) { return r.text(); }), layoutText(url)]) : Promise.resolve([text('rv-graph'), text('rv-layout')]);
-    got.then(function (t) { var g = JSON.parse(t[0]); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(t[1]), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw(); });
+    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
   }
   // The text of an inlined data element, or null.
   function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
   function parse(t) { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } }
-  // The map layout beside a graph file (build-layouts.mjs), or null when there is none.
-  function layoutText(url) {
-    return fetch(url.replace(/\.json$/, '.layout.json'), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }, function () { return null; });
-  }
+  function repoRoute(c, rest) { return endpoint('repos/' + encodeURIComponent(c.name) + '/' + rest); }
 
   // ---------- the repositories shown: the enabled ones ----------
   function listed() { return repos ? repos.repos.filter(function (r) { return r.enabled; }) : []; }
@@ -2074,26 +2215,27 @@ function moduleLabel(by, id) {
     var folder = pinned != null ? pinned : (entry(name) || {}).folder;
     if (folder == null) return Promise.resolve(null);
     if (ctxs[folder]) return Promise.resolve(ctxs[folder]);
-    var got = inline ? Promise.resolve(inline.index || (inline.indexes || {})[folder] || null) : getJSON('data/' + folder + '/index.json').catch(function () { return null; });
+    // Before its first sync a repository's index has no commit and nothing in it.
+    var got = inline ? Promise.resolve(inline.index || (inline.indexes || {})[folder] || null) : getJSON(endpoint('repos/' + encodeURIComponent(name) + '/branches')).catch(function () { return null; });
     return got.then(function (ix) {
-      if (!ix) return null;
+      if (!ix || (!ix.target.commit && !ix.mrs.length && !ix.project)) return null;
       var c = { name: pinned != null ? ix.repo : name, folder: folder, index: ix, review: {}, server: false, texts: {},
                 key: 'shape-review:' + ix.repo + ':' + ix.target.ref, sep: ix.lang === 'rust' ? '::' : '.' };
       return loadReview(c).then(function () { return (ctxs[folder] = c); });
     });
   }
 
-  // ---------- review state: review.json beside the index through serve.mjs, else this browser's storage ----------
+  // ---------- review state: kept by the service (api/repos/<name>/review), else in this browser's storage ----------
   function loadReview(c) {
     if (inline || alone) { c.review = readLocal(c); return Promise.resolve(); }
-    return getJSON('review/' + encodeURIComponent(c.folder))
+    return getJSON(repoRoute(c, 'review'))
       .then(function (o) { c.server = true; c.review = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }, function () { c.review = readLocal(c); });
   }
   function readLocal(c) { try { return JSON.parse(localStorage.getItem(c.key)) || {}; } catch (e) { return {}; } }
   function writeLocal(c) { try { localStorage.setItem(c.key, JSON.stringify(c.review)); } catch (e) { /* storage blocked: kept until the page closes */ } }
   function save(c) {
     if (!c.server) { writeLocal(c); return; }
-    fetch('review/' + encodeURIComponent(c.folder), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c.review) })
+    fetch(repoRoute(c, 'review'), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c.review) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); }).catch(function () { c.server = false; writeLocal(c); });
   }
   // '' not reviewed, 'done' reviewed at the current head, 'moved' reviewed but the branch has moved since.
@@ -2128,7 +2270,7 @@ function moduleLabel(by, id) {
   }
   function repoHash(c) { return pinned != null ? '' : 'repo=' + encodeURIComponent(c.name); }
   function inRepo(c, rest) { var r = repoHash(c); return '#' + (r && rest ? r + '&' + rest : r || rest); }
-  function link(mr) { return (alone ? 'review-app.html' + (pinned ? '?mrs=' + encodeURIComponent(pinned) : '') : '') + inRepo(cur, 'mr=' + encodeURIComponent(mr.id)); }
+  function link(mr) { return (alone ? 'review-app.html' : '') + inRepo(cur, 'mr=' + encodeURIComponent(mr.id)); }
   // The way up to the repositories, or null when there are none (a single folder inlined).
   function upLink() { return !repos ? null : pinned ? location.pathname + '#repos' : '#repos'; }
   function listing(key, part) {
@@ -2245,10 +2387,10 @@ function moduleLabel(by, id) {
     var body = el('div'); listEl.appendChild(body); RV.help.render(body, on);
     window.scrollTo(0, 0);
   }
-  // Read repos.json and the indexes again (after a sync or a change of settings), staying where we are.
+  // Read the repositories and their indexes again (after a sync or a change of settings), staying where we are.
   RV.refresh = function () {
     if (inline) return;
-    getJSON('data/repos.json').then(function (r) { repos = r && r.repos ? r : null; }, function () {}).then(function () {
+    getJSON(endpoint('repos')).then(function (r) { repos = r && r.repos ? r : null; }, function () {}).then(function () {
       ctxs = {}; var h = hash();
       if (!h.has('settings')) route();
     });
@@ -2338,7 +2480,7 @@ function moduleLabel(by, id) {
     var key = c.folder + '/' + mr.id;
     if (shown === key && shownHead === mr.head) { subs(); return; }
     shown = key; shownHead = mr.head; window.scrollTo(0, 0);
-    graphText(c, mr.id, mr.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + mr.id, title: c.name + ': ' + label(mr), mr: mr }; subId = pickSub(raw.g, c.name); draw(); });
+    graphText(c, mr.id).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + mr.id, title: c.name + ': ' + label(mr), mr: mr }; subId = pickSub(raw.g, c.name); draw(); });
   }
   function openProject() {
     var c = cur, p = c.index.project; at = -1; mode = 'project';
@@ -2346,14 +2488,16 @@ function moduleLabel(by, id) {
     var key = c.folder + '/project';
     if (shown === key && shownHead === p.commit) { subs(); return; }
     shown = key; shownHead = p.commit; window.scrollTo(0, 0);
-    graphText(c, 'project', p.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + c.index.target.ref, title: c.name + ' on ' + c.index.target.ref, project: p }; subId = pickSub(raw.g, c.name); draw(); });
+    graphText(c, 'project').then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + c.index.target.ref, title: c.name + ' on ' + c.index.target.ref, project: p }; subId = pickSub(raw.g, c.name); draw(); });
   }
-  // A graph and its map layout, as text.
-  function graphText(c, id, file) {
+  // A graph and its map layout, as text: inlined in a page saved as one file; from the service
+  // without a layout, which the map works out itself.
+  function graphText(c, id) {
     if (inline) { var p = inline.indexes ? c.folder + ':' : ''; return Promise.resolve([text('rv-g-' + p + id), text('rv-l-' + p + id)]); }
     if (c.texts[id]) return Promise.resolve(c.texts[id]);
-    var base = 'data/' + c.folder + '/';
-    return Promise.all([fetch(base + file, { cache: 'no-store' }).then(function (r) { return r.text(); }), layoutText(base + file)]).then(function (t) { return (c.texts[id] = t); });
+    var route = id === 'project' ? repoRoute(c, 'project/graph') : repoRoute(c, 'branches/' + encodeURIComponent(id) + '/graph');
+    return fetch(route, { cache: 'no-store' }).then(function (r) { if (r.status === 401) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) { return (c.texts[id] = [t, null]); });
   }
 
   // ---------- one project of the repository at a time ----------
@@ -2511,7 +2655,7 @@ function moduleLabel(by, id) {
     panel.textContent = '';
     var s = showing, box = el('div', 'mr-ex');
     if (!s) { panel.appendChild(el('p', '', 'Nothing is open yet.')); return; }
-    var map = RV.mapSvg ? RV.mapSvg() : null, noMap = 'No map has been laid out for this graph.';
+    var map = RV.mapSvg ? RV.mapSvg() : null, noMap = 'The map is not laid out yet.';
     function item(name, why, off, go) {
       var b = el('button', '', name); b.appendChild(el('small', '', off || why)); b.disabled = !!off;
       b.onclick = function () { go(); closePanel(); }; box.appendChild(b);
@@ -2575,9 +2719,11 @@ function moduleLabel(by, id) {
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
     }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
   }
+  // The map's layout goes with it: the one given, else the one the map has worked out.
   function pageWith(app, s) {
     function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
-    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (s.ltext ? data('rv-layout', s.ltext) : '');
+    var l = s.ltext || (RV.mapLayout && RV.mapLayout() ? JSON.stringify(RV.mapLayout()) : null);
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '');
     return app.slice(0, i) + add + app.slice(i);
   }
   // For checks from outside the page (mockups/test/check-page.mjs).

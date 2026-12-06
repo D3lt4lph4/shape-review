@@ -1,8 +1,8 @@
 // One project of a graph that holds several (docs/graph-format.md, "Projects"): its classes, the
 // packages above them, the libraries they use, the links between them, and the findings and
 // overlaps that concern them. Links to another project, such as a front end's requests to the back
-// end, are left out. Used by the review page (inlined by build-review-app.py) and by
-// build-layouts.mjs, so that a map is laid out for exactly what the page shows.
+// end, are left out. Used by the review page and its layout worker (both written by
+// build-review-app.py), so that a map is laid out for exactly what the page shows.
 function splitGraph(g, id) {
   var keep = {}, by = {}, anyUse = false;
   g.nodes.forEach(function (n) { by[n.id] = n; });

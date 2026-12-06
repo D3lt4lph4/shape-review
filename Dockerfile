@@ -8,6 +8,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 # The page is built into the program (src/service/page.rs).
 COPY mockups/review-app.html ./mockups/
+COPY mockups/layout-worker.js ./mockups/
 RUN cargo build --release --locked
 
 FROM node:24-trixie-slim

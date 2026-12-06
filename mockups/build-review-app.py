@@ -4,12 +4,16 @@
                       project on its target branch, one project of a repository at a time
                       (graph-split.js), the export menu, the review mark and note;
 - help.html           how each language is read, one page per language;
-- settings.html       the settings screen (repositories, platforms, sync), shown only when served
-                      by serve.mjs;
+- settings.html       the settings screen (repositories, platforms and their tokens, sync), shown
+                      to those who may change the settings;
 - findings-list.html  the Findings tab: what to look at first (computed by shape, see
                       docs/graph-format.md, "Findings");
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source;
-- placed.html         the Map tab: the placed map, laid out at build time by build-layouts.mjs.
+- placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
+
+It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
+elkjs (mockups/node_modules, `npm install` in mockups), graph-split.js and placed-layout.mjs, the
+same code that lays out a map in Node. The service serves both files (src/service/page.rs).
 
 one-map.html stays a page of its own and is not part of the review page any more.
 
@@ -22,6 +26,8 @@ def read(name): return open(M + name, encoding='utf-8').read()
 cs, mr, pm, fd, st, hp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
+layout_js = read('placed-layout.mjs')
+LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
 
 def parts(s):
     css = re.search(r'<style>\n(.*?)</style>', s, re.S).group(1)
@@ -38,6 +44,8 @@ def sub(s, pairs):
 cs_css, cs_html, cs_js = parts(cs)
 mr_css, mr_html, mr_js = parts(mr)
 pm_css, pm_html, pm_js = parts(pm)
+# The map keeps layouts in the browser under the version of the code that made them.
+pm_js = sub(pm_js, [('var LAYOUT_VERSION = 0;', 'var LAYOUT_VERSION = ' + LAYOUT_VERSION + ';')])
 fd_css, fd_html, fd_js = parts(fd)
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
@@ -143,7 +151,7 @@ var RV = (function () {
   var wide = window.matchMedia('(min-width: 1100px)');
   function settle() { if (wide.matches && shown === 'fd') RV.tab('om'); }
   if (wide.addEventListener) wide.addEventListener('change', settle);
-  if (!params.get('data')) document.body.classList.add('rv-listing');
+  document.body.classList.add('rv-listing');
   RV.tab = function (name) {
     if (name === shown) return;
     at[shown] = window.scrollY; shown = name;
@@ -157,7 +165,7 @@ var RV = (function () {
   RV.show = function (text, layout) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
-    RV.startFindings(g); RV.startMap(g, l);
+    RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
     settle();
   };
@@ -184,3 +192,42 @@ var RV = (function () {
 # Always LF line endings, whatever the platform's default.
 open(M + 'review-app.html', 'w', encoding='utf-8', newline=NL).write(page)
 print('ok', len(page))
+
+# ---------------- the layout worker ----------------
+# placed-layout.mjs as a plain script: without its imports (ELK and moduleLabel are already there)
+# and without `export`.
+elk_dir = M + 'node_modules/elkjs/'
+if not os.path.isfile(elk_dir + 'lib/elk.bundled.js'):
+    print('note: elkjs is not installed (npm install in mockups): layout-worker.js is left as it is')
+    raise SystemExit(0)
+import json
+elk_version = json.load(open(elk_dir + 'package.json', encoding='utf-8'))['version']
+layout_js = sub(layout_js, [("import ELK from 'elkjs';" + NL, ''), ("import { moduleLabel } from './graph-split.js';" + NL, '')])
+layout_js = re.sub(r'^export (const|async function) ', r'\1 ', layout_js, flags=re.M)
+assert not re.search(r'^\s*(import|export)\b', layout_js, re.M)
+worker = '''/* The layout worker of the review page, written by mockups/build-review-app.py: do not edit.
+ *
+ * It holds elkjs ''' + elk_version + ''' unchanged (lib/elk.bundled.js), Copyright (c) 2017, 2021 Kiel
+ * University and others, made available under the terms of the Eclipse Public License 2.0, which is
+ * available at http://www.eclipse.org/legal/epl-2.0 (SPDX-License-Identifier: EPL-2.0); its
+ * source is at https://github.com/kieler/elkjs. Then mockups/graph-split.js and
+ * mockups/placed-layout.mjs, and the few lines that answer the page.
+ */
+(function () {
+// elkjs takes over self.onmessage when it sees no document, as if it were its own worker; a
+// document of its own keeps it a library called from here.
+var document = {};
+''' + read('node_modules/elkjs/lib/elk.bundled.js') + '''
+}).call(self);
+''' + split_js + layout_js + '''
+// The page sends { id, graph: the text of the graph to lay out } and gets { id, layout } back, or
+// { id, error } when the layout fails.
+self.onmessage = function (e) {
+  var q = e.data;
+  Promise.resolve().then(function () { return placeGraph(JSON.parse(q.graph)); }).then(
+    function (layout) { self.postMessage({ id: q.id, layout: layout }); },
+    function (err) { self.postMessage({ id: q.id, error: String(err && err.message || err) }); });
+};
+'''
+open(M + 'layout-worker.js', 'w', encoding='utf-8', newline=NL).write(worker)
+print('ok layout-worker.js', len(worker))

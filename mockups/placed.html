@@ -125,10 +125,11 @@
   <div class="pm-sheet" id="pm-sheet" hidden></div>
 </div>
 <script>
-// The placed map of one graph (docs/graph-format.md), drawn from a layout made at build time by
-// mockups/build-layouts.mjs (mockups/placed-layout.mjs): main classes with the classes they use
-// around them, modules packed toward 5:4, one block per language. In the review page it is started
-// by RV.startMap(graph, layout); alone, it reads ?data=<graph file> and the layout beside it.
+// The placed map of one graph (docs/graph-format.md): main classes with the classes they use
+// around them, modules packed toward 5:4, one block per language. The layout is worked out in this
+// browser by layout-worker.js (built from mockups/placed-layout.mjs by build-review-app.py) and
+// kept here in IndexedDB; a page saved as one file carries it inlined. In the review page it is
+// started by RV.startMap(graph, layout or null, graph text); alone, it reads window.PM_DATA.
 (function () {
   var NS = 'http://www.w3.org/2000/svg', RV = window.RV;
   var SLOT = { in: 'takes', out: 'returns', throws: 'throws', uses: 'uses', shows: 'shows', behind: 'behind it' };
@@ -155,16 +156,32 @@
   var STATUS = { added: 'new', changed: 'changed', removed: 'removed' };
 
   // ---- start on one graph and its layout -------------------------------------------------
-  function start(graph, layout) {
+  // Without a layout, and with the graph's text, the layout is asked for; the map is drawn again
+  // when it comes, with what was asked of it meanwhile (a class to show, a stack).
+  var later = null, source = null;
+  function start(graph, layout, text, from) {
     G = graph; L = layout; by = {}; links = []; libUses = []; libs = {}; out = {}; into = {}; boxes = {}; wires = []; mwires = [];
     sel = null; trace = null; mapS = null; sheet.hidden = true; world.textContent = ''; if (tbar) { tbar.remove(); tbar = null; }
     [].forEach.call(view.querySelectorAll('.pm-msg'), function (e) { e.remove(); });
     G.nodes.forEach(function (n) { by[n.id] = n; if (n.kind === 'library') libs[n.id] = n; });
     rust = G.nodes.some(function (n) { return n.kind === 'class' && n.lang === 'rust'; });
     key.style.display = G.base ? '' : 'none';
-    if (!L || !L.packings || !L.graph || L.graph.head !== G.head.commit) {
-      el(view, 'p', 'No map for this graph yet: run node mockups/build-layouts.mjs after shape.', 'pm-msg'); D = null; return;
+    D = null; source = null;
+    if (!L && text != null && !window.RV_DATA) {
+      later = null;
+      var mine = G, line = el(view, 'p', 'Laying out the map…', 'pm-msg');
+      layoutOf(G, text).then(function (got) {
+        if (G !== mine) return;
+        var then = later; later = null; start(mine, got.layout, null, got.from); if (then && D) then();
+      }, function (err) {
+        if (G === mine && err !== REPLACED) line.textContent = 'The map could not be laid out: ' + err.message;
+      });
+      return;
     }
+    if (!L || !L.packings || !L.graph || L.graph.head !== G.head.commit) {
+      el(view, 'p', window.RV_DATA ? 'This file holds no map.' : 'No map for this graph.', 'pm-msg'); return;
+    }
+    source = from || 'given';
     pack = packing(); D = placed(pack);
     G.links.forEach(function (l) {
       if (l.kind === 'uses' && by[l.from] && libs[l.to]) { libUses.push(l); return; }
@@ -410,13 +427,13 @@
   }
   // A class picked from a list: in a stack, it is selected there when the stack shows it.
   function pick(id, move) { if (trace && trace.boxes[id]) { tselect(id); return; } if (trace) leaveTrace(); select(id, move); }
-  function focusClass(id) { if (trace) leaveTrace(); if (D && D.nodes[id]) select(id, true); }
+  function focusClass(id) { if (!D) { later = function () { focusClass(id); }; return; } if (trace) leaveTrace(); if (D.nodes[id]) select(id, true); }
 
   // ---- a call stack on its own ------------------------------------------------------------
   // Only its classes, top to bottom by how deep in the stack they are called. Three or more classes
   // behind one interface are folded into one box until it is tapped.
   function showTrace(t) {
-    if (!D) return;
+    if (!D) { later = function () { showTrace(t); }; return; }
     if (!trace) mapS = { k: S.k, x: S.x, y: S.y };
     clear(); if (trace) trace.world.remove();
     var members = {}, fold = {}, grp = {}; t.open = t.open || {};
@@ -558,6 +575,99 @@
     return { text: o.join(''), w: W, h: H };
   }
 
+  // ---- the layout: from this browser's store, else from the worker -------------------------
+  // A layout is kept under everything that could change it: the version of the layout code, the
+  // repository, the two commits, the project, and the graph's text itself (its length and a hash).
+  var LAYOUT_VERSION = 0;  // put in by build-review-app.py from placed-layout.mjs
+  var KEEP = 40, REPLACED = new Error('replaced');
+  function layoutKey(g, text) {
+    var h = 0x811c9dc5, ps = g.projects || [];
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return [LAYOUT_VERSION, g.repo || '', g.base ? g.base.commit : '', g.head ? g.head.commit : '', ps.length === 1 ? ps[0].id : '', text.length, (h >>> 0).toString(36)].join('|');
+  }
+  function layoutOf(g, text) {
+    var key = layoutKey(g, text);
+    return kept(key).then(function (l) {
+      if (l && l.version === LAYOUT_VERSION) return { layout: l, from: 'cache' };
+      return compute(text).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
+    });
+  }
+
+  // The store: a failure of any kind (private mode, no room) answers null and only costs time.
+  var store = null;
+  function opened() {
+    if (store) return store;
+    store = new Promise(function (ok) {
+      var t = setTimeout(function () { ok(null); }, 3000);
+      function done(d) { clearTimeout(t); ok(d); }
+      try {
+        var rq = indexedDB.open('shape-layouts', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('layouts', { keyPath: 'key' }).createIndex('at', 'at'); };
+        rq.onsuccess = function () { var d = rq.result; d.onversionchange = function () { d.close(); store = null; }; done(d); };
+        rq.onerror = function (e) { e.preventDefault(); done(null); };
+        rq.onblocked = function () { done(null); };
+      } catch (e) { done(null); }
+    });
+    return store;
+  }
+  function kept(key) {
+    return opened().then(function (d) {
+      if (!d) return null;
+      return new Promise(function (ok) {
+        try {
+          var tx = d.transaction('layouts', 'readwrite'), s = tx.objectStore('layouts'), rq = s.get(key);
+          tx.onerror = function (e) { e.preventDefault(); ok(null); }; tx.onabort = function () { ok(null); };
+          rq.onsuccess = function () { var v = rq.result; if (v) { v.at = Date.now(); s.put(v); } ok(v ? v.layout : null); };
+        } catch (e) { ok(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  // Keeps a layout; past KEEP layouts, the ones used longest ago go.
+  function keep(key, layout) {
+    opened().then(function (d) {
+      if (!d) return;
+      try {
+        var tx = d.transaction('layouts', 'readwrite'), s = tx.objectStore('layouts');
+        tx.onerror = function (e) { e.preventDefault(); };
+        s.put({ key: key, at: Date.now(), layout: layout });
+        var n = s.count();
+        n.onsuccess = function () {
+          var over = n.result - KEEP; if (over <= 0) return;
+          s.index('at').openCursor().onsuccess = function (e) { var c = e.target.result; if (!c || over-- <= 0) return; c['delete'](); c['continue'](); };
+        };
+      } catch (e) { /* no room or no store: the layout is worked out again next time */ }
+    }).catch(function () {});
+  }
+
+  // The worker: one layout at a time; a newer one asked for replaces any still waiting.
+  var worker = null, running = null, waiting = null, jobs = 0;
+  function compute(text) {
+    return new Promise(function (ok, fail) {
+      if (waiting) waiting.fail(REPLACED);
+      waiting = { id: ++jobs, text: text, ok: ok, fail: fail }; next();
+    });
+  }
+  function next() {
+    if (running || !waiting) return;
+    if (!worker) {
+      try { worker = new Worker('layout-worker.js'); } catch (e) { worker = null; }
+      if (!worker) { var w = waiting; waiting = null; w.fail(new Error('this browser cannot run the layout worker')); return; }
+      worker.onmessage = function (e) {
+        var j = running; running = null;
+        if (j && e.data.id === j.id) { if (e.data.error) j.fail(new Error(e.data.error)); else j.ok(e.data.layout); }
+        next();
+      };
+      worker.onerror = function (e) {
+        e.preventDefault();
+        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running, w = waiting;
+        running = waiting = null; worker.terminate(); worker = null;
+        if (j) j.fail(why); if (w) w.fail(why);
+      };
+    }
+    running = waiting; waiting = null;
+    worker.postMessage({ id: running.id, graph: running.text });
+  }
+
   // ---- hand-overs with the rest of the review page -----------------------------------------
   if (RV && RV.show) {
     RV.startMap = start;
@@ -566,13 +676,13 @@
     RV.mapFocus = focusClass;
     RV.mapShown = resized;
     RV.omResize = resized;
+    // The layout drawn, or null; and where it came from: 'cache', 'worker' or 'given'.
+    RV.mapLayout = function () { return D ? L : null; };
+    RV.mapSource = function () { return D ? source : null; };
     return;
   }
   window.addEventListener('resize', resized);
-  // Alone: the data inlined by build-placed.mjs, or ?data=<graph file> and the layout beside it.
-  if (window.PM_DATA) { start(window.PM_DATA.graph, window.PM_DATA.layout); return; }
-  var file = new URLSearchParams(location.search).get('data') || 'data/btlr.json';
-  Promise.all([file, file.replace(/\.json$/, '.layout.json')].map(function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); }))
-    .then(function (got) { start(got[0], got[1]); });
+  // Alone: the graph and its layout inlined in window.PM_DATA.
+  if (window.PM_DATA) start(window.PM_DATA.graph, window.PM_DATA.layout);
 })();
 </script>

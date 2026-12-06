@@ -304,6 +304,59 @@ fn reads_the_page_from_a_folder() {
     assert_eq!(get(&server, "/").body, b"<p>from the folder</p>");
     write(home.path(), "page/review-app.html", "<p>changed</p>");
     assert_eq!(get(&server, "/").body, b"<p>changed</p>");
+    // The layout worker comes from the same folder, with a tag that follows its content.
+    assert_eq!(get(&server, "/layout-worker.js").status, 404);
+    write(
+        home.path(),
+        "page/layout-worker.js",
+        "self.onmessage = null;",
+    );
+    let first = get(&server, "/layout-worker.js");
+    assert_eq!(first.body, b"self.onmessage = null;");
+    write(
+        home.path(),
+        "page/layout-worker.js",
+        "self.onmessage = undefined;",
+    );
+    let second = get(&server, "/layout-worker.js");
+    assert_eq!(second.body, b"self.onmessage = undefined;");
+    assert_ne!(first.header("etag"), second.header("etag"));
+}
+
+#[test]
+fn serves_the_layout_worker_for_the_browser_to_keep() {
+    let home = TempDir::new("serve-worker");
+    let server = start(&home, &[]);
+    let worker = get(&server, "/layout-worker.js");
+    assert_eq!(worker.status, 200);
+    assert_eq!(
+        worker.header("content-type"),
+        Some("text/javascript; charset=utf-8")
+    );
+    assert_eq!(worker.header("cache-control"), Some("no-cache"));
+    assert_eq!(worker.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(worker.header("x-frame-options"), Some("DENY"));
+    let text = String::from_utf8_lossy(&worker.body);
+    assert!(text.contains("Eclipse Public License 2.0"));
+    assert!(text.contains("self.onmessage = function (e)"));
+    let tag = worker.header("etag").expect("an etag").to_string();
+    let host = format!("localhost:{}", server.port);
+    let again = call(
+        server.port,
+        "GET",
+        "/layout-worker.js",
+        &host,
+        &[("If-None-Match", &tag)],
+    );
+    assert_eq!(again.status, 304);
+    assert!(again.body.is_empty());
+    assert_eq!(again.header("etag"), Some(tag.as_str()));
+    // The page asks for it by this name, and for nothing else but the endpoints.
+    let page = String::from_utf8_lossy(&get(&server, "/").body).into_owned();
+    assert!(page.contains("new Worker('layout-worker.js')"));
+    for old in ["'data/", ".layout.json", "'review/"] {
+        assert!(!page.contains(old), "the page still asks for {old}");
+    }
 }
 
 #[test]

@@ -40,17 +40,23 @@
   .st-hint { margin: 4px 0 0; font-size: 12px; color: #9db8d9; }
   .st-opts { margin-top: 10px; } .st-opts > summary { min-height: 40px; display: flex; align-items: center; color: #9db8d9; font-size: 13.5px; cursor: pointer; }
   .st-hide { display: none !important; }
+  .st-tok { display: flex; gap: 8px; margin-top: 8px; }
+  .st-tok input { flex: 1; min-width: 0; min-height: 40px; font: 16px "IBM Plex Sans", system-ui, sans-serif; color: #e6f0ff; background: #0b2545; border: 1px solid #1f426f; border-radius: 8px; padding: 6px 9px; }
+  .st-tok input::placeholder { color: #6f8db3; }
 </style>
 <script>
-// The settings screen, shown only when the page is served by serve.mjs (its /api): the repositories
-// and platforms of shape.toml, and `shape sync` with its progress. See docs/repositories.md.
+// The settings screen, for those who may change the settings: the repositories and platforms the
+// service keeps, the platforms' tokens, and `shape sync` with its progress, all through the
+// service's endpoints (src/service/routes.rs). See docs/repositories.md.
 // Its second tab is the sign-in: the provider's address, client and admin role, and who has signed in.
 // Started by RV.settings.start(status) and drawn by RV.settings.render(container, tab); the shell routes to it.
+// A token typed here goes to the service and nowhere else: the field is emptied as it is sent, and
+// the page only ever knows whether a platform has one.
 (function () {
   var RV = window.RV; if (!RV) return;
   var S = RV.settings = {}, host = null, status = null, data = null, form = null, errs = {}, busy = false, tab = '', authInfo = null, authNote = null;
   var sync = { running: false, watching: false, per: {}, error: null };
-  var NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/, VAR = /^[A-Za-z_][A-Za-z0-9_]*$/, HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$/;
+  var NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/, HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$/;
 
   function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (to) to.appendChild(e); return e; }
   function shown() { return new URLSearchParams(location.hash.slice(1)).has('settings'); }
@@ -64,10 +70,18 @@
   S.render = function (container, which) { host = container; tab = which === 'signin' ? 'signin' : ''; authNote = null; draw(); reload(); };
   function reload() {
     if (tab === 'signin') return call('GET', 'auth').then(function (r) { authInfo = r; if (shown()) draw(); });
-    return Promise.all([call('GET', 'repos'), call('GET', 'platforms')]).then(function (r) { data = { repos: r[0], platforms: r[1] }; if (shown()) draw(); });
+    return Promise.all([call('GET', 'repos'), call('GET', 'platforms')]).then(function (r) { data = { repos: settingsOf(r[0]), platforms: r[1] }; if (shown()) draw(); });
+  }
+  // The repositories as their settings say: GET api/repos gives each one's last sync result with
+  // its settings beside it.
+  function settingsOf(res) {
+    if (!res.ok || res.settingsError) return { ok: false, error: res.error || res.settingsError };
+    return { ok: true, repos: res.repos.filter(function (e) { return e.settings; }).map(function (e) {
+      var r = { name: e.name, enabled: e.enabled, source: e.source }; for (var k in e.settings) r[k] = e.settings[k]; return r;
+    }) };
   }
 
-  // ---------- sync: started here, followed through GET /api/sync (also after a reload) ----------
+  // ---------- sync: started here, followed through GET /api/sync/events (also after a reload) ----------
   function startSync(names) {
     if (sync.running) return;
     sync.running = true; sync.per = {}; sync.error = null; paint();
@@ -78,7 +92,8 @@
   }
   function watch() {
     if (sync.watching) return; sync.watching = sync.running = true; sync.per = {};
-    fetch('api/sync', { cache: 'no-store' }).then(function (r) {
+    fetch('api/sync/events', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
       var reader = r.body.getReader(), dec = new TextDecoder(), rest = '';
       function pump() {
         return reader.read().then(function (x) {
@@ -110,7 +125,7 @@
     if (p.step === 'done') {
       var e = p.entry;
       if (e.outcome !== 'ok') return ['bad', 'failed: ' + e.error];
-      return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '') + (e.layout && e.layout !== 'ok' ? ' · layout ' + e.layout : '')];
+      return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '')];
     }
     return ['run', { waiting: 'waiting', fetch: 'fetching…', list: 'listing…', build: 'building ' + p.done + '/' + p.total, project: 'reading the project…', layout: 'layout…' }[p.step] || p.step];
   }
@@ -123,10 +138,10 @@
     var se = host.querySelector('.st-syncerr'); if (se) { se.textContent = sync.error || ''; se.hidden = !sync.error; }
   }
 
-  // ---------- changes: one shape command each; its refusal is shown as it is ----------
-  function write(route, body, key) {
+  // ---------- changes: one endpoint each; its refusal is shown as it is ----------
+  function write(method, route, body, key) {
     busy = true; errs[key] = null; paint();
-    return call('POST', route, body).then(function (res) {
+    return call(method, route, body).then(function (res) {
       busy = false;
       if (res.ok) { form = null; errs = {}; RV.refresh(); return reload(); }
       fail(key, res.error || 'refused'); paint();
@@ -226,11 +241,11 @@
     el(it, 'div', 'st-res', resolved(r));
     var pr = el(it, 'div', 'st-prog'); pr.dataset.prog = r.name; pr.hidden = true;
     if (form === 'edit:' + r.name) { it.appendChild(repoForm(r)); return it; }
-    if (form === 'rm:' + r.name) { it.appendChild(removeBox('Remove ' + r.name + ' from the settings?', 'rm:' + r.name, 'Also delete its mirror and its data folder', function (purge) { return write('repos/remove', { name: r.name, purge: purge }, 'rm:' + r.name); })); return it; }
+    if (form === 'rm:' + r.name) { it.appendChild(removeBox('Remove ' + r.name + ' from the settings?', 'rm:' + r.name, 'Also delete its mirror and its data folder', function (purge) { return write('DELETE', 'repos/' + encodeURIComponent(r.name) + '?purge=' + !!purge, null, 'rm:' + r.name); })); return it; }
     var acts = el(it, 'div', 'st-acts');
     btn(acts, 'Sync', function () { startSync([r.name]); });
     btn(acts, 'Edit', to('edit:' + r.name));
-    btn(acts, r.enabled ? 'Disable' : 'Enable', function () { write('repos/' + (r.enabled ? 'disable' : 'enable'), { name: r.name }, 'act:' + r.name); });
+    btn(acts, r.enabled ? 'Disable' : 'Enable', function () { write('PATCH', 'repos/' + encodeURIComponent(r.name), { enabled: !r.enabled }, 'act:' + r.name); });
     btn(acts, 'Remove', to('rm:' + r.name));
     errLine(it, 'act:' + r.name);
     return it;
@@ -274,17 +289,17 @@
         if (!NAME.test(v(name))) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
         b = { name: v(name), source: v(src), branches: br.checked };
         if (v(plat)) b.platform = v(plat); if (v(proj)) b.project = v(proj); if (v(tgt)) b.target = v(tgt); if (v(lang)) b.lang = v(lang);
-        return write('repos/add', b, key);
+        return write('POST', 'repos', b, key);
       }
-      b = { name: r.name }; var clear = [];
+      b = {}; var clear = [];
       if (v(src) && v(src) !== r.source) b.source = v(src);
       [['platform', plat], ['project', proj], ['target', tgt], ['lang', lang]].forEach(function (x) {
         var now = v(x[1]), was = r[x[0]] || ''; if (now === was) return; if (now) b[x[0]] = now; else clear.push(x[0]);
       });
       if (br.checked !== r.branches) b.branches = br.checked;
       if (clear.length) b.clear = clear;
-      if (Object.keys(b).length === 1) { form = null; draw(); return; }
-      write('repos/set', b, key);
+      if (!Object.keys(b).length) { form = null; draw(); return; }
+      write('PATCH', 'repos/' + encodeURIComponent(r.name), b, key);
     };
     return f;
   }
@@ -303,43 +318,62 @@
     var it = el(null, 'div', 'st-item'), top = el(it, 'div', 'st-top');
     el(top, 'span', 'st-name', p.name); el(top, 'span', 'st-tag', p.kind);
     if (p.host) el(it, 'div', 'st-src', p.host);
+    var route = 'platforms/' + encodeURIComponent(p.name);
     if (p.kind !== 'git') {
       var line = el(it, 'div', 'st-res');
-      if (p.tokenEnv) { line.appendChild(document.createTextNode('token in ' + p.tokenEnv + ' ')); el(line, 'span', p.tokenSet ? 'st-yes' : 'st-no', p.tokenSet ? 'set' : 'not set'); }
-      else line.appendChild(document.createTextNode('no token'));
+      line.appendChild(document.createTextNode('token ')); el(line, 'span', p.tokenSet ? 'st-yes' : 'st-no', p.tokenSet ? 'set' : 'not set');
       if (p.cli) { var tool = p.kind === 'github' ? 'gh' : 'glab'; line.appendChild(document.createTextNode(' · ' + tool + ' ')); el(line, 'span', p.cliInstalled ? 'st-yes' : 'st-no', p.cliInstalled ? 'installed' : 'not installed'); }
+      if (p.tokenSet && p.tokenReadable === false) el(it, 'p', 'st-warn', 'stored token cannot be read, set it again');
+      it.appendChild(tokenForm(p, route));
     }
-    if (form === 'rmp:' + p.name) it.appendChild(removeBox('Remove the platform ' + p.name + '?', 'rmp:' + p.name, null, function () { return write('platforms/remove', { name: p.name }, 'rmp:' + p.name); }));
-    else btn(el(it, 'div', 'st-acts'), 'Remove', to('rmp:' + p.name));
+    if (form === 'rmt:' + p.name) { it.appendChild(removeBox('Remove the token of ' + p.name + '?', 'rmt:' + p.name, null, function () { return write('DELETE', route + '/token', null, 'rmt:' + p.name); })); return it; }
+    if (form === 'rmp:' + p.name) { it.appendChild(removeBox('Remove the platform ' + p.name + '?', 'rmp:' + p.name, null, function () { return write('DELETE', route, null, 'rmp:' + p.name); })); return it; }
+    var acts = el(it, 'div', 'st-acts');
+    if (p.tokenSet) btn(acts, 'Remove token', to('rmt:' + p.name));
+    btn(acts, 'Remove', to('rmp:' + p.name));
     return it;
+  }
+  // A password field and Save: the token is read from the field, which is emptied at once, and sent
+  // to PUT api/platforms/<name>/token; it is never shown again nor kept in the page.
+  function tokenForm(p, route) {
+    var key = 'tok:' + p.name, f = el(null, 'form'); f.noValidate = true;
+    var row = el(f, 'div', 'st-tok'), i = el(row, 'input');
+    i.type = 'password'; i.autocomplete = 'new-password'; i.spellcheck = false; i.setAttribute('autocapitalize', 'off');
+    i.placeholder = p.tokenSet ? 'New token' : 'Token'; i.setAttribute('aria-label', 'Token for ' + p.name);
+    var save = el(row, 'button', 'st-btn st-w st-primary', 'Save'); save.type = 'submit';
+    errLine(f, key);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var body = { token: i.value.trim() }; i.value = '';
+      if (!body.token) return fail(key, 'Paste the token first.');
+      write('PUT', route + '/token', body, key);
+    };
+    return f;
   }
   function platformForm() {
     var key = 'add-platform', f = el(null, 'form', 'st-form'); f.noValidate = true;
     var name = input(f, 'Name', '', 'e.g. work');
     var kind = select(f, 'Kind', [['github', 'GitHub'], ['gitlab', 'GitLab'], ['git', 'plain git']], 'github');
     var host = input(f, 'Host', '', '');
-    var token = input(f, 'Token variable', '', 'e.g. WORK_GITLAB_TOKEN');
-    var hint = el(f, 'p', 'st-hint', 'The token itself is set on this PC as an environment variable.');
     var cli = check(f, '', true);
     function kindChanged() {
       var k = kind.value, git = k === 'git';
       host.placeholder = k === 'gitlab' ? 'gitlab.com' : 'github.com';
       cli.nextSibling.textContent = 'Use ' + (k === 'gitlab' ? 'glab' : 'gh') + ' when installed';
-      [host.parentNode, token.parentNode, hint, cli.parentNode].forEach(function (e) { e.classList.toggle('st-hide', git); });
+      [host.parentNode, cli.parentNode].forEach(function (e) { e.classList.toggle('st-hide', git); });
     }
     kind.onchange = kindChanged; kindChanged();
     buttons(f, 'Add');
     errLine(f, key);
     f.onsubmit = function (e) {
       e.preventDefault();
-      var b = { name: name.value.trim(), kind: kind.value }, h = host.value.trim(), t = token.value.trim();
+      var b = { name: name.value.trim(), kind: kind.value }, h = host.value.trim();
       if (!NAME.test(b.name)) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
       if (b.kind !== 'git') {
         if (h && !HOST.test(h)) return fail(key, 'A host is a name such as gitlab.example.com, with :port if needed.');
-        if (t && !VAR.test(t)) return fail(key, 'The token variable is the name of an environment variable: letters, digits and _, not starting with a digit.');
-        if (h) b.host = h; if (t) b.tokenEnv = t; b.cli = cli.checked;
+        if (h) b.host = h; b.cli = cli.checked;
       }
-      write('platforms/add', b, key);
+      write('POST', 'platforms', b, key);
     };
     return f;
   }

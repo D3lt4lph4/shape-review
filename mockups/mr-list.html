@@ -140,20 +140,21 @@
 <div class="mr-panel" id="mr-panel" hidden></div>
 <div class="mr-list" id="mr-list"></div>
 <script>
-// The shell of the review page: the bar, the repositories (repos.json from `shape sync`, see
-// docs/repositories.md), the merge requests of each (index.json, see docs/mr-index.md) and the
-// project on its target branch, one project of the repository at a time, the export menu, moving
-// between merge requests, and the review state of each.
-//   #repos                 the repositories            #settings[=signin]  the settings (served by serve.mjs only)
+// The shell of the review page: the bar, the repositories (GET api/repos, the last result of
+// `shape sync`, see docs/repositories.md), the merge requests of each (api/repos/<name>/branches,
+// see docs/mr-index.md) and the project on its target branch, one project of the repository at a
+// time, the export menu, moving between merge requests, and the review state of each. Everything
+// comes from the service's endpoints (src/service/routes.rs); a page saved as one file carries its
+// data inlined (window.RV_DATA, see build-standalone.py) and asks nothing.
+//   #repos                 the repositories            #settings[=signin]  the settings (admins only)
 //   #repo=<name>           its merge requests          #repo=<name>&mr=<id>   one merge request
 //   #repo=<name>&project   the project on the target branch, nothing compared
 //   #docs[=<language>]     how each language is read
-//   ?mrs=<folder>          one folder below viewer/data, as before repositories; #mr=<id> or #project inside it
 //   no hash                the repositories, or the merge requests of the only one
 (function () {
   var RV = window.RV || {}, alone = !RV.show;
-  var params = new URLSearchParams(location.search), inline = window.RV_DATA || null;
-  var pinned = params.get('mrs') || (inline && inline.index ? '' : null);   // one folder, without repositories
+  var inline = window.RV_DATA || null;
+  var pinned = inline && inline.index ? '' : null;   // one list of merge requests inlined, without repositories
   var listEl = document.getElementById('mr-list'), nav = document.getElementById('mr-nav'), panel = document.getElementById('mr-panel');
   var bar = document.getElementById('ap-bar'), subEl = document.getElementById('mr-sub');
   var repos = null, api = null, canSet = false, cur = null, ctxs = {}, shown = null, shownHead = null, at = -1, listY = {}, seq = 0;
@@ -165,32 +166,28 @@
   function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (r.status === 401 && !alone) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function remember(key, value) { try { if (value == null) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } return null; }
 
-  // ---------- start: one graph file (?data=, or inlined alone), or repositories and their merge requests ----------
-  if (!alone && inline && inline.graph) { single(null); return; }
-  if (!alone && params.get('data')) { single(params.get('data')); return; }
-  var gotRepos = inline ? Promise.resolve(inline.repos || null) : getJSON('data/repos.json').then(function (r) { return r && r.repos ? r : null; }, function () { return null; });
-  // The settings API answers only when served by serve.mjs; a static copy has none (and asks nothing).
-  var gotApi = inline || alone ? Promise.resolve(null) : getJSON('api/status').then(function (s) { return s && s.ok ? s : null; }, function () { return null; });
+  // ---------- start: one graph inlined, or repositories and their merge requests ----------
+  if (!alone && inline && inline.graph) { single(); return; }
+  function endpoint(route) { return 'api/' + route; }
+  var gotRepos = inline ? Promise.resolve(inline.repos || null) : getJSON(endpoint('repos')).then(function (r) { return r && r.repos ? r : null; }, function () { return null; });
+  // A page saved as one file has no service (and asks nothing).
+  var gotApi = inline || alone ? Promise.resolve(null) : getJSON(endpoint('status')).then(function (s) { return s && s.ok ? s : null; }, function () { return null; });
   Promise.all([gotRepos, gotApi]).then(function (r) {
     repos = r[0]; api = r[1];
-    if (!repos && pinned == null && !api) { if (alone) return; single('data/btlr.json'); return; }
+    if (!repos && pinned == null && !api) { if (!alone) listEl.appendChild(el('p', 'mr-empty', 'The service did not answer: load the page again.')); return; }
     canSet = !!(api && RV.settings && (!api.user || api.user.admin));
     if (canSet) RV.settings.start(api);
     window.addEventListener('hashchange', route); route();
   });
-  // One graph without any list: no bar, straight into the tabs.
-  function single(url) {
+  // One graph inlined without any list: no bar, straight into the tabs.
+  function single() {
     document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
-    var got = url ? Promise.all([fetch(url).then(function (r) { return r.text(); }), layoutText(url)]) : Promise.resolve([text('rv-graph'), text('rv-layout')]);
-    got.then(function (t) { var g = JSON.parse(t[0]); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(t[1]), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw(); });
+    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
   }
   // The text of an inlined data element, or null.
   function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
   function parse(t) { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } }
-  // The map layout beside a graph file (build-layouts.mjs), or null when there is none.
-  function layoutText(url) {
-    return fetch(url.replace(/\.json$/, '.layout.json'), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }, function () { return null; });
-  }
+  function repoRoute(c, rest) { return endpoint('repos/' + encodeURIComponent(c.name) + '/' + rest); }
 
   // ---------- the repositories shown: the enabled ones ----------
   function listed() { return repos ? repos.repos.filter(function (r) { return r.enabled; }) : []; }
@@ -200,26 +197,27 @@
     var folder = pinned != null ? pinned : (entry(name) || {}).folder;
     if (folder == null) return Promise.resolve(null);
     if (ctxs[folder]) return Promise.resolve(ctxs[folder]);
-    var got = inline ? Promise.resolve(inline.index || (inline.indexes || {})[folder] || null) : getJSON('data/' + folder + '/index.json').catch(function () { return null; });
+    // Before its first sync a repository's index has no commit and nothing in it.
+    var got = inline ? Promise.resolve(inline.index || (inline.indexes || {})[folder] || null) : getJSON(endpoint('repos/' + encodeURIComponent(name) + '/branches')).catch(function () { return null; });
     return got.then(function (ix) {
-      if (!ix) return null;
+      if (!ix || (!ix.target.commit && !ix.mrs.length && !ix.project)) return null;
       var c = { name: pinned != null ? ix.repo : name, folder: folder, index: ix, review: {}, server: false, texts: {},
                 key: 'shape-review:' + ix.repo + ':' + ix.target.ref, sep: ix.lang === 'rust' ? '::' : '.' };
       return loadReview(c).then(function () { return (ctxs[folder] = c); });
     });
   }
 
-  // ---------- review state: review.json beside the index through serve.mjs, else this browser's storage ----------
+  // ---------- review state: kept by the service (api/repos/<name>/review), else in this browser's storage ----------
   function loadReview(c) {
     if (inline || alone) { c.review = readLocal(c); return Promise.resolve(); }
-    return getJSON('review/' + encodeURIComponent(c.folder))
+    return getJSON(repoRoute(c, 'review'))
       .then(function (o) { c.server = true; c.review = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }, function () { c.review = readLocal(c); });
   }
   function readLocal(c) { try { return JSON.parse(localStorage.getItem(c.key)) || {}; } catch (e) { return {}; } }
   function writeLocal(c) { try { localStorage.setItem(c.key, JSON.stringify(c.review)); } catch (e) { /* storage blocked: kept until the page closes */ } }
   function save(c) {
     if (!c.server) { writeLocal(c); return; }
-    fetch('review/' + encodeURIComponent(c.folder), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c.review) })
+    fetch(repoRoute(c, 'review'), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c.review) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); }).catch(function () { c.server = false; writeLocal(c); });
   }
   // '' not reviewed, 'done' reviewed at the current head, 'moved' reviewed but the branch has moved since.
@@ -254,7 +252,7 @@
   }
   function repoHash(c) { return pinned != null ? '' : 'repo=' + encodeURIComponent(c.name); }
   function inRepo(c, rest) { var r = repoHash(c); return '#' + (r && rest ? r + '&' + rest : r || rest); }
-  function link(mr) { return (alone ? 'review-app.html' + (pinned ? '?mrs=' + encodeURIComponent(pinned) : '') : '') + inRepo(cur, 'mr=' + encodeURIComponent(mr.id)); }
+  function link(mr) { return (alone ? 'review-app.html' : '') + inRepo(cur, 'mr=' + encodeURIComponent(mr.id)); }
   // The way up to the repositories, or null when there are none (a single folder inlined).
   function upLink() { return !repos ? null : pinned ? location.pathname + '#repos' : '#repos'; }
   function listing(key, part) {
@@ -371,10 +369,10 @@
     var body = el('div'); listEl.appendChild(body); RV.help.render(body, on);
     window.scrollTo(0, 0);
   }
-  // Read repos.json and the indexes again (after a sync or a change of settings), staying where we are.
+  // Read the repositories and their indexes again (after a sync or a change of settings), staying where we are.
   RV.refresh = function () {
     if (inline) return;
-    getJSON('data/repos.json').then(function (r) { repos = r && r.repos ? r : null; }, function () {}).then(function () {
+    getJSON(endpoint('repos')).then(function (r) { repos = r && r.repos ? r : null; }, function () {}).then(function () {
       ctxs = {}; var h = hash();
       if (!h.has('settings')) route();
     });
@@ -464,7 +462,7 @@
     var key = c.folder + '/' + mr.id;
     if (shown === key && shownHead === mr.head) { subs(); return; }
     shown = key; shownHead = mr.head; window.scrollTo(0, 0);
-    graphText(c, mr.id, mr.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + mr.id, title: c.name + ': ' + label(mr), mr: mr }; subId = pickSub(raw.g, c.name); draw(); });
+    graphText(c, mr.id).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + mr.id, title: c.name + ': ' + label(mr), mr: mr }; subId = pickSub(raw.g, c.name); draw(); });
   }
   function openProject() {
     var c = cur, p = c.index.project; at = -1; mode = 'project';
@@ -472,14 +470,16 @@
     var key = c.folder + '/project';
     if (shown === key && shownHead === p.commit) { subs(); return; }
     shown = key; shownHead = p.commit; window.scrollTo(0, 0);
-    graphText(c, 'project', p.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + c.index.target.ref, title: c.name + ' on ' + c.index.target.ref, project: p }; subId = pickSub(raw.g, c.name); draw(); });
+    graphText(c, 'project').then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + c.index.target.ref, title: c.name + ' on ' + c.index.target.ref, project: p }; subId = pickSub(raw.g, c.name); draw(); });
   }
-  // A graph and its map layout, as text.
-  function graphText(c, id, file) {
+  // A graph and its map layout, as text: inlined in a page saved as one file; from the service
+  // without a layout, which the map works out itself.
+  function graphText(c, id) {
     if (inline) { var p = inline.indexes ? c.folder + ':' : ''; return Promise.resolve([text('rv-g-' + p + id), text('rv-l-' + p + id)]); }
     if (c.texts[id]) return Promise.resolve(c.texts[id]);
-    var base = 'data/' + c.folder + '/';
-    return Promise.all([fetch(base + file, { cache: 'no-store' }).then(function (r) { return r.text(); }), layoutText(base + file)]).then(function (t) { return (c.texts[id] = t); });
+    var route = id === 'project' ? repoRoute(c, 'project/graph') : repoRoute(c, 'branches/' + encodeURIComponent(id) + '/graph');
+    return fetch(route, { cache: 'no-store' }).then(function (r) { if (r.status === 401) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) { return (c.texts[id] = [t, null]); });
   }
 
   // ---------- one project of the repository at a time ----------
@@ -637,7 +637,7 @@
     panel.textContent = '';
     var s = showing, box = el('div', 'mr-ex');
     if (!s) { panel.appendChild(el('p', '', 'Nothing is open yet.')); return; }
-    var map = RV.mapSvg ? RV.mapSvg() : null, noMap = 'No map has been laid out for this graph.';
+    var map = RV.mapSvg ? RV.mapSvg() : null, noMap = 'The map is not laid out yet.';
     function item(name, why, off, go) {
       var b = el('button', '', name); b.appendChild(el('small', '', off || why)); b.disabled = !!off;
       b.onclick = function () { go(); closePanel(); }; box.appendChild(b);
@@ -701,9 +701,11 @@
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
     }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
   }
+  // The map's layout goes with it: the one given, else the one the map has worked out.
   function pageWith(app, s) {
     function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
-    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (s.ltext ? data('rv-layout', s.ltext) : '');
+    var l = s.ltext || (RV.mapLayout && RV.mapLayout() ? JSON.stringify(RV.mapLayout()) : null);
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '');
     return app.slice(0, i) + add + app.slice(i);
   }
   // For checks from outside the page (mockups/test/check-page.mjs).
