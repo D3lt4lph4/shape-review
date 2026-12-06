@@ -1,34 +1,49 @@
 //! The read endpoints of the repositories: the list, the branches of one, and the graphs, sent
 //! as they are stored.
 
+use crate::hosting::db::is_failure;
 use crate::review::manage;
 use crate::review::mrs::index::{self, Index, INDEX_FILE};
 use crate::review::mrs::PROJECT_FILE;
+use crate::review::state;
 use crate::review::sync::data_dir;
+use crate::review::sync::repos_file::RepoEntry;
 use crate::service::http::Answer;
 use crate::service::store;
 use crate::service::Context;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-/// The fields of a repository's settings that `repos.json` already has, with the same value.
+/// The fields of a repository's settings that its last sync result already has, with the same
+/// value.
 const IN_THE_ENTRY: [&str; 6] = ["name", "enabled", "source", "sourceKind", "folder", "home"];
 
-/// `GET /api/repos`: the entries of `repos.json` as they are stored, each with its `settings`
-/// when `with_settings` (for accounts that may see them).
+/// `GET /api/repos`: the last sync result of every repository, in the order of the settings,
+/// with when one was last written (`updated`), each with its `settings` when `with_settings`
+/// (for accounts that may see them).
 pub fn list(ctx: &Context, with_settings: bool) -> Answer {
-    let Some(file) = crate::review::sync::repos_file::read(&data_dir(&ctx.home)) else {
-        return Answer::json(200, &json!({ "ok": true, "repos": [] }));
+    let read = ctx.db.conn().and_then(|mut conn| {
+        Ok((
+            state::settings::results(&mut *conn)?,
+            state::settings::updated(&mut *conn)?,
+        ))
+    });
+    let (results, updated) = match read {
+        Ok(read) => read,
+        Err(e) => return store::database_failed(&e),
     };
-    let mut entries: Vec<Value> = file
-        .repos
+    if results.is_empty() {
+        return Answer::json(200, &json!({ "ok": true, "repos": [] }));
+    }
+    let mut entries: Vec<Value> = results
         .iter()
         .filter_map(|e| serde_json::to_value(e).ok())
         .collect();
-    let mut answer = json!({ "ok": true, "updated": file.updated });
+    let mut answer = json!({ "ok": true, "updated": updated });
     if with_settings {
-        match manage::list_repos(&ctx.home) {
+        match manage::list_repos(&ctx.db, &ctx.home) {
             Ok(listed) => add_settings(&mut entries, listed.json["repos"].as_array()),
+            Err(e) if is_failure(&e) => return store::database_failed(&e),
             Err(e) => answer["settingsError"] = json!(format!("{e:#}")),
         }
     }
@@ -59,12 +74,8 @@ fn settings_part(listed: &Map<String, Value>) -> Map<String, Value> {
 /// `GET /api/repos/{name}/branches`: the repository's index. Before its first sync there is none:
 /// the answer then has the same shape with no merge requests.
 pub fn branches(ctx: &Context, name: &str) -> Answer {
-    let data = data_dir(&ctx.home);
-    let Some(entry) = store::entry(&data, name) else {
-        return no_repository();
-    };
-    let dir = match store::repo_dir(&data, &entry) {
-        Ok(dir) => dir,
+    let (entry, dir) = match found(ctx, name) {
+        Ok(found) => found,
         Err(refused) => return refused,
     };
     if !dir.join(INDEX_FILE).is_file() {
@@ -89,10 +100,7 @@ pub fn branches(ctx: &Context, name: &str) -> Answer {
 /// `GET /api/repos/{name}/branches/{id}/graph`: the graph file of a branch listed in the index.
 pub fn branch_graph(ctx: &Context, name: &str, id: &str) -> Answer {
     let data = data_dir(&ctx.home);
-    let Some(entry) = store::entry(&data, name) else {
-        return no_repository();
-    };
-    let dir = match store::repo_dir(&data, &entry) {
+    let dir = match dir_of(ctx, name) {
         Ok(dir) => dir,
         Err(refused) => return refused,
     };
@@ -109,10 +117,7 @@ pub fn branch_graph(ctx: &Context, name: &str, id: &str) -> Answer {
 /// `GET /api/repos/{name}/project/graph`: the graph of the target branch.
 pub fn project_graph(ctx: &Context, name: &str) -> Answer {
     let data = data_dir(&ctx.home);
-    let Some(entry) = store::entry(&data, name) else {
-        return no_repository();
-    };
-    let dir = match store::repo_dir(&data, &entry) {
+    let dir = match dir_of(ctx, name) {
         Ok(dir) => dir,
         Err(refused) => return refused,
     };
@@ -122,7 +127,7 @@ pub fn project_graph(ctx: &Context, name: &str) -> Answer {
     }
 }
 
-/// 404 for a name that is not in `repos.json`.
+/// 404 for a name that is not a repository of the settings.
 pub fn no_repository() -> Answer {
     Answer::error(404, "no such repository")
 }
@@ -136,22 +141,37 @@ fn json_file(path: &Path) -> Answer {
     }
 }
 
+/// The last sync result and the folder of the repository `name`, or the answer to give when
+/// there is none.
+pub fn found(ctx: &Context, name: &str) -> Result<(RepoEntry, PathBuf), Answer> {
+    let entry = store::entry(&ctx.db, name)?.ok_or_else(no_repository)?;
+    let dir = store::repo_dir(&data_dir(&ctx.home), &entry)?;
+    Ok((entry, dir))
+}
+
 /// The folder of the repository `name`, or the answer to give when there is none.
 pub fn dir_of(ctx: &Context, name: &str) -> Result<PathBuf, Answer> {
-    let data = data_dir(&ctx.home);
-    let entry = store::entry(&data, name).ok_or_else(no_repository)?;
-    store::repo_dir(&data, &entry)
+    found(ctx, name).map(|(_, dir)| dir)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hosting::db::test_db::TestSchema;
     use crate::service::page::Page;
     use crate::service::store::TestDir;
 
-    fn ctx(home: &TestDir) -> Context {
-        Context::new(home.0.clone(), 8777, None, Page::Built).unwrap()
+    /// A context on `home` and a schema of its own, into which the old files of `home`, if any,
+    /// are imported.
+    fn ctx(home: &TestDir) -> (TestSchema, Context) {
+        let (schema, db) = crate::review::state::test_db("repos");
+        crate::review::state::import::import(&db, &home.0).unwrap();
+        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db).unwrap();
+        (schema, ctx)
     }
+
+    const SETTINGS: &str = "[[repo]]\nname = \"a\"\nsource = \"/x/a\"\ntarget = \"main\"\n\n\
+                            [[repo]]\nname = \"gone\"\nsource = \"/x/g\"\n";
 
     fn body(answer: &Answer) -> Value {
         serde_json::from_slice(&answer.body).unwrap()
@@ -197,31 +217,35 @@ mod tests {
     fn the_list_has_the_entries_and_leaves_the_settings_out_on_request() {
         let home = TestDir::new("list");
         assert_eq!(
-            body(&list(&ctx(&home), true)),
+            body(&list(&ctx(&home).1, true)),
             json!({ "ok": true, "repos": [] })
         );
+        home.write("shape.toml", SETTINGS);
         home.write("viewer/data/repos.json", REPOS);
-        let plain = body(&list(&ctx(&home), false));
+        let (_schema, ctx) = ctx(&home);
+        let plain = body(&list(&ctx, false));
         assert_eq!(plain["updated"], "2026-12-06T00:00:00Z");
         assert_eq!(plain["repos"][0]["name"], "a");
         assert!(plain["repos"][0].get("settings").is_none());
-        // No shape.toml: no repository in the settings, and nothing to say about it.
-        let full = body(&list(&ctx(&home), true));
-        assert!(full["repos"][0].get("settings").is_none());
+        // Every repository listed is one of the settings, with nothing to say about them.
+        let full = body(&list(&ctx, true));
+        assert_eq!(full["repos"][0]["settings"]["target"], "main");
         assert!(full.get("settingsError").is_none());
     }
 
     #[test]
     fn a_repository_not_synced_yet_has_no_branches() {
         let home = TestDir::new("branches");
+        home.write("shape.toml", SETTINGS);
         home.write("viewer/data/repos.json", REPOS);
-        let answer = branches(&ctx(&home), "a");
+        let (_schema, ctx) = ctx(&home);
+        let answer = branches(&ctx, "a");
         assert_eq!(
             body(&answer),
             json!({ "ok": true, "repo": "a", "target": { "ref": "main", "commit": "" }, "mrs": [] })
         );
-        assert_eq!(branches(&ctx(&home), "nope").status, 404);
-        assert_eq!(project_graph(&ctx(&home), "a").status, 404);
-        assert_eq!(branch_graph(&ctx(&home), "a", "x").status, 404);
+        assert_eq!(branches(&ctx, "nope").status, 404);
+        assert_eq!(project_graph(&ctx, "a").status, 404);
+        assert_eq!(branch_graph(&ctx, "a", "x").status, 404);
     }
 }

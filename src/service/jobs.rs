@@ -1,7 +1,8 @@
 //! The sync the service runs, one at a time, in a thread of its own. Its lines are kept in memory
 //! so that anyone can follow it from the start, while it runs or after it ended, and the last
-//! line says how it ended. The same place holds the lock every change of the settings takes, so
-//! that two changes never rewrite the settings together and none starts while a sync runs.
+//! line says how it ended. The same place holds the lock every change of the settings takes in
+//! the service, so that none starts while its sync runs; the database keeps two changes from
+//! rewriting the settings together (`crate::review::state::settings::change`).
 
 use serde::Serialize;
 use std::io::Read;

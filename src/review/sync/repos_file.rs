@@ -1,18 +1,20 @@
-//! `repos.json`: the list of followed repositories that `shape sync` writes for the pages, with
-//! how each last sync went. The format is described in `docs/repositories.md`.
+//! The last sync result of each repository ([`RepoEntry`]), which `shape sync` reports and the
+//! pages list. It is kept in the database (`crate::review::state::settings`); `repos.json` in the
+//! data folder, the file it was kept in before (its format is described in
+//! `docs/repositories.md`), is only read, once, to import it.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Version of the `repos.json` format.
+/// Version of the `repos.json` format the import reads.
 pub const REPOS_VERSION: u32 = 1;
 
-/// The file name, inside the data folder.
+/// The old file's name, inside the data folder.
 pub const REPOS_FILE: &str = "repos.json";
 
-/// Every followed repository.
+/// Every followed repository, as the old file listed them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReposFile {
     pub version: u32,
@@ -85,23 +87,18 @@ pub struct PlatformRef {
     pub host: Option<String>,
 }
 
-/// Reads `repos.json` from the data folder; `None` when there is none or it cannot be read.
-pub fn read(data: &Path) -> Option<ReposFile> {
-    let text = std::fs::read_to_string(data.join(REPOS_FILE)).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-/// Writes `repos.json` into the data folder (through a temporary file).
-pub fn write(data: &Path, file: &ReposFile) -> Result<()> {
-    std::fs::create_dir_all(data)
-        .with_context(|| format!("could not create {}", data.display()))?;
-    let json = serde_json::to_string_pretty(file).context("could not serialise repos.json")?;
+/// Reads the old file `repos.json` from the data folder, for the one-time import: `None` when
+/// there is none, an error when it cannot be read.
+pub fn load(data: &Path) -> Result<Option<ReposFile>> {
     let path = data.join(REPOS_FILE);
-    let temporary = data.join(format!("{REPOS_FILE}.tmp"));
-    std::fs::write(&temporary, json)
-        .with_context(|| format!("could not write {}", temporary.display()))?;
-    std::fs::rename(&temporary, &path)
-        .with_context(|| format!("could not write {}", path.display()))
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("could not read {}", path.display())),
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .with_context(|| format!("{} is not valid", path.display()))
 }
 
 /// The time now, UTC, as `2026-12-04T10:15:00Z`.

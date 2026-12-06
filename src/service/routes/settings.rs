@@ -1,15 +1,19 @@
 //! The endpoints that change the settings: the repositories (`POST /api/repos`,
 //! `PATCH` and `DELETE /api/repos/{name}`) and the platforms (`GET` and `POST /api/platforms`,
 //! `DELETE /api/platforms/{name}`). The fields are checked first ([`fields`]), then the change is
-//! made by `review::manage` holding the settings lock, and refused while a sync runs.
+//! made by `review::manage` in one transaction of the database, and refused while a sync runs, in
+//! the service or in another program.
 //!
 //! Tokens never pass: a platform names the environment variable holding one, and the answers
 //! say only whether it is set.
 
-use crate::hosting::settings::{Platform, PlatformKind, Settings};
+use crate::hosting::db::{is_failure, Db};
+use crate::hosting::settings::{Platform, PlatformKind};
 use crate::review::manage::{self, Clearable, Reply, RepoFields};
+use crate::review::state;
 use crate::service::http::{Answer, Incoming};
 use crate::service::routes::fields::{self, Body};
+use crate::service::store;
 use crate::service::Context;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -31,9 +35,9 @@ pub fn add_repo(ctx: &Context, request: &mut Incoming) -> Answer {
         Ok(read) => read,
         Err(refused) => return Answer::error(400, &refused),
     };
-    change(ctx, |home| {
-        platform_known(home, &fields)?;
-        manage::add_repo(home, name, fields, enabled)
+    change(ctx, |db, home| {
+        platform_known(db, &fields)?;
+        manage::add_repo(db, home, name, fields, enabled)
     })
 }
 
@@ -79,9 +83,9 @@ pub fn set_repo(ctx: &Context, request: &mut Incoming, name: &str) -> Answer {
         Ok(read) => read,
         Err(refused) => return Answer::error(400, &refused),
     };
-    change(ctx, |home| {
-        platform_known(home, &repo)?;
-        manage::set_repo(home, name, repo, &clear)
+    change(ctx, |db, home| {
+        platform_known(db, &repo)?;
+        manage::set_repo(db, home, name, repo, &clear)
     })
 }
 
@@ -120,8 +124,8 @@ pub fn remove_repo(ctx: &Context, request: &Incoming, name: &str) -> Answer {
         "purge=true" => true,
         _ => return Answer::error(400, "the only query is purge=true or purge=false"),
     };
-    change(ctx, |home| {
-        let mut reply = manage::remove_repo(home, name, purge)?;
+    change(ctx, |db, home| {
+        let mut reply = manage::remove_repo(db, home, name, purge)?;
         if let Some(Value::Array(removed)) = reply.json.get_mut("removed") {
             for path in removed {
                 *path = json!(in_home(home, path.as_str().unwrap_or("")));
@@ -148,8 +152,9 @@ fn in_home(home: &Path, path: &str) -> String {
 /// `GET /api/platforms`: the platforms, with whether each one's tool is installed and its token
 /// variable set.
 pub fn list_platforms(ctx: &Context) -> Answer {
-    match manage::list_platforms(&ctx.home) {
+    match manage::list_platforms(&ctx.db) {
         Ok(reply) => answer(reply),
+        Err(e) if is_failure(&e) => store::database_failed(&e),
         Err(e) => Answer::error(500, &one_line(&e)),
     }
 }
@@ -164,7 +169,7 @@ pub fn add_platform(ctx: &Context, request: &mut Incoming) -> Answer {
         Ok(read) => read,
         Err(refused) => return Answer::error(400, &refused),
     };
-    change(ctx, |home| manage::add_platform(home, platform, replace))
+    change(ctx, |db, _| manage::add_platform(db, platform, replace))
 }
 
 /// The platform to add, and whether it may replace one.
@@ -197,26 +202,37 @@ pub fn remove_platform(ctx: &Context, name: &str) -> Answer {
     if let Err(refused) = fields::name(name) {
         return Answer::error(400, &refused);
     }
-    change(ctx, |home| manage::remove_platform(home, name))
+    change(ctx, |db, _| manage::remove_platform(db, name))
 }
 
 /// Refuses a platform the settings do not have. Checked here, so that the message of the
 /// settings, which tells how to add one on the command line, does not reach the page.
-fn platform_known(home: &Path, repo: &RepoFields) -> Result<()> {
+fn platform_known(db: &Db, repo: &RepoFields) -> Result<()> {
     if let Some(platform) = &repo.platform {
-        if Settings::load(home)?.platform(platform).is_none() {
+        let settings = state::settings::read(&mut *db.conn()?)?;
+        if settings.platform(platform).is_none() {
             bail!("there is no platform called `{platform}`");
         }
     }
     Ok(())
 }
 
-/// Makes a change of the settings holding the settings lock: 409 while a sync runs, 400 with
-/// the reason when the change is refused, else the change's JSON with `"ok": true`.
-fn change(ctx: &Context, work: impl FnOnce(&Path) -> Result<Reply>) -> Answer {
-    match ctx.jobs.change(|| work(&ctx.home)) {
+/// Makes a change of the settings holding the service's settings lock: 409 while a sync runs,
+/// in the service or in another program (its lock is tried, `crate::review::sync::lock`); 500
+/// when the database fails; 400 with the reason when the change is refused; else the change's
+/// JSON with `"ok": true`.
+fn change(ctx: &Context, work: impl FnOnce(&Db, &Path) -> Result<Reply>) -> Answer {
+    let done = ctx
+        .jobs
+        .change(|| match crate::review::sync::lock::running(&ctx.db) {
+            Ok(true) => None,
+            Ok(false) => Some(work(&ctx.db, &ctx.home)),
+            Err(e) => Some(Err(e)),
+        });
+    match done.flatten() {
         None => Answer::error(409, SYNC_RUNNING),
         Some(Ok(reply)) => answer(reply),
+        Some(Err(e)) if is_failure(&e) => store::database_failed(&e),
         Some(Err(e)) => Answer::error(400, &one_line(&e)),
     }
 }

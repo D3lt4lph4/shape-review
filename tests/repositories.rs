@@ -3,10 +3,15 @@
 
 mod common;
 
+use common::test_db::TestSchema;
 use common::{git, git_available, read_json, write, TempDir};
 use serde_json::Value;
-use std::path::Path;
-use std::process::Command;
+use shape::hosting::db::Db;
+use shape::hosting::settings::Settings;
+use shape::review::state;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Duration;
 
 const CARGO: &str = "[package]\nname = \"tiny\"\nversion = \"0.1.0\"\n";
 
@@ -72,12 +77,47 @@ fn make_beta(repo: &Path) {
     git(repo, &["checkout", "-q", "main"]);
 }
 
-/// Runs `shape` and returns its exit code and standard output.
-fn shape(args: &[&str]) -> (i32, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_shape"))
-        .args(args)
-        .output()
-        .expect("shape runs");
+/// A home folder inside a temporary folder, and the schema of the test database its commands
+/// keep their settings in. It is the `Path` of the folder for everything else.
+struct Home {
+    path: PathBuf,
+    schema: TestSchema,
+}
+
+impl Home {
+    fn new(dir: &TempDir) -> Home {
+        Home {
+            path: dir.path().join("home"),
+            schema: TestSchema::new("repositories"),
+        }
+    }
+
+    fn url(&self) -> &str {
+        self.schema.url()
+    }
+}
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// `shape` with `args`, keeping its settings in the database at `url` (none when empty).
+fn command(url: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_shape"));
+    command.args(args).env_remove("SHAPE_DATABASE_URL");
+    if !url.is_empty() {
+        command.env("SHAPE_DATABASE_URL", url);
+    }
+    command
+}
+
+/// Runs `shape` against the database at `url` and returns its exit code and standard output.
+fn shape(url: &str, args: &[&str]) -> (i32, String) {
+    let output = command(url, args).output().expect("shape runs");
     (
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -85,12 +125,29 @@ fn shape(args: &[&str]) -> (i32, String) {
 }
 
 /// Runs `shape --home <home> ...` and fails the test unless it succeeds.
-fn ok(home: &Path, args: &[&str]) -> String {
+fn ok(home: &Home, args: &[&str]) -> String {
     let mut all = vec!["--home", home.to_str().expect("utf-8 path")];
     all.extend(args);
-    let (code, out) = shape(&all);
+    let (code, out) = shape(home.url(), &all);
     assert_eq!(code, 0, "shape {args:?} failed: {out}");
     out
+}
+
+/// The database of the home's commands.
+fn db(home: &Home) -> Db {
+    Db::connect(home.url(), Duration::from_secs(10)).expect("connects")
+}
+
+/// The settings the home's commands keep.
+fn settings_of(home: &Home) -> Settings {
+    state::settings::read(&mut *db(home).conn().expect("a connection")).expect("reads")
+}
+
+/// The last sync result of every repository, as `{"repos": [...]}`, the shape `repos.json` had.
+fn repos_of(home: &Home) -> Value {
+    let results =
+        state::settings::results(&mut *db(home).conn().expect("a connection")).expect("reads");
+    serde_json::json!({ "repos": results })
 }
 
 fn entry<'a>(repos: &'a Value, name: &str) -> &'a Value {
@@ -124,7 +181,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     std::fs::create_dir_all(&beta).expect("creates beta");
     make_alpha(&alpha);
     make_beta(&beta);
-    let home = dir.path().join("home");
+    let home = Home::new(&dir);
     let fixture = dir.path().join("alpha-mrs.json");
     std::fs::write(&fixture, GITLAB_MRS).expect("writes the fixture");
     let api = format!("alpha={}", fixture.display());
@@ -170,8 +227,8 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
             beta.to_str().expect("utf-8"),
         ],
     );
-    // repos.json lists both before any sync.
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    // Both are listed before any sync.
+    let repos = repos_of(&home);
     assert!(entry(&repos, "beta")["lastSync"].is_null());
 
     // First sync.
@@ -214,7 +271,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     assert!(beta_index["platform"]["note"].is_string());
     assert_eq!(mr(&beta_index, "fix")["kind"], "branch");
 
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     let a = entry(&repos, "alpha");
     assert_eq!(a["outcome"], "ok");
     assert_eq!(a["folder"], "alpha");
@@ -237,7 +294,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     let printed = ok(&home, &sync);
     assert!(!printed.contains("  built"), "{printed}");
     assert!(printed.contains("reused  feature/store"), "{printed}");
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     assert_eq!(entry(&repos, "alpha")["changed"], 0);
     assert_eq!(entry(&repos, "beta")["changed"], 0);
 
@@ -247,7 +304,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     commit(&beta, "Twice instead");
     git(&beta, &["checkout", "-q", "main"]);
     ok(&home, &sync);
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     assert_eq!(entry(&repos, "beta")["changed"], 1);
     assert_eq!(entry(&repos, "alpha")["changed"], 0);
 
@@ -291,7 +348,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
         .filter(|e| e["event"] == "mr" && e["outcome"] != "removed" && e["outcome"] != "note")
         .count();
     assert_eq!(events[build]["total"], built);
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     let b = entry(&repos, "beta");
     assert_eq!(b["outcome"], "failed");
     assert_eq!(b["open"], 1, "the last good index is still there");
@@ -302,7 +359,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     std::fs::rename(&alpha, dir.path().join("alpha-moved")).expect("moves alpha");
     let mut all = vec!["--home", home.to_str().expect("utf-8")];
     all.extend(sync);
-    let (code, _) = shape(&all);
+    let (code, _) = shape(home.url(), &all);
     assert_ne!(code, 0);
 }
 
@@ -313,7 +370,7 @@ fn settings_commands_check_their_input_and_round_trip() {
         return;
     }
     let dir = TempDir::new("settings");
-    let home = dir.path().join("home");
+    let home = Home::new(&dir);
     let source = dir.path().join("a clone with spaces");
     std::fs::create_dir_all(&source).expect("creates the clone");
     make_beta(&source);
@@ -361,13 +418,17 @@ fn settings_commands_check_their_input_and_round_trip() {
     ] {
         let mut args = vec!["--home", h];
         args.extend(bad.iter().copied());
-        let (code, out) = shape(&args);
+        let (code, out) = shape(home.url(), &args);
         assert_ne!(code, 0, "{bad:?} should fail");
         let reply: Value = serde_json::from_str(out.trim()).expect("JSON");
         assert_eq!(reply["ok"], false, "{out}");
         assert!(reply["error"].is_string());
     }
-    assert!(!home.join("shape.toml").exists(), "nothing was written");
+    assert_eq!(
+        settings_of(&home),
+        Settings::default(),
+        "nothing was written"
+    );
 
     ok(
         &home,
@@ -416,11 +477,8 @@ fn settings_commands_check_their_input_and_round_trip() {
         ],
     );
     ok(&home, &["repo", "enable", "beta"]);
-    let text = std::fs::read_to_string(home.join("shape.toml")).expect("settings");
-    assert!(
-        !text.contains("develop") && text.contains("branches = false"),
-        "{text}"
-    );
+    let remote = settings_of(&home).repo("remote").cloned().expect("listed");
+    assert!(remote.target.is_none() && !remote.branches, "{remote:?}");
     let list: Value = serde_json::from_str(&ok(&home, &["repo", "list", "--json"])).expect("JSON");
     assert_eq!(list["repos"][0]["enabled"], true);
 
@@ -434,7 +492,7 @@ fn settings_commands_check_their_input_and_round_trip() {
     assert_eq!(removed["removed"].as_array().map(Vec::len), Some(2));
     assert!(!home.join("repos/beta.git").exists());
     assert!(!home.join("viewer/data/beta").exists());
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     assert_eq!(repos["repos"].as_array().map(Vec::len), Some(1));
 
     // Platforms: added, listed, refused while used, removed.
@@ -456,7 +514,7 @@ fn settings_commands_check_their_input_and_round_trip() {
     assert_eq!(list["platforms"][0]["host"], "github.com");
     assert_eq!(list["platforms"][0]["tokenEnv"], "SHAPE_TEST_GH_TOKEN");
     assert_eq!(list["platforms"][0]["tokenSet"], false);
-    let (code, _) = shape(&["--home", h, "platform", "remove", "gh"]);
+    let (code, _) = shape(home.url(), &["--home", h, "platform", "remove", "gh"]);
     assert_ne!(code, 0, "used by remote");
     ok(&home, &["repo", "set", "remote", "--clear", "platform"]);
     ok(&home, &["platform", "remove", "gh"]);
@@ -484,7 +542,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
     );
     commit(&source, "Guard");
     git(&source, &["checkout", "-q", "main"]);
-    let home = dir.path().join("home");
+    let home = Home::new(&dir);
     ok(
         &home,
         &[
@@ -561,7 +619,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
         serde_json::json!([{ "id": "rust", "path": "", "lang": "rust", "modules": 2,
                              "classes": classes.len(), "entryPoints": summary["entryPoints"] }])
     );
-    let repos = read_json(&home.join("viewer/data/repos.json"));
+    let repos = repos_of(&home);
     assert_eq!(entry(&repos, "gamma")["classes"], classes.len());
     assert_eq!(entry(&repos, "gamma")["modules"], 2);
 
@@ -591,4 +649,163 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
     let moved = read_json(&data.join("index.json"));
     assert_ne!(moved["project"]["commit"], project["commit"]);
     assert_ne!(std::fs::read_to_string(&file).expect("reads"), text);
+}
+
+/// Runs `shape` and returns its whole output.
+fn output(mut command: Command) -> Output {
+    command.output().expect("shape runs")
+}
+
+#[test]
+fn the_settings_commands_and_the_sync_need_a_database() {
+    let dir = TempDir::new("no-database");
+    let home = dir.path().join("home");
+    let h = home.to_str().expect("utf-8");
+    let line = "no database: set SHAPE_DATABASE_URL or --database-url";
+    for args in [
+        vec!["repo", "list"],
+        vec!["platform", "list"],
+        vec!["repo", "add", "x", "--source", "git@github.com:o/r.git"],
+        vec!["sync"],
+    ] {
+        let mut all = vec!["--home", h];
+        all.extend(&args);
+        let plain = output(command("", &all));
+        assert_eq!(plain.status.code(), Some(1), "{args:?}");
+        assert!(plain.stdout.is_empty(), "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&plain.stderr),
+            format!("error: {line}\n"),
+            "{args:?}"
+        );
+        all.push("--json");
+        let json = output(command("", &all));
+        assert_eq!(json.status.code(), Some(1), "{args:?}");
+        let reply: Value = serde_json::from_slice(&json.stdout).expect("JSON");
+        assert_eq!(reply, serde_json::json!({ "ok": false, "error": line }));
+    }
+    assert!(!home.exists(), "nothing was written");
+}
+
+/// Holds the lock of the sync as another program's sync would, on a connection of its own.
+fn hold_sync_lock(home: &Home) -> postgres::Client {
+    let mut client = home.schema.client();
+    client
+        .execute(
+            "SELECT pg_advisory_lock($1, hashtext(current_schema()))",
+            &[&shape::review::sync::lock::LOCK_CLASS],
+        )
+        .expect("locks");
+    client
+}
+
+#[test]
+fn a_sync_is_refused_while_another_runs() {
+    let dir = TempDir::new("sync-lock");
+    let home = Home::new(&dir);
+    ok(&home, &["repo", "list"]);
+    let h = home.to_str().expect("utf-8");
+    let held = hold_sync_lock(&home);
+    let (code, out) = shape(home.url(), &["--home", h, "sync", "--json"]);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "{\"error\":\"a sync is already running\",\"ok\":false}\n"
+    );
+    let plain = output(command(home.url(), &["--home", h, "sync"]));
+    assert_eq!(plain.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&plain.stderr),
+        "error: a sync is already running\n"
+    );
+    // The other program's connection drops: its lock goes with it.
+    drop(held);
+    let started = std::time::Instant::now();
+    loop {
+        let (code, out) = shape(home.url(), &["--home", h, "sync", "--json"]);
+        if code == 0 {
+            assert!(
+                out.ends_with("{\"event\":\"end\",\"ok\":0,\"failed\":0}\n"),
+                "{out}"
+            );
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "{out}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A sync that ended gave its lock back.
+    let (code, _) = shape(home.url(), &["--home", h, "sync"]);
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn two_commands_starting_together_import_the_old_files_once() {
+    let dir = TempDir::new("import-race");
+    let home = Home::new(&dir);
+    write(
+        &home,
+        "shape.toml",
+        "[[platform]]\nname = \"plain\"\nkind = \"git\"\n\n\
+         [[repo]]\nname = \"b\"\nsource = \"git@example.com:o/b.git\"\nplatform = \"plain\"\n\n\
+         [[repo]]\nname = \"a\"\nsource = \"git@example.com:o/a.git\"\nenabled = false\n",
+    );
+    write(
+        &home,
+        "viewer/data/repos.json",
+        r#"{"version":1,"updated":"2026-12-06T08:00:00Z","repos":[
+  {"name":"a","enabled":false,"platform":null,"project":null,"source":"x","sourceKind":"url",
+   "target":"main","folder":"a","lastSync":"2026-12-06T08:00:00Z","lastOk":null,"outcome":"failed",
+   "error":"fetch failed","via":null,"note":null,"open":0,"mrs":0,"branches":0,"changed":0,
+   "failed":0,"layout":null,"seconds":0.5}]}"#,
+    );
+    let h = home.to_str().expect("utf-8");
+    let commands: Vec<_> = (0..3)
+        .map(|_| {
+            command(home.url(), &["--home", h, "repo", "list", "--json"])
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .expect("shape starts")
+        })
+        .collect();
+    let done: Vec<Output> = commands
+        .into_iter()
+        .map(|c| c.wait_with_output().expect("shape ends"))
+        .collect();
+    let mut imported = 0;
+    for out in &done {
+        assert!(out.status.success(), "{out:?}");
+        let listed: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        let names: Vec<&str> = listed["repos"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(|r| r["name"].as_str())
+            .collect();
+        assert_eq!(names, ["b", "a"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if stderr.contains("imported") {
+            imported += 1;
+            assert!(
+                stderr.starts_with("imported 1 platforms, 2 repositories and 1 sync results"),
+                "{stderr}"
+            );
+            assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        } else {
+            assert!(stderr.is_empty(), "{stderr}");
+        }
+    }
+    assert_eq!(imported, 1);
+    assert!(!home.join("shape.toml").exists());
+    assert!(home.join("shape.toml.imported").is_file());
+    assert!(home.join("viewer/data/repos.json.imported").is_file());
+    let repos = repos_of(&home);
+    assert_eq!(entry(&repos, "a")["error"], "fetch failed");
+    assert_eq!(entry(&repos, "a")["enabled"], false);
+    // Started again, nothing more is imported.
+    let again = output(command(home.url(), &["--home", h, "platform", "list"]));
+    assert!(
+        again.status.success() && again.stderr.is_empty(),
+        "{again:?}"
+    );
 }

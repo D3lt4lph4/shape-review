@@ -19,7 +19,28 @@ const LIMIT: Duration = Duration::from_secs(20);
 struct Server {
     child: Child,
     port: u16,
-    _schema: Option<TestSchema>,
+    schema: Option<TestSchema>,
+}
+
+impl Server {
+    /// The URL of the service's database.
+    fn database(&self) -> &str {
+        self.schema.as_ref().expect("a schema").url()
+    }
+
+    /// Every row of the service's settings tables, as text.
+    fn dump(&self) -> String {
+        let mut client = self.schema.as_ref().expect("a schema").client();
+        let mut text = String::new();
+        for table in ["platform", "repo"] {
+            let query = format!("SELECT row_to_json(t)::text FROM {table} t ORDER BY position");
+            for row in client.query(query.as_str(), &[]).expect("reads") {
+                text.push_str(row.get::<_, &str>(0));
+                text.push('\n');
+            }
+        }
+        text
+    }
 }
 
 impl Drop for Server {
@@ -69,7 +90,7 @@ fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
     let mut server = Server {
         child: command.spawn().expect("shape starts"),
         port: 0,
-        _schema: Some(schema),
+        schema: Some(schema),
     };
     let stdout = server.child.stdout.take().expect("piped");
     let (send, receive) = mpsc::channel();
@@ -300,7 +321,7 @@ fn refuses_a_public_address_without_sign_in() {
             .spawn()
             .expect("shape starts"),
         port: 0,
-        _schema: None,
+        schema: None,
     };
     let started = Instant::now();
     let status = loop {
@@ -456,6 +477,9 @@ fn error_of(reply: &Reply) -> String {
 fn lists_the_repositories_with_their_settings() {
     let home = make_home("serve-repos");
     let server = start(&home, &[]);
+    // The old files were imported at start, and renamed.
+    assert!(home.path().join("shape.toml.imported").is_file());
+    assert!(!home.path().join("viewer/data/repos.json").exists());
     let reply = get(&server, "/api/repos");
     assert_eq!(reply.status, 200);
     assert_eq!(reply.header("content-type"), Some("application/json"));
@@ -1058,6 +1082,7 @@ fn configures_and_syncs_a_local_repository() {
 
     // The command line prints lines of the same form.
     let printed = shape(&["--home", home.path().to_str().unwrap(), "sync", "--json"])
+        .env("SHAPE_DATABASE_URL", server.database())
         .current_dir(home.path())
         .output()
         .expect("shape sync runs");
@@ -1299,7 +1324,8 @@ fn never_answers_with_a_token() {
     ] {
         assert!(!String::from_utf8_lossy(&reply.body).contains(secret));
     }
-    let settings = std::fs::read_to_string(home.path().join("shape.toml")).unwrap();
+    let settings = server.dump();
+    assert!(settings.contains("SHAPE_TEST_SERVE_TOKEN"), "{settings}");
     assert!(!settings.contains(secret));
 }
 
@@ -1330,6 +1356,104 @@ fn changes_sent_together_are_all_kept() {
     }
     let listed = get(&server, "/api/repos").json();
     assert_eq!(listed["repos"].as_array().unwrap().len(), 8);
-    let settings = std::fs::read_to_string(home.path().join("shape.toml")).unwrap();
-    assert_eq!(settings.matches("[[repo]]").count(), 8);
+    assert_eq!(server.dump().lines().count(), 8);
+}
+
+#[test]
+fn changes_from_the_service_and_the_command_line_together_are_all_kept() {
+    let home = TempDir::new("serve-and-cli");
+    let server = start(&home, &[]);
+    let port = server.port;
+    let folder = home.path().to_str().unwrap().to_string();
+    let database = server.database().to_string();
+    let count = 6;
+    let mut threads = Vec::new();
+    for i in 0..count {
+        threads.push(std::thread::spawn(move || {
+            let body = serde_json::json!({ "name": format!("s{i}"), "source": format!("https://example.com/o/s{i}.git") });
+            let origin = format!("http://localhost:{port}");
+            let reply = send(
+                port,
+                "POST",
+                "/api/repos",
+                &format!("localhost:{port}"),
+                &[("Content-Type", "application/json"), ("Origin", &origin)],
+                body.to_string().as_bytes(),
+            );
+            reply.status == 200
+        }));
+        let (folder, database) = (folder.clone(), database.clone());
+        threads.push(std::thread::spawn(move || {
+            let name = format!("c{i}");
+            let source = format!("https://example.com/o/c{i}.git");
+            shape(&["--home", &folder, "repo", "add", &name, "--source", &source])
+                .env("SHAPE_DATABASE_URL", &database)
+                .output()
+                .expect("shape runs")
+                .status
+                .success()
+        }));
+    }
+    for thread in threads {
+        assert!(thread.join().unwrap());
+    }
+    let listed = get(&server, "/api/repos").json();
+    let mut names: Vec<String> = listed["repos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap().to_string())
+        .collect();
+    names.sort();
+    let mut expected: Vec<String> = (0..count)
+        .flat_map(|i| [format!("c{i}"), format!("s{i}")])
+        .collect();
+    expected.sort();
+    assert_eq!(names, expected);
+}
+
+#[test]
+fn a_sync_in_another_program_holds_back_the_service() {
+    let home = TempDir::new("serve-other-sync");
+    let server = start(&home, &[]);
+    // Another program's sync holds the lock, on a connection of its own.
+    let mut other = server.schema.as_ref().unwrap().client();
+    other
+        .execute(
+            "SELECT pg_advisory_lock($1, hashtext(current_schema()))",
+            &[&shape::review::sync::lock::LOCK_CLASS],
+        )
+        .unwrap();
+    let sync = write_json(&server, "POST", "/api/sync", &serde_json::json!({}));
+    assert_eq!(
+        (sync.status, error_of(&sync).as_str()),
+        (409, "a sync is already running")
+    );
+    let change = write_json(
+        &server,
+        "POST",
+        "/api/platforms",
+        &serde_json::json!({ "name": "plain", "kind": "git" }),
+    );
+    assert_eq!(
+        (change.status, error_of(&change).as_str()),
+        (409, "a sync is running: change the settings once it ends")
+    );
+    other
+        .execute(
+            "SELECT pg_advisory_unlock($1, hashtext(current_schema()))",
+            &[&shape::review::sync::lock::LOCK_CLASS],
+        )
+        .unwrap();
+    let change = write_json(
+        &server,
+        "POST",
+        "/api/platforms",
+        &serde_json::json!({ "name": "plain", "kind": "git" }),
+    );
+    assert_eq!(change.status, 200);
+    let sync = write_json(&server, "POST", "/api/sync", &serde_json::json!({}));
+    assert_eq!(sync.status, 202);
+    let lines = follow_events(server.port);
+    assert_eq!(lines.last().unwrap(), r#"{"event":"exit","code":0}"#);
 }

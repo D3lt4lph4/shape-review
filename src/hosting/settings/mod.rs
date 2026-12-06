@@ -1,8 +1,10 @@
-//! The settings file, `shape.toml` in the home folder: the platforms the repositories live on
-//! and the repositories to follow. The format is described in `docs/repositories.md`.
+//! The settings: the platforms the repositories live on and the repositories to follow, their
+//! checks, and the changes made to them, in memory. They are kept in the database by
+//! `crate::review::state::settings`; `shape.toml` in the home folder, the file they were kept in
+//! before (its format is described in `docs/repositories.md`), is only read, once, to import it.
 //!
-//! No secret is ever written here: a platform names the environment variable that holds its
-//! token, never the token.
+//! No secret is ever kept here: a platform names the environment variable that holds its token,
+//! never the token.
 
 pub mod resolve;
 pub mod source;
@@ -12,18 +14,13 @@ use serde::{Deserialize, Serialize};
 use source::{check_host, check_plain, check_project, Source};
 use std::path::{Path, PathBuf};
 
-/// The name of the settings file inside the home folder.
+/// The name of the old settings file inside the home folder.
 pub const SETTINGS_FILE: &str = "shape.toml";
 
 /// The environment variable that names the home folder when `--home` is not given.
 pub const HOME_VARIABLE: &str = "SHAPE_HOME";
 
-/// The first lines of the file, written back each time it is saved.
-const HEADER: &str = "# shape settings: platforms and repositories to follow.\n\
-# Written by `shape platform ...` and `shape repo ...`; see docs/repositories.md.\n\
-# Tokens are never written here: `token_env` names the environment variable holding one.\n\n";
-
-/// Everything in the settings file.
+/// All the settings: the platforms and the repositories, each in the order they were added.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default, rename = "platform", skip_serializing_if = "Vec::is_empty")]
@@ -159,7 +156,8 @@ pub fn home(given: Option<&Path>) -> PathBuf {
 }
 
 impl Settings {
-    /// Reads `<home>/shape.toml`; no file is no platforms and no repositories.
+    /// Reads the old settings file `<home>/shape.toml`, for the one-time import; no file is no
+    /// platforms and no repositories.
     pub fn load(home: &Path) -> Result<Settings> {
         let path = home.join(SETTINGS_FILE);
         let text = match std::fs::read_to_string(&path) {
@@ -173,26 +171,6 @@ impl Settings {
             .check()
             .with_context(|| format!("{} is not valid", path.display()))?;
         Ok(settings)
-    }
-
-    /// Writes the settings to `<home>/shape.toml` (through a temporary file, so that a failure
-    /// never leaves half a file).
-    pub fn save(&self, home: &Path) -> Result<()> {
-        self.check()?;
-        std::fs::create_dir_all(home)
-            .with_context(|| format!("could not create {}", home.display()))?;
-        let text = format!("{HEADER}{}", self.to_toml()?);
-        let path = home.join(SETTINGS_FILE);
-        let temporary = home.join(format!("{SETTINGS_FILE}.tmp"));
-        std::fs::write(&temporary, text)
-            .with_context(|| format!("could not write {}", temporary.display()))?;
-        std::fs::rename(&temporary, &path)
-            .with_context(|| format!("could not write {}", path.display()))
-    }
-
-    /// The settings as TOML, without the header.
-    pub fn to_toml(&self) -> Result<String> {
-        toml::to_string_pretty(self).context("could not write the settings as TOML")
     }
 
     /// Checks every entry and that names are unique and platforms known.
@@ -258,10 +236,7 @@ impl Settings {
             .map(|r| r.name.as_str())
             .collect();
         if !users.is_empty() {
-            bail!(
-                "the platform `{name}` is used by {}; change or remove them first",
-                users.join(", ")
-            );
+            return Err(platform_in_use(name, &users));
         }
         let at = self
             .platforms
@@ -295,6 +270,14 @@ impl Settings {
             .with_context(|| format!("there is no repository called `{name}`"))?;
         Ok(self.repos.remove(at))
     }
+}
+
+/// The refusal to remove the platform `name` while the repositories `users` name it.
+pub fn platform_in_use(name: &str, users: &[&str]) -> anyhow::Error {
+    anyhow::anyhow!(
+        "the platform `{name}` is used by {}; change or remove them first",
+        users.join(", ")
+    )
 }
 
 /// A name: lower-case letters, digits, `-` and `_`, starting with a letter or digit, at most
@@ -423,7 +406,7 @@ enabled = false
 "#;
 
     #[test]
-    fn the_file_is_read_with_defaults_and_written_back_the_same() {
+    fn the_file_is_read_with_defaults() {
         let settings: Settings = toml::from_str(FILE).expect("parses");
         settings.check().expect("valid");
         assert_eq!(settings.platforms.len(), 2);
@@ -440,18 +423,17 @@ enabled = false
         assert!(btlr.enabled && btlr.branches);
         let billing = settings.repo("billing").expect("listed");
         assert!(!billing.enabled && !billing.branches);
-        let again: Settings = toml::from_str(&settings.to_toml().expect("writes")).expect("reads");
-        assert_eq!(again, settings);
     }
 
     #[test]
-    fn a_saved_file_loads_back() {
+    fn a_file_loads() {
         let dir = std::env::temp_dir().join(format!("shape-settings-{}", std::process::id()));
         let settings: Settings = toml::from_str(FILE).expect("parses");
-        settings.save(&dir).expect("saves");
-        let text = std::fs::read_to_string(dir.join(SETTINGS_FILE)).expect("written");
-        assert!(text.starts_with("# shape settings"));
+        std::fs::create_dir_all(&dir).expect("creates the folder");
+        std::fs::write(dir.join(SETTINGS_FILE), FILE).expect("written");
         assert_eq!(Settings::load(&dir).expect("loads"), settings);
+        std::fs::write(dir.join(SETTINGS_FILE), "[[repo]]\nname = \"X\"\n").expect("written");
+        assert!(Settings::load(&dir).is_err(), "an invalid file is refused");
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(Settings::load(&dir).expect("no file"), Settings::default());
     }

@@ -1,12 +1,9 @@
 //! Tests of the database handle against the test database, each in a schema of its own.
 
-#[path = "../../../tests/common/test_db.rs"]
-mod test_db;
-
+use super::test_db::{self, TestSchema};
 use super::*;
 use std::sync::Barrier;
 use std::thread;
-use test_db::TestSchema;
 
 const WAIT: Duration = Duration::from_secs(10);
 

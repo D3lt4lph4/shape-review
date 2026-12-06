@@ -167,12 +167,14 @@ fn fetch(shared: Shared, clock: Arc<AtomicU64>) -> Fetch {
     })
 }
 
-/// A service with sign-in on, its home, the stand-in provider and the clock.
+/// A service with sign-in on, its home, the stand-in provider, the clock, and its schema of the
+/// test database.
 struct Service {
     ctx: Context,
     provider: Shared,
     clock: Arc<AtomicU64>,
     home: PathBuf,
+    _schema: crate::hosting::db::test_db::TestSchema,
 }
 
 impl Drop for Service {
@@ -220,6 +222,8 @@ name = \"demo\"
 source = \"https://example.com/team/demo.git\"
 ";
     std::fs::write(home.join("shape.toml"), settings).unwrap();
+    let (schema, db) = crate::review::state::test_db("auth");
+    crate::review::state::import::import(&db, &home).unwrap();
     let provider: Shared = Arc::new(Mutex::new(Provider {
         up: true,
         ..Default::default()
@@ -233,13 +237,14 @@ source = \"https://example.com/team/demo.git\"
         fetch(Arc::clone(&provider), Arc::clone(&clock)),
         Box::new(move || time.load(Ordering::SeqCst)),
     );
-    let mut ctx = Context::new(home.clone(), 8777, Some(public_url), Page::Built).unwrap();
+    let mut ctx = Context::new(home.clone(), 8777, Some(public_url), Page::Built, db).unwrap();
     ctx.auth = Some(Arc::new(auth));
     Service {
         ctx,
         provider,
         clock,
         home,
+        _schema: schema,
     }
 }
 
@@ -1173,7 +1178,8 @@ fn without_sign_in_the_auth_endpoints_say_it_is_off() {
         .join("target")
         .join("tmp")
         .join(format!("auth-off-{}", std::process::id()));
-    let ctx = Context::new(home, 8777, None, Page::Built).unwrap();
+    let (_schema, db) = crate::review::state::test_db("auth-off");
+    let ctx = Context::new(home, 8777, None, Page::Built, db).unwrap();
     let ask = |method: &str, url: &str| {
         let headers = vec![
             ("Host".to_string(), "localhost:8777".to_string()),

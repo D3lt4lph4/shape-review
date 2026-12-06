@@ -1,16 +1,22 @@
 //! The commands that manage the settings and sync the repositories: `shape platform ...`,
 //! `shape repo ...` and `shape sync`. Each prints plain lines, or JSON with `--json` (described
-//! in `docs/repositories.md`).
+//! in `docs/repositories.md`). They keep the settings in the database, and refuse to run without
+//! one.
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
-use shape::hosting::settings::{Platform, PlatformKind, Settings};
+use shape::hosting::db::{Db, NO_DATABASE};
+use shape::hosting::settings::{Platform, PlatformKind};
 use shape::review::manage::{self, Clearable, Reply};
+use shape::review::state::import;
 use shape::review::sync;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// How long a command waits for the database to answer.
+const DATABASE_WAIT: Duration = Duration::from_secs(10);
 
 /// `shape platform ...`
 #[derive(Subcommand)]
@@ -174,8 +180,29 @@ fn finish(result: Result<Reply>, as_json: bool) -> i32 {
     }
 }
 
-/// Runs `shape platform ...` and returns the exit code.
-pub fn platform(home: &Path, command: PlatformCommand) -> i32 {
+/// Connects to the database at `url` and imports the old settings files of `home` into it, once
+/// (`shape::review::state::import`), saying so on the error output.
+fn open(home: &Path, url: Option<&str>) -> Result<Db> {
+    let url = url.ok_or_else(|| anyhow!(NO_DATABASE))?;
+    let db = Db::connect(url, DATABASE_WAIT)?;
+    if let Some(line) = import::import_once(&db, home)? {
+        eprintln!("{line}");
+    }
+    Ok(db)
+}
+
+/// Runs `shape platform ...` against the database at `url` and returns the exit code.
+pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32 {
+    let json = match &command {
+        PlatformCommand::Add { json, .. }
+        | PlatformCommand::List { json }
+        | PlatformCommand::Remove { json, .. } => *json,
+    };
+    let db = match open(home, url) {
+        Ok(db) => db,
+        Err(e) => return finish(Err(e), json),
+    };
+    let db = &db;
     match command {
         PlatformCommand::Add {
             name,
@@ -193,24 +220,38 @@ pub fn platform(home: &Path, command: PlatformCommand) -> i32 {
                 cli: !no_cli,
                 token_env,
             };
-            finish(manage::add_platform(home, platform, replace), json)
+            finish(manage::add_platform(db, platform, replace), json)
         }
-        PlatformCommand::List { json } => finish(manage::list_platforms(home), json),
-        PlatformCommand::Remove { name, json } => {
-            finish(manage::remove_platform(home, &name), json)
-        }
+        PlatformCommand::List { json } => finish(manage::list_platforms(db), json),
+        PlatformCommand::Remove { name, json } => finish(manage::remove_platform(db, &name), json),
     }
 }
 
-/// Runs `shape repo ...` and returns the exit code.
-pub fn repo(home: &Path, command: RepoCommand) -> i32 {
+/// Runs `shape repo ...` against the database at `url` and returns the exit code.
+pub fn repo(home: &Path, url: Option<&str>, command: RepoCommand) -> i32 {
+    let json = match &command {
+        RepoCommand::Add { json, .. }
+        | RepoCommand::Set { json, .. }
+        | RepoCommand::List { json }
+        | RepoCommand::Remove { json, .. }
+        | RepoCommand::Enable { json, .. }
+        | RepoCommand::Disable { json, .. } => *json,
+    };
+    let db = match open(home, url) {
+        Ok(db) => db,
+        Err(e) => return finish(Err(e), json),
+    };
+    let db = &db;
     match command {
         RepoCommand::Add {
             name,
             fields,
             disabled,
             json,
-        } => finish(manage::add_repo(home, name, fields.into(), !disabled), json),
+        } => finish(
+            manage::add_repo(db, home, name, fields.into(), !disabled),
+            json,
+        ),
         RepoCommand::Set {
             name,
             fields,
@@ -222,15 +263,20 @@ pub fn repo(home: &Path, command: RepoCommand) -> i32 {
                 .iter()
                 .filter_map(|c| Clearable::from_name(c))
                 .collect();
-            finish(manage::set_repo(home, &name, fields.into(), &clear), json)
+            finish(
+                manage::set_repo(db, home, &name, fields.into(), &clear),
+                json,
+            )
         }
-        RepoCommand::List { json } => finish(manage::list_repos(home), json),
+        RepoCommand::List { json } => finish(manage::list_repos(db, home), json),
         RepoCommand::Remove { name, purge, json } => {
-            finish(manage::remove_repo(home, &name, purge), json)
+            finish(manage::remove_repo(db, home, &name, purge), json)
         }
-        RepoCommand::Enable { name, json } => finish(manage::set_enabled(home, &name, true), json),
+        RepoCommand::Enable { name, json } => {
+            finish(manage::set_enabled(db, home, &name, true), json)
+        }
         RepoCommand::Disable { name, json } => {
-            finish(manage::set_enabled(home, &name, false), json)
+            finish(manage::set_enabled(db, home, &name, false), json)
         }
     }
 }
@@ -249,11 +295,12 @@ impl From<RepoFields> for manage::RepoFields {
     }
 }
 
-/// Runs `shape sync` and returns the exit code: 1 when every repository failed.
-pub fn sync(home: &Path, args: SyncArgs) -> i32 {
+/// Runs `shape sync` against the database at `url` and returns the exit code: 1 when it was
+/// refused (another sync runs) or every repository failed.
+pub fn sync(home: &Path, url: Option<&str>, args: SyncArgs) -> i32 {
     let as_json = args.json;
     let result = (|| -> Result<(usize, usize)> {
-        let settings = Settings::load(home)?;
+        let db = open(home, url)?;
         let mut api_json = HashMap::new();
         for pair in &args.api_json {
             let (name, file) = pair.split_once('=').context("--api-json takes REPO=FILE")?;
@@ -272,7 +319,7 @@ pub fn sync(home: &Path, args: SyncArgs) -> i32 {
                 println!("{}", event.text());
             }
         };
-        sync::sync(home, &settings, &args.names, &options, &mut emit)
+        sync::sync(&db, home, &args.names, &options, &mut emit)
     })();
     match result {
         Ok(counts) => sync::exit_code(&Ok(counts)),

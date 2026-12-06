@@ -1,14 +1,17 @@
 //! `shape sync`: for each followed repository, fetch its mirror, read its platform's open merge
 //! requests, build their graphs into the data folder (reusing those that did not move), lay out
-//! their maps, and write `repos.json`, the list the pages start from.
+//! their maps, and keep how it went in the database, the list the pages start from.
 //!
-//! One repository failing never stops the others: its line in `repos.json` says why.
+//! One repository failing never stops the others: its last sync result says why. One sync runs
+//! at a time, across programs ([`lock`]).
 
+pub mod lock;
 pub mod mirror;
 pub mod repos_file;
 
 use crate::graph::diff::SourceMode;
 use crate::graph::tables::TablePaths;
+use crate::hosting::db::Db;
 use crate::hosting::platform::{self, Read};
 use crate::hosting::proc::{self, Failure};
 use crate::hosting::settings::resolve::{resolve, Resolved};
@@ -17,8 +20,10 @@ use crate::hosting::settings::{Repo, Settings};
 use crate::model::Language;
 use crate::review::mrs::index::{self, Index, PlatformInfo, ProjectInfo, INDEX_VERSION};
 use crate::review::mrs::{self, plan, BuiltWith, Outcome, Target, PROJECT_FILE};
-use anyhow::{Context, Result};
-use repos_file::{PlatformRef, RepoEntry, ReposFile, REPOS_VERSION};
+use crate::review::state;
+use anyhow::{anyhow, Context, Result};
+use lock::SyncLock;
+use repos_file::{PlatformRef, RepoEntry};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -82,7 +87,7 @@ pub enum Event {
         name: String,
         detail: String,
     },
-    /// A repository is done: its line of `repos.json`.
+    /// A repository is done: its last sync result.
     Done(Box<RepoEntry>),
     /// Every repository is done.
     End { ok: usize, failed: usize },
@@ -136,19 +141,21 @@ pub fn exit_code(result: &Result<(usize, usize)>) -> i32 {
     }
 }
 
-/// A whole `shape sync --json`: loads the settings of `home`, syncs `names` and hands `line`
-/// each line the command line prints, the refusal line included. Returns the exit code.
+/// A whole `shape sync --json` holding `lock`, which it gives back when it returns: syncs
+/// `names` and hands `line` each line the command line prints, the refusal line included.
+/// Returns the exit code.
 pub fn sync_json(
+    db: &Db,
+    lock: SyncLock,
     home: &Path,
     names: &[String],
     options: &Options,
     line: &mut dyn FnMut(String),
 ) -> i32 {
-    let result = Settings::load(home).and_then(|settings| {
-        sync(home, &settings, names, options, &mut |event| {
-            line(event.json_line())
-        })
+    let result = sync_locked(&lock, db, home, names, options, &mut |event| {
+        line(event.json_line())
     });
+    drop(lock);
     if let Err(error) = &result {
         line(refusal_line(error));
     }
@@ -161,14 +168,32 @@ pub fn data_dir(home: &Path) -> PathBuf {
 }
 
 /// Syncs the repositories called `names` (every enabled one when empty), reporting through
-/// `emit`, and returns how many went well and how many failed.
+/// `emit`, and returns how many went well and how many failed. Refused at once with
+/// [`lock::ALREADY_RUNNING`] while another sync runs, here or in another program.
 pub fn sync(
+    db: &Db,
     home: &Path,
-    settings: &Settings,
     names: &[String],
     options: &Options,
     emit: &mut dyn FnMut(&Event),
 ) -> Result<(usize, usize)> {
+    let lock = SyncLock::take(db)?.ok_or_else(|| anyhow!(lock::ALREADY_RUNNING))?;
+    sync_locked(&lock, db, home, names, options, emit)
+}
+
+/// [`sync`], with the lock of the sync already taken by the caller (the service takes it before
+/// it answers). The settings and the last results are read from the database, and each
+/// repository's result is written there as soon as it is done.
+pub fn sync_locked(
+    _lock: &SyncLock,
+    db: &Db,
+    home: &Path,
+    names: &[String],
+    options: &Options,
+    emit: &mut dyn FnMut(&Event),
+) -> Result<(usize, usize)> {
+    let settings = state::settings::read(&mut *db.conn()?)?;
+    let settings = &settings;
     let chosen: Vec<&Repo> = if names.is_empty() {
         settings.repos.iter().filter(|r| r.enabled).collect()
     } else {
@@ -184,12 +209,9 @@ pub fn sync(
     emit(&Event::Start {
         repos: chosen.iter().map(|r| r.name.clone()).collect(),
     });
-    let data = data_dir(home);
-    let mut entries: HashMap<String, RepoEntry> = HashMap::new();
     let (mut ok, mut failed) = (0, 0);
     for repo in chosen {
-        let previous =
-            repos_file::read(&data).and_then(|f| f.repos.into_iter().find(|e| e.name == repo.name));
+        let previous = state::settings::result(&mut *db.conn()?, &repo.name)?;
         let entry = sync_one(home, settings, repo, previous, options, emit);
         if entry.outcome.as_deref() == Some("ok") {
             ok += 1;
@@ -197,51 +219,10 @@ pub fn sync(
             failed += 1;
         }
         emit(&Event::Done(Box::new(entry.clone())));
-        entries.insert(repo.name.clone(), entry);
-        write_repos_file(home, settings, &entries)?;
+        state::settings::write_result(&mut *db.conn()?, &entry)?;
     }
     emit(&Event::End { ok, failed });
     Ok((ok, failed))
-}
-
-/// Rewrites `repos.json` so that it lists every repository of the settings, in their order:
-/// with the entries just made, else as the file had them, else as never synced.
-pub fn write_repos_file(
-    home: &Path,
-    settings: &Settings,
-    fresh: &HashMap<String, RepoEntry>,
-) -> Result<()> {
-    let data = data_dir(home);
-    let old = repos_file::read(&data).map(|f| f.repos).unwrap_or_default();
-    let repos = settings
-        .repos
-        .iter()
-        .map(|repo| {
-            let mut entry = fresh
-                .get(&repo.name)
-                .or_else(|| old.iter().find(|e| e.name == repo.name))
-                .cloned()
-                .unwrap_or_else(|| RepoEntry {
-                    name: repo.name.clone(),
-                    folder: repo.name.clone(),
-                    ..RepoEntry::default()
-                });
-            entry.enabled = repo.enabled;
-            if let Ok(source) = Source::parse(&repo.source) {
-                entry.source = source.display();
-                entry.source_kind = source.kind().to_string();
-            }
-            entry
-        })
-        .collect();
-    repos_file::write(
-        &data,
-        &ReposFile {
-            version: REPOS_VERSION,
-            updated: repos_file::now(),
-            repos,
-        },
-    )
 }
 
 /// Syncs one repository; anything that goes wrong ends up in the entry, not as an error.

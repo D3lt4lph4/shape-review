@@ -10,6 +10,7 @@ node_modules/
 # `shape` settings, and the mirrors `shape sync` keeps (see docs/repositories.md)
 /shape.toml
 /shape.toml.tmp
+/shape.toml.imported
 /repos/
 
 # Docker: secrets, platform tokens, and the default folders for keys and local clones

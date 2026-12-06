@@ -20,6 +20,15 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 mod tests;
 
+/// A schema of its own in the test database for each test, shared by every unit test that
+/// needs the database.
+#[cfg(test)]
+#[path = "../../../tests/common/test_db.rs"]
+pub(crate) mod test_db;
+
+/// The refusal of a command that needs the database when none is given.
+pub const NO_DATABASE: &str = "no database: set SHAPE_DATABASE_URL or --database-url";
+
 /// The most connections a [`Db`] keeps open at once.
 pub const POOL_SIZE: usize = 8;
 
@@ -39,7 +48,10 @@ const RETRY_PAUSE: Duration = Duration::from_millis(500);
 
 /// The changes of the schema, in order: version `n` is `MIGRATIONS[n - 1]`. A released one is
 /// never changed; the next one is added at the end.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_schema_version.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_schema_version.sql"),
+    include_str!("migrations/0002_settings.sql"),
+];
 
 /// The version of the schema this program knows: the number of its migrations.
 pub const SCHEMA_VERSION: i32 = MIGRATIONS.len() as i32;
@@ -48,6 +60,28 @@ pub const SCHEMA_VERSION: i32 = MIGRATIONS.len() as i32;
 /// is derived from the schema's name, so that two schemas of one database do not wait on each
 /// other.
 const LOCK_CLASS: i32 = 0x5348_4150;
+
+/// A failure of the database itself (it cannot be reached, it is busy, a transaction could not
+/// start or commit), as opposed to a change it was asked for being refused. Its message names
+/// the host, port and database only.
+#[derive(Debug)]
+pub struct Failure(pub String);
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// Whether `error` comes from the database rather than from a refusal: a [`Failure`] or an
+/// error of the `postgres` client anywhere in its chain.
+pub fn is_failure(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| cause.is::<Failure>() || cause.is::<postgres::Error>())
+}
 
 /// A handle on the database: cheap to clone and shared by any number of threads. It keeps up
 /// to [`POOL_SIZE`] connections open; one found broken is closed and another opened in its
@@ -159,21 +193,23 @@ impl Db {
                     Err(e) => {
                         self.0.lock().open -= 1;
                         self.0.freed.notify_one();
-                        bail!(
+                        Err(Failure(format!(
                             "could not connect to the database at {}: {}",
                             self.0.place,
                             self.0.reason(&e)
-                        )
+                        ))
+                        .into())
                     }
                 };
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                bail!(
+                return Err(Failure(format!(
                     "the database at {} is busy: all {POOL_SIZE} connections were in use for {} s",
                     self.0.place,
                     BUSY_WAIT.as_secs()
-                );
+                ))
+                .into());
             }
             state = match self.0.freed.wait_timeout(state, left) {
                 Ok((state, _)) => state,
@@ -197,6 +233,19 @@ impl Db {
             .commit()
             .map_err(|e| self.0.failed("could not commit", &e))?;
         Ok(value)
+    }
+
+    /// A connection of its own, outside the pool and not counted in it, closed when dropped:
+    /// for a session-level lock that must last as long as one piece of work and end with it.
+    pub fn dedicated(&self) -> Result<Client> {
+        self.0.config.connect(NoTls).map_err(|e| {
+            Failure(format!(
+                "could not connect to the database at {}: {}",
+                self.0.place,
+                self.0.reason(&e)
+            ))
+            .into()
+        })
     }
 
     /// Whether the database answers now; false, not an error, when it has gone away.
@@ -275,7 +324,12 @@ impl Pool {
 
     /// The error of a failed step: what was being done, where and why.
     fn failed(&self, what: &str, e: &postgres::Error) -> anyhow::Error {
-        anyhow!("the database at {}: {what}: {}", self.place, self.reason(e))
+        Failure(format!(
+            "the database at {}: {what}: {}",
+            self.place,
+            self.reason(e)
+        ))
+        .into()
     }
 }
 

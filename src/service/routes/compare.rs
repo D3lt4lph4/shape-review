@@ -5,13 +5,14 @@
 //! [`crate::service::compare`].
 
 use crate::graph::tables::TablePaths;
-use crate::hosting::settings::{check_name, Settings};
+use crate::hosting::settings::check_name;
 use crate::model::Language;
 use crate::review::compare::{self, Refused};
-use crate::review::sync::{data_dir, mirror};
+use crate::review::state;
+use crate::review::sync::mirror;
 use crate::service::compare::Outcome;
 use crate::service::http::{decode_path, Answer, Incoming};
-use crate::service::routes::repos::no_repository;
+use crate::service::routes::repos::{found, no_repository};
 use crate::service::store;
 use crate::service::Context;
 
@@ -48,23 +49,23 @@ pub fn compare(ctx: &Context, request: &Incoming, name: &str) -> Answer {
         Ok(refs) => refs,
         Err(refused) => return Answer::error(400, &refused),
     };
-    let data = data_dir(&ctx.home);
-    let Some(entry) = store::entry(&data, name) else {
-        return no_repository();
+    let (entry, dir) = match found(ctx, name) {
+        Ok(found) => found,
+        Err(refused) => return refused,
     };
     if check_name(&entry.name).is_err() {
         return no_repository();
     }
-    let dir = match store::repo_dir(&data, &entry) {
-        Ok(dir) => dir,
-        Err(refused) => return refused,
-    };
-    let lang = match Settings::load(&ctx.home) {
+    let settings = ctx
+        .db
+        .conn()
+        .and_then(|mut conn| state::settings::read(&mut *conn));
+    let lang = match settings {
         Ok(settings) => settings
             .repo(&entry.name)
             .and_then(|r| r.lang.as_deref())
             .and_then(Language::from_name),
-        Err(_) => return Answer::error(500, "the settings cannot be read"),
+        Err(e) => return store::database_failed(&e),
     };
     let mirror = mirror::path(&ctx.home, &entry.name);
     let comparison = match compare::prepare(&mirror, &dir, lang, &base, &head) {

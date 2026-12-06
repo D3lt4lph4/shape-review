@@ -1,15 +1,18 @@
-//! Adding, changing, removing and listing the platforms and the repositories in the settings.
-//! Each operation returns a [`Reply`], the result as plain text and as JSON (described in
-//! `docs/repositories.md`), and leaves the printing to its caller.
+//! Adding, changing, removing and listing the platforms and the repositories in the settings,
+//! which the database keeps. Each change is one transaction of
+//! `crate::review::state::settings::change`, so that changes made together by the service and
+//! the command line are all kept. Each operation returns a [`Reply`], the result as plain text and
+//! as JSON (described in `docs/repositories.md`), and leaves the printing to its caller.
 
+use crate::hosting::db::Db;
 use crate::hosting::proc;
 use crate::hosting::settings::resolve::resolve;
 use crate::hosting::settings::source::Source;
 use crate::hosting::settings::{Platform, Repo, Settings};
+use crate::review::state;
 use crate::review::sync::{self, mirror};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -69,17 +72,17 @@ impl Clearable {
 }
 
 /// Adds a platform, or replaces the one with the same name when `replace` is set.
-pub fn add_platform(home: &Path, platform: Platform, replace: bool) -> Result<Reply> {
-    edit(home, |s| s.put_platform(platform.clone(), replace)).map(|_| Reply {
+pub fn add_platform(db: &Db, platform: Platform, replace: bool) -> Result<Reply> {
+    edit(db, |s| s.put_platform(platform.clone(), replace)).map(|_| Reply {
         text: format!("platform {} saved", platform.name),
         json: json!({ "platform": platform_json(&platform, false) }),
     })
 }
 
 /// Removes a platform that no repository names.
-pub fn remove_platform(home: &Path, name: &str) -> Result<Reply> {
+pub fn remove_platform(db: &Db, name: &str) -> Result<Reply> {
     let mut removed = None;
-    edit(home, |s| {
+    edit(db, |s| {
         removed = Some(s.remove_platform(name)?);
         Ok(())
     })
@@ -92,8 +95,8 @@ pub fn remove_platform(home: &Path, name: &str) -> Result<Reply> {
 
 /// Lists the platforms, with whether each one's command-line tool is installed and its token
 /// variable set.
-pub fn list_platforms(home: &Path) -> Result<Reply> {
-    let settings = Settings::load(home)?;
+pub fn list_platforms(db: &Db) -> Result<Reply> {
+    let settings = state::settings::read(&mut *db.conn()?)?;
     let items: Vec<Value> = settings
         .platforms
         .iter()
@@ -163,7 +166,13 @@ fn cli_installed(cli: &str) -> bool {
 }
 
 /// Adds a repository to follow; `fields` must give its source.
-pub fn add_repo(home: &Path, name: String, fields: RepoFields, enabled: bool) -> Result<Reply> {
+pub fn add_repo(
+    db: &Db,
+    home: &Path,
+    name: String,
+    fields: RepoFields,
+    enabled: bool,
+) -> Result<Reply> {
     let Some(source) = fields.source.clone() else {
         bail!("--source is needed: a clone URL or the path of a local clone");
     };
@@ -178,7 +187,7 @@ pub fn add_repo(home: &Path, name: String, fields: RepoFields, enabled: bool) ->
         enabled,
     };
     apply(&mut repo, fields, &[])?;
-    let settings = edit(home, |s| s.add_repo(repo.clone()))?;
+    let settings = edit(db, |s| s.add_repo(repo.clone()))?;
     Ok(Reply {
         text: format!("repository {} added", repo.name),
         json: json!({ "repo": repo_json(home, &settings, &repo) }),
@@ -187,13 +196,20 @@ pub fn add_repo(home: &Path, name: String, fields: RepoFields, enabled: bool) ->
 
 /// Changes a repository: sets the fields given, then puts those in `clear` back to their
 /// default.
-pub fn set_repo(home: &Path, name: &str, fields: RepoFields, clear: &[Clearable]) -> Result<Reply> {
-    edit_repo(home, name, |r| apply(r, fields, clear), "changed")
+pub fn set_repo(
+    db: &Db,
+    home: &Path,
+    name: &str,
+    fields: RepoFields,
+    clear: &[Clearable],
+) -> Result<Reply> {
+    edit_repo(db, home, name, |r| apply(r, fields, clear), "changed")
 }
 
 /// Enables a repository (synced by `shape sync` without names) or disables it.
-pub fn set_enabled(home: &Path, name: &str, enabled: bool) -> Result<Reply> {
+pub fn set_enabled(db: &Db, home: &Path, name: &str, enabled: bool) -> Result<Reply> {
     edit_repo(
+        db,
         home,
         name,
         |r| {
@@ -261,13 +277,14 @@ pub fn source_check(text: &str) -> Result<()> {
 
 /// Changes one repository with `change` and answers with `repository <name> <done>`.
 fn edit_repo(
+    db: &Db,
     home: &Path,
     name: &str,
     change: impl FnOnce(&mut Repo) -> Result<()>,
     done: &str,
 ) -> Result<Reply> {
     let mut change = Some(change);
-    let settings = edit(home, |s| {
+    let settings = edit(db, |s| {
         let repo = s.repo_mut(name)?;
         let mut copy = repo.clone();
         (change.take().expect("called once"))(&mut copy)?;
@@ -282,9 +299,9 @@ fn edit_repo(
 }
 
 /// Stops following a repository; with `purge`, also deletes its mirror and its data folder.
-pub fn remove_repo(home: &Path, name: &str, purge: bool) -> Result<Reply> {
+pub fn remove_repo(db: &Db, home: &Path, name: &str, purge: bool) -> Result<Reply> {
     let mut removed_repo = None;
-    let settings = edit(home, |s| {
+    let settings = edit(db, |s| {
         removed_repo = Some(s.remove_repo(name)?);
         Ok(())
     })?;
@@ -313,8 +330,8 @@ pub fn remove_repo(home: &Path, name: &str, purge: bool) -> Result<Reply> {
 }
 
 /// Lists the repositories, with their platform and project worked out.
-pub fn list_repos(home: &Path) -> Result<Reply> {
-    let settings = Settings::load(home)?;
+pub fn list_repos(db: &Db, home: &Path) -> Result<Reply> {
+    let settings = state::settings::read(&mut *db.conn()?)?;
     let items: Vec<Value> = settings
         .repos
         .iter()
@@ -380,14 +397,11 @@ pub fn repo_json(home: &Path, settings: &Settings, repo: &Repo) -> Value {
     })
 }
 
-/// Loads the settings, changes them, saves them (which checks them), and refreshes
-/// `repos.json` so that the pages list the repositories as they now are.
-pub fn edit<T>(home: &Path, change: impl FnOnce(&mut Settings) -> Result<T>) -> Result<Settings> {
-    let mut settings = Settings::load(home)?;
-    change(&mut settings)?;
-    settings.save(home)?;
-    sync::write_repos_file(home, &settings, &HashMap::new())?;
-    Ok(settings)
+/// Changes the settings in one transaction: takes the settings lock, reads them, applies
+/// `change`, checks them and writes them back (`crate::review::state::settings::change`).
+/// Returns the settings as written; nothing is written when the change is refused.
+pub fn edit<T>(db: &Db, change: impl FnOnce(&mut Settings) -> Result<T>) -> Result<Settings> {
+    state::settings::change(db, change).map(|(settings, _)| settings)
 }
 
 /// The home folder as an absolute path, for showing.

@@ -40,7 +40,7 @@ pub const DATABASE_WAIT: std::time::Duration = std::time::Duration::from_secs(30
 /// password.
 #[derive(Clone)]
 pub struct Options {
-    /// The home folder holding shape.toml, the mirrors and the data.
+    /// The home folder holding the mirrors and the data.
     pub home: PathBuf,
     /// The address to listen on: one of [`LOCAL_BINDS`] without sign-in, any with it.
     pub bind: String,
@@ -91,18 +91,19 @@ pub struct Context {
     pub compare_limit: std::time::Duration,
     /// Sign-in, when it is on.
     pub auth: Option<Arc<auth::Auth>>,
-    /// The database; always there in the running service, `None` only in tests that do not
-    /// need it.
-    pub db: Option<crate::hosting::db::Db>,
+    /// The database: the settings and the last sync results.
+    pub db: crate::hosting::db::Db,
 }
 
 impl Context {
-    /// The context of a service listening on `port`, reached by browsers at `public_url`.
+    /// The context of a service listening on `port`, reached by browsers at `public_url`, keeping
+    /// its state in `db`.
     pub fn new(
         home: PathBuf,
         port: u16,
         public_url: Option<&str>,
         page: page::Page,
+        db: crate::hosting::db::Db,
     ) -> Result<Context> {
         Ok(Context {
             home,
@@ -112,7 +113,7 @@ impl Context {
             compare: Arc::new(compare::Comparisons::new()),
             compare_limit: compare::LIMIT,
             auth: None,
-            db: None,
+            db,
         })
     }
 }
@@ -131,15 +132,20 @@ pub fn bind_address(bind: &str, sign_in: bool) -> Result<IpAddr> {
 }
 
 /// Starts the service and answers requests until the program is stopped. It first connects to
-/// the database, waiting for it up to `database_wait`, and stops if it cannot. Once listening
+/// the database, waiting for it up to `database_wait`, and stops if it cannot; then imports the
+/// old settings files of the home folder into it, once (`crate::review::state::import`), and
+/// stops if they are not valid. Once listening
 /// it prints the public address followed by `/`, with the real port when it was 0, and
 /// ` (sign-in on)` with sign-in.
 pub fn serve(options: Options) -> Result<()> {
     let ip = bind_address(&options.bind, options.sign_in.is_some())?;
     let Some(url) = options.database_url.as_deref() else {
-        bail!("no database: set SHAPE_DATABASE_URL or --database-url");
+        bail!(crate::hosting::db::NO_DATABASE);
     };
     let db = crate::hosting::db::Db::connect(url, options.database_wait)?;
+    if let Some(line) = crate::review::state::import::import_once(&db, &options.home)? {
+        eprintln!("{line}");
+    }
     let server = tiny_http::Server::http(SocketAddr::new(ip, options.port))
         .map_err(|e| anyhow!("could not listen on {}:{}: {e}", options.bind, options.port))?;
     let port = server
@@ -151,8 +157,8 @@ pub fn serve(options: Options) -> Result<()> {
         port,
         options.public_url.as_deref(),
         options.page,
+        db,
     )?;
-    ctx.db = Some(db);
     if let Some(settings) = options.sign_in {
         let file = ctx.home.join(auth::settings::STATE_FILE);
         let origin = ctx.allowed.public_origin.clone();
@@ -325,7 +331,8 @@ mod tests {
 
     #[test]
     fn a_route_that_panics_is_answered_500() {
-        let ctx = Context::new(".".into(), 8777, None, page::Page::Built).unwrap();
+        let (_schema, db) = crate::review::state::test_db("panics");
+        let ctx = Context::new(".".into(), 8777, None, page::Page::Built, db).unwrap();
         let ask = |route: fn(&Context, &mut http::Incoming) -> http::Answer| {
             let headers = vec![("host".to_string(), "localhost:8777".to_string())];
             reply(&ctx, "GET", "/", headers, &mut &b""[..], route).status

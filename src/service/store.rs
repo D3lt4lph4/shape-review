@@ -1,14 +1,29 @@
-//! The service's storage, the data folder: which repository a name in a URL stands for, where its
-//! folder is, and the check that a file the service reads or writes is inside the data folder.
-//! A name from a URL never becomes a path by itself: the folder comes from the entry in
-//! `repos.json`.
+//! The service's storage: which repository a name in a URL stands for (its last sync result,
+//! in the database), where its folder is, and the check that a file the service reads or writes
+//! is inside the data folder. A name from a URL never becomes a path by itself: the folder comes
+//! from the repository's result. And the answer to a request the database fails.
 
-use crate::review::sync::repos_file::{self, RepoEntry};
+use crate::hosting::db::Db;
+use crate::review::state;
+use crate::review::sync::repos_file::RepoEntry;
 use crate::service::http::{plain_name, Answer};
 use std::path::{Component, Path, PathBuf};
 
 /// The end of the names of the map layout files, which the service never serves.
 pub const LAYOUT_SUFFIX: &str = ".layout.json";
+
+/// The refusal of a request the database failed; what went wrong goes to the service's error
+/// output only, without the database's address or password.
+pub const DATABASE_FAILED: &str = "the database is not reachable";
+
+/// The answer to a request the database failed: 500 [`DATABASE_FAILED`].
+pub fn database_failed(error: &anyhow::Error) -> Answer {
+    eprintln!(
+        "database: {}",
+        format!("{error:#}").replace(['\r', '\n'], " ")
+    );
+    Answer::error(500, DATABASE_FAILED)
+}
 
 /// Whether `path` is inside `data`: below it without any `..` or root on the way and, when it
 /// exists, also once links are followed.
@@ -27,12 +42,12 @@ pub fn inside(data: &Path, path: &Path) -> bool {
     }
 }
 
-/// The entry of `repos.json` called `name`, if there is one.
-pub fn entry(data: &Path, name: &str) -> Option<RepoEntry> {
-    repos_file::read(data)?
-        .repos
-        .into_iter()
-        .find(|e| e.name == name)
+/// The last sync result of the repository called `name` (an empty one before its first sync);
+/// `Ok(None)` when there is no such repository, the answer to give when the database fails.
+pub fn entry(db: &Db, name: &str) -> Result<Option<RepoEntry>, Answer> {
+    db.conn()
+        .and_then(|mut conn| state::settings::result(&mut *conn, name))
+        .map_err(|e| database_failed(&e))
 }
 
 /// The folder of a repository, from its entry; refused (500) when it is not a plain name or not

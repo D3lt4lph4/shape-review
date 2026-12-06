@@ -221,7 +221,7 @@ fn dispatch(
 /// is signed in.
 fn status(ctx: &Context, user: Option<&User>) -> Answer {
     let running = ctx.jobs.running();
-    let database = ctx.db.as_ref().is_some_and(|db| db.ping());
+    let database = ctx.db.ping();
     let mut status = json!({
         "ok": true, "shape": "serve", "sync": { "running": running }, "database": database,
     });
@@ -234,13 +234,16 @@ fn status(ctx: &Context, user: Option<&User>) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hosting::db::test_db::TestSchema;
+    use crate::review::state;
     use crate::service::page::Page;
     use crate::service::store::TestDir;
     use serde_json::Value;
     use std::io::Read;
 
     fn ask(method: &str, url: &str, headers: &[(&str, &str)]) -> Answer {
-        let ctx = Context::new(".".into(), 8777, None, Page::Built).unwrap();
+        let (_schema, db) = state::test_db("routes-ask");
+        let ctx = Context::new(".".into(), 8777, None, Page::Built, db).unwrap();
         let mut all = vec![("Host".to_string(), "127.0.0.1:8777".to_string())];
         all.extend(headers.iter().map(|(n, v)| (n.to_string(), v.to_string())));
         let mut body: &[u8] = b"";
@@ -264,7 +267,7 @@ mod tests {
         let v: Value = serde_json::from_slice(&status.body).unwrap();
         assert_eq!(
             v,
-            json!({ "ok": true, "shape": "serve", "sync": { "running": false }, "database": false })
+            json!({ "ok": true, "shape": "serve", "sync": { "running": false }, "database": true })
         );
     }
 
@@ -355,9 +358,16 @@ mod tests {
         assert_eq!(ask("POST", "/api/status", &[]).status, 403);
     }
 
-    /// A context on a temporary home.
-    fn on(home: &TestDir) -> Context {
-        Context::new(home.0.clone(), 8777, None, Page::Built).unwrap()
+    /// A context on a temporary home and a schema of its own, kept as long as the context.
+    fn on(home: &TestDir) -> (TestSchema, Context) {
+        let (schema, db) = state::test_db("routes");
+        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db).unwrap();
+        (schema, ctx)
+    }
+
+    /// The settings the context's database holds.
+    fn settings_of(ctx: &Context) -> crate::hosting::settings::Settings {
+        state::settings::read(&mut *ctx.db.conn().unwrap()).unwrap()
     }
 
     /// Sends a request from the service's own page, with a JSON body, as an admin or not.
@@ -402,7 +412,7 @@ mod tests {
     #[test]
     fn only_an_admin_changes_the_settings_and_syncs() {
         let home = TestDir::new("routes-admin");
-        let ctx = on(&home);
+        let (_schema, ctx) = on(&home);
         for (method, url) in ADMIN_ROUTES {
             let refused = send(&ctx, method, url, "{}", false);
             assert_eq!(
@@ -411,7 +421,7 @@ mod tests {
                 "{method} {url}"
             );
         }
-        assert!(!home.0.join("shape.toml").exists());
+        assert_eq!(settings_of(&ctx), Default::default());
         // The reading routes stay open.
         for url in [
             "/api/status",
@@ -428,7 +438,7 @@ mod tests {
     #[test]
     fn repositories_and_platforms_are_changed_through_the_routes() {
         let home = TestDir::new("routes-settings");
-        let ctx = on(&home);
+        let (_schema, ctx) = on(&home);
         let added = send(
             &ctx,
             "POST",
@@ -515,7 +525,7 @@ mod tests {
     #[test]
     fn nothing_changes_while_a_sync_runs() {
         let home = TestDir::new("routes-busy");
-        let ctx = on(&home);
+        let (_schema, ctx) = on(&home);
         let (go, wait) = std::sync::mpsc::channel::<()>();
         assert!(ctx
             .jobs
@@ -553,7 +563,7 @@ mod tests {
             (second.status, error(&second).as_str()),
             (409, "a sync is already running")
         );
-        assert!(!home.0.join("shape.toml").exists());
+        assert_eq!(settings_of(&ctx), Default::default());
         go.send(()).unwrap();
         let events = send(&ctx, "GET", "/api/sync/events", "", true);
         assert_eq!(events.content_type, "application/x-ndjson");
@@ -570,7 +580,7 @@ mod tests {
     #[test]
     fn a_sync_of_an_unknown_repository_is_refused_in_its_events() {
         let home = TestDir::new("routes-sync");
-        let ctx = on(&home);
+        let (_schema, ctx) = on(&home);
         let idle = send(&ctx, "GET", "/api/sync/events", "", true);
         assert_eq!(streamed(idle), "{\"event\":\"idle\"}\n");
         for (body, expected) in [
@@ -599,7 +609,8 @@ mod tests {
     #[test]
     fn changes_made_together_are_all_kept() {
         let home = TestDir::new("routes-together");
-        let ctx = std::sync::Arc::new(on(&home));
+        let (_schema, ctx) = on(&home);
+        let ctx = std::sync::Arc::new(ctx);
         let threads: Vec<_> = (0..12)
             .map(|i| {
                 let ctx = std::sync::Arc::clone(&ctx);
@@ -613,10 +624,65 @@ mod tests {
         for thread in threads {
             assert_eq!(thread.join().unwrap(), 200);
         }
-        let settings = crate::hosting::settings::Settings::load(&home.0).unwrap();
+        let settings = settings_of(&ctx);
         assert_eq!(settings.repos.len(), 12);
-        let listed =
-            crate::review::sync::repos_file::read(&crate::review::sync::data_dir(&home.0)).unwrap();
-        assert_eq!(listed.repos.len(), 12);
+        let listed = state::settings::results(&mut *ctx.db.conn().unwrap()).unwrap();
+        assert_eq!(listed.len(), 12);
+    }
+
+    #[test]
+    fn nothing_changes_while_another_program_syncs() {
+        let home = TestDir::new("routes-other-sync");
+        let (_schema, ctx) = on(&home);
+        // Another program's sync: its lock, held on a connection of its own.
+        let lock = crate::review::sync::lock::SyncLock::take(&ctx.db)
+            .unwrap()
+            .unwrap();
+        let body = r#"{"name":"a","source":"https://example.com/o/a.git"}"#;
+        let refused = send(&ctx, "POST", "/api/repos", body, true);
+        assert_eq!(
+            (refused.status, error(&refused).as_str()),
+            (409, "a sync is running: change the settings once it ends")
+        );
+        let second = send(&ctx, "POST", "/api/sync", "{}", true);
+        assert_eq!(
+            (second.status, error(&second).as_str()),
+            (409, "a sync is already running")
+        );
+        assert_eq!(settings_of(&ctx), Default::default());
+        drop(lock);
+        assert_eq!(send(&ctx, "POST", "/api/repos", body, true).status, 200);
+    }
+
+    #[test]
+    fn a_database_failure_is_answered_500_without_its_details() {
+        let home = TestDir::new("routes-db-down");
+        let (schema, ctx) = on(&home);
+        // The tables are gone: every statement fails.
+        schema
+            .client()
+            .batch_execute("DROP TABLE repo; DROP TABLE platform")
+            .unwrap();
+        for (method, url, body) in [
+            ("GET", "/api/repos", ""),
+            ("GET", "/api/platforms", ""),
+            ("GET", "/api/repos/a/branches", ""),
+            (
+                "POST",
+                "/api/repos",
+                r#"{"name":"a","source":"https://example.com/o/a.git"}"#,
+            ),
+            ("POST", "/api/platforms", r#"{"name":"g","kind":"git"}"#),
+        ] {
+            let failed = send(&ctx, method, url, body, true);
+            assert_eq!(
+                (failed.status, json_of(&failed)),
+                (
+                    500,
+                    json!({ "ok": false, "error": "the database is not reachable" })
+                ),
+                "{method} {url}"
+            );
+        }
     }
 }

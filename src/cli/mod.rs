@@ -21,10 +21,16 @@ use std::path::{Path, PathBuf};
     about = "Describe the shape of a Java, Rust or Vue/TypeScript repository and what changed between two commits"
 )]
 struct Cli {
-    /// The home folder holding shape.toml, the mirrors (repos/) and the data (viewer/data/)
+    /// The home folder holding the mirrors (repos/) and the data (viewer/data/)
     /// [default: $SHAPE_HOME, else the current folder].
     #[arg(long, global = true)]
     home: Option<PathBuf>,
+    /// The PostgreSQL database shape keeps its state in,
+    /// postgres://USER:PASSWORD@HOST:PORT/DATABASE; needed by serve, platform, repo and sync.
+    /// Prefer the variable: an option is seen by every user of the computer [default:
+    /// $SHAPE_DATABASE_URL].
+    #[arg(long, global = true, value_name = "URL")]
+    database_url: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -116,11 +122,6 @@ struct ServeArgs {
     /// into the program.
     #[arg(long, value_name = "FOLDER")]
     page: Option<PathBuf>,
-    /// The PostgreSQL database the service keeps its state in,
-    /// postgres://USER:PASSWORD@HOST:PORT/DATABASE; required. Prefer the variable: an option is
-    /// seen by every user of the computer [default: $SHAPE_DATABASE_URL].
-    #[arg(long, value_name = "URL")]
-    database_url: Option<String>,
     /// How long to wait for the database at start, in seconds; for tests.
     #[arg(long, hide = true, value_name = "SECONDS")]
     database_wait: Option<u64>,
@@ -134,7 +135,7 @@ fn env_value(name: &str) -> Option<String> {
 /// Starts the service with the options given, else the environment, else the defaults. Sign-in
 /// is on when the environment names a provider (`OIDC_...`, see `shape::service::auth`). The
 /// database (`--database-url`, else `SHAPE_DATABASE_URL`) is required.
-fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
+fn serve(home: PathBuf, database_url: Option<String>, args: ServeArgs) -> Result<()> {
     let sign_in = shape::service::auth::settings::Settings::from_env(env_value)
         .map_err(|e| anyhow::anyhow!("sign-in settings: {e}"))?;
     let port = match (args.port, env_value("SHAPE_PORT")) {
@@ -157,10 +158,7 @@ fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
             None => shape::service::page::Page::Built,
         },
         sign_in,
-        database_url: args
-            .database_url
-            .filter(|v| !v.is_empty())
-            .or_else(|| env_value("SHAPE_DATABASE_URL")),
+        database_url,
         database_wait: args.database_wait.map_or(
             shape::service::DATABASE_WAIT,
             std::time::Duration::from_secs,
@@ -229,6 +227,11 @@ impl Options {
 pub fn run() -> Result<()> {
     let cli = Cli::parse();
     let home = shape::hosting::settings::home(cli.home.as_deref());
+    let database_url = cli
+        .database_url
+        .filter(|v| !v.is_empty())
+        .or_else(|| env_value("SHAPE_DATABASE_URL"));
+    let database = database_url.as_deref();
     let (graph, out) = match cli.command {
         Command::Diff {
             repo,
@@ -268,10 +271,10 @@ pub fn run() -> Result<()> {
             };
             return build_mrs(&repo, target.as_deref(), &out_dir, &github, options);
         }
-        Command::Platform(command) => std::process::exit(repos::platform(&home, command)),
-        Command::Repo(command) => std::process::exit(repos::repo(&home, command)),
-        Command::Sync(args) => std::process::exit(repos::sync(&home, args)),
-        Command::Serve(args) => return serve(home, args),
+        Command::Platform(command) => std::process::exit(repos::platform(&home, database, command)),
+        Command::Repo(command) => std::process::exit(repos::repo(&home, database, command)),
+        Command::Sync(args) => std::process::exit(repos::sync(&home, database, args)),
+        Command::Serve(args) => return serve(home, database_url, args),
     };
     write_graph(&graph, &out)?;
     println!("{}", graph.summary());
