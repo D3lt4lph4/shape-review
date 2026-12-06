@@ -38,6 +38,10 @@ use std::time::{Duration, Instant};
 /// The data folder inside the home folder, where the pages read from.
 pub const DATA: &str = "viewer/data";
 
+/// The end of the names of the map layout files that syncs of older versions wrote beside the
+/// graphs. The page lays out its maps itself now: the sync deletes them.
+const OLD_LAYOUT_SUFFIX: &str = ".layout.json";
+
 /// How a sync runs.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -442,6 +446,7 @@ fn run(
     )?;
     index.repo = repo.name.clone();
     index.platform = Some(platform_info(&resolved, &read));
+    remove_old_layouts(&out_dir);
 
     step(emit, "project", None);
     let project = project_graph(
@@ -524,6 +529,23 @@ fn project_graph(
         summary,
         projects,
     })
+}
+
+/// Deletes the map layout files older versions left in a repository's folder `dir` (plain
+/// files only, never what a link points to).
+fn remove_old_layouts(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let layout = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.ends_with(OLD_LAYOUT_SUFFIX));
+        if layout && entry.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// An error and its causes on one line.

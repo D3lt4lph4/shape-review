@@ -11,10 +11,10 @@
 
 use crate::hosting::db::{is_failure, Db};
 use crate::hosting::secrets::Secret;
-use crate::hosting::settings::{Platform, PlatformKind};
+use crate::hosting::settings::{NoPlatform, Platform, PlatformKind};
 use crate::review::manage::{self, Clearable, Reply, RepoFields};
 use crate::review::state;
-use crate::review::state::tokens::{self, NoPlatform};
+use crate::review::state::tokens;
 use crate::service::http::{Answer, Incoming};
 use crate::service::routes::fields::{self, Body};
 use crate::service::store;
@@ -199,7 +199,8 @@ fn platform_to_add(body: &Body) -> Result<(Platform, bool), String> {
     Ok((platform, fields::flag(body, "replace")?.unwrap_or(false)))
 }
 
-/// `DELETE /api/platforms/{name}`: removes a platform that no repository names.
+/// `DELETE /api/platforms/{name}`: removes a platform that no repository names; 404 for an
+/// unknown platform.
 pub fn remove_platform(ctx: &Context, name: &str) -> Answer {
     if let Err(refused) = fields::name(name) {
         return Answer::error(400, &refused);
@@ -263,7 +264,7 @@ fn platform_known(db: &Db, repo: &RepoFields) -> Result<()> {
 
 /// Makes a change of the settings holding the service's settings lock: 409 while a sync runs,
 /// in the service or in another program (its lock is tried, `crate::review::sync::lock`); 500
-/// when the database fails; 404 for the token of an unknown platform; 400 with the reason when the
+/// when the database fails; 404 for an unknown platform or its token; 400 with the reason when the
 /// change is refused; else the change's JSON with `"ok": true`.
 fn change(ctx: &Context, work: impl FnOnce(&Db, &Path) -> Result<Reply>) -> Answer {
     let done = ctx

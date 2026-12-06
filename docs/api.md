@@ -6,7 +6,7 @@
 shape serve [--port <n>] [--bind <address>] [--public-url <url>] [--page <folder>] [--home <folder>] [--database-url <url>]
 ```
 
-Each option falls back on a variable: `SHAPE_PORT` (default 8777), `SHAPE_BIND` (default `127.0.0.1`), `SHAPE_PUBLIC_URL` (default `http://localhost:<port>`), `SHAPE_HOME`, `SHAPE_DATABASE_URL`. The service does not start without its database; it waits 30 s for it. Without sign-in it refuses to listen anywhere but on `127.0.0.1`, `::1` or `localhost`. `--page <folder>` reads `review-app.html` from that folder on every request instead of the copy built into the program.
+Each option falls back on a variable: `SHAPE_PORT` (default 8777), `SHAPE_BIND` (default `127.0.0.1`), `SHAPE_PUBLIC_URL` (default `http://localhost:<port>`), `SHAPE_HOME`, `SHAPE_DATABASE_URL`. The service does not start without its database; it waits 30 s for it. Without sign-in it refuses to listen anywhere but on `127.0.0.1`, `::1` or `localhost`. `--page <folder>` reads `review-app.html` from that folder on every request instead of the copy built into the program, and `layout-worker.js` from it too when it is there (else the built-in worker).
 
 ## What is served besides the API
 
@@ -199,7 +199,7 @@ Admin. Adds a platform, or with `replace` replaces the one of the same name. Bod
 
 ### `DELETE /api/platforms/{name}`
 
-Admin. Removes a platform that no repository names, and its token. Answer: `{"ok":true,"platform":P}`. Errors: `400` (`the platform `work` is used by alpha; change or remove them first`, or no such platform), `409` while a sync runs.
+Admin. Removes a platform that no repository names, and its token. Answer: `{"ok":true,"platform":P}`. Errors: `404 there is no platform called `nope``, `400 the platform `work` is used by alpha; change or remove them first`, `409` while a sync runs.
 
 ### `PUT /api/platforms/{name}/token`
 

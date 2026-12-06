@@ -240,7 +240,7 @@ impl Settings {
             .platforms
             .iter()
             .position(|p| p.name == name)
-            .with_context(|| format!("there is no platform called `{name}`"))?;
+            .ok_or_else(|| NoPlatform(name.to_string()))?;
         Ok(self.platforms.remove(at))
     }
 
@@ -269,6 +269,19 @@ impl Settings {
         Ok(self.repos.remove(at))
     }
 }
+
+/// The refusal of a change to a platform the settings do not have (removing it, setting or
+/// removing its token): the service answers it 404.
+#[derive(Debug)]
+pub struct NoPlatform(pub String);
+
+impl std::fmt::Display for NoPlatform {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "there is no platform called `{}`", self.0)
+    }
+}
+
+impl std::error::Error for NoPlatform {}
 
 /// The refusal to remove the platform `name` while the repositories `users` name it.
 pub fn platform_in_use(name: &str, users: &[&str]) -> anyhow::Error {
@@ -453,6 +466,12 @@ enabled = false
             .expect_err("used by btlr");
         assert!(format!("{err}").contains("btlr"));
         assert!(settings.remove_platform("work-gitlab").is_ok());
+        let unknown = settings.remove_platform("work-gitlab").unwrap_err();
+        assert!(unknown.is::<NoPlatform>());
+        assert_eq!(
+            unknown.to_string(),
+            "there is no platform called `work-gitlab`"
+        );
     }
 
     #[test]

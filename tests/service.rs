@@ -304,8 +304,11 @@ fn reads_the_page_from_a_folder() {
     assert_eq!(get(&server, "/").body, b"<p>from the folder</p>");
     write(home.path(), "page/review-app.html", "<p>changed</p>");
     assert_eq!(get(&server, "/").body, b"<p>changed</p>");
-    // The layout worker comes from the same folder, with a tag that follows its content.
-    assert_eq!(get(&server, "/layout-worker.js").status, 404);
+    // The layout worker comes from the same folder, with a tag that follows its content; the
+    // built-in one while the folder has none.
+    let built = get(&server, "/layout-worker.js");
+    assert_eq!(built.status, 200);
+    assert!(String::from_utf8_lossy(&built.body).starts_with("/* The layout worker"));
     write(
         home.path(),
         "page/layout-worker.js",
@@ -527,7 +530,7 @@ const INDEX: &str = r#"{"version":4,"repo":"alpha","lang":"rust","graphVersion":
 const GRAPH: &str = "{ \"version\" :4,\n  \"nodes\": [ ] }";
 
 /// A home with the settings and the data of two repositories: `alpha` synced (index, project
-/// graph, one branch graph, a map layout file an older version left), `beta` not synced.
+/// graph, one branch graph), `beta` not synced.
 fn make_home(label: &str) -> TempDir {
     let home = TempDir::new(label);
     write(home.path(), "shape.toml", SETTINGS);
@@ -536,16 +539,6 @@ fn make_home(label: &str) -> TempDir {
     write(home.path(), &format!("{data}/alpha/index.json"), INDEX);
     write(home.path(), &format!("{data}/alpha/project.json"), GRAPH);
     write(home.path(), &format!("{data}/alpha/feat-x.json"), GRAPH);
-    write(
-        home.path(),
-        &format!("{data}/alpha/feat-x.layout.json"),
-        "{\"layout\":true}",
-    );
-    write(
-        home.path(),
-        &format!("{data}/alpha/project.layout.json"),
-        "{}",
-    );
     write(
         home.path(),
         &format!("{data}/secret.json"),
@@ -680,21 +673,18 @@ fn a_path_cannot_reach_other_files() {
         404
     );
 
-    // The layout files are not reachable by any URL, and nothing is served as a file.
+    // Nothing is served as a file.
     for path in [
-        "/api/repos/alpha/branches/feat-x.layout/graph",
-        "/api/repos/alpha/branches/feat-x.layout.json/graph",
-        "/api/repos/alpha/project.layout/graph",
-        "/api/repos/alpha/feat-x.layout.json",
-        "/data/alpha/feat-x.layout.json",
-        "/data/repos.json",
+        "/api/repos/alpha/feat-x.json",
+        "/data/alpha/feat-x.json",
         "/data/alpha/index.json",
-        "/viewer/data/repos.json",
-        "/shape.toml",
+        "/viewer/data/secret.json",
+        "/viewer/data/alpha/index.json",
+        "/shape.toml.imported",
     ] {
         let reply = get(&server, path);
         assert_eq!(reply.status, 404, "{path}");
-        assert!(!String::from_utf8_lossy(&reply.body).contains("layout\":true"));
+        assert!(!String::from_utf8_lossy(&reply.body).contains("secret\":true"));
     }
 }
 
@@ -1658,6 +1648,17 @@ fn token_writes_follow_the_rules_of_the_other_writes() {
                 port,
                 "DELETE",
                 "/api/platforms/nope/token",
+                &host,
+                &[("Origin", &origin)],
+            ),
+            404,
+            "there is no platform called `nope`",
+        ),
+        (
+            call(
+                port,
+                "DELETE",
+                "/api/platforms/nope",
                 &host,
                 &[("Origin", &origin)],
             ),

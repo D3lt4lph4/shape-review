@@ -119,7 +119,7 @@ struct ServeArgs {
     #[arg(long)]
     public_url: Option<String>,
     /// Read the page from <FOLDER>/review-app.html on every request instead of the copy built
-    /// into the program.
+    /// into the program, and its layout worker from <FOLDER>/layout-worker.js when there is one.
     #[arg(long, value_name = "FOLDER")]
     page: Option<PathBuf>,
     /// How long to wait for the database at start, in seconds; for tests.

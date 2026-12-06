@@ -9,10 +9,6 @@ use crate::review::sync::repos_file::RepoEntry;
 use crate::service::http::{plain_name, Answer};
 use std::path::{Component, Path, PathBuf};
 
-/// The end of the names of the map layout files that syncs of older versions left in the data
-/// folder, which the service never serves.
-pub const LAYOUT_SUFFIX: &str = ".layout.json";
-
 /// The refusal of a request the database failed; what went wrong goes to the service's error
 /// output only, without the database's address or password.
 pub const DATABASE_FAILED: &str = "the database is not reachable";
@@ -65,10 +61,10 @@ pub fn repo_dir(data: &Path, entry: &RepoEntry) -> Result<PathBuf, Answer> {
     }
 }
 
-/// The file `name` in a repository's folder `dir`, when it is a plain name, not a layout file and
-/// inside the data folder.
+/// The file `name` in a repository's folder `dir`, when it is a plain name and inside the data
+/// folder.
 pub fn file_in(data: &Path, dir: &Path, name: &str) -> Option<PathBuf> {
-    if !plain_name(name) || name.ends_with(LAYOUT_SUFFIX) {
+    if !plain_name(name) {
         return None;
     }
     let path = dir.join(name);
@@ -122,12 +118,12 @@ mod tests {
     }
 
     #[test]
-    fn a_file_name_must_be_plain_and_not_a_layout() {
+    fn a_file_name_must_be_plain() {
         let dir = TestDir::new("file-in");
         let data = dir.0.clone();
         let repo = data.join("r");
         assert!(file_in(&data, &repo, "project.json").is_some());
-        for bad in ["..", "../x.json", "x.layout.json", ".hidden", "a/b", ""] {
+        for bad in ["..", "../x.json", ".hidden", "a/b", ""] {
             assert!(file_in(&data, &repo, bad).is_none(), "{bad}");
         }
     }

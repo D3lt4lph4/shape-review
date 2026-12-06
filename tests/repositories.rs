@@ -512,6 +512,24 @@ fn settings_commands_check_their_input_and_round_trip() {
     assert_ne!(code, 0, "used by remote");
     ok(&home, &["repo", "set", "remote", "--clear", "platform"]);
     ok(&home, &["platform", "remove", "gh"]);
+    // An unknown platform is refused as its token is: the same line, exit code 1.
+    let gone = command(home.url(), &["--home", h, "platform", "remove", "gh"])
+        .output()
+        .expect("shape runs");
+    assert_eq!(gone.status.code(), Some(1), "{gone:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&gone.stderr),
+        "error: there is no platform called `gh`\n"
+    );
+    let (code, out) = shape(
+        home.url(),
+        &["--home", h, "platform", "remove", "gh", "--json"],
+    );
+    assert_eq!(code, 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).expect("JSON"),
+        serde_json::json!({ "ok": false, "error": "there is no platform called `gh`" })
+    );
 }
 
 #[test]
@@ -617,6 +635,14 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
     assert_eq!(entry(&repos, "gamma")["classes"], classes.len());
     assert_eq!(entry(&repos, "gamma")["modules"], 2);
 
+    // The map layouts older versions wrote beside the graphs are deleted by the next sync; other
+    // files, and a folder whose name looks like one, stay.
+    for old in ["fix.layout.json", "project.layout.json"] {
+        write(&data, old, "{}");
+    }
+    write(&data, "notes.txt", "kept");
+    std::fs::create_dir_all(data.join("kept.layout.json")).expect("creates a folder");
+
     // Nothing moved: the project graph is reused as it is.
     let written = std::fs::metadata(&file)
         .and_then(|m| m.modified())
@@ -631,6 +657,9 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
     );
     assert_eq!(std::fs::read_to_string(&file).expect("reads"), text);
     assert_eq!(read_json(&data.join("index.json"))["project"], *project);
+    assert!(!data.join("fix.layout.json").exists() && !data.join("project.layout.json").exists());
+    assert!(data.join("notes.txt").is_file() && data.join("kept.layout.json").is_dir());
+    assert!(data.join("fix.json").is_file());
 
     // The target moves: the project graph is built again.
     write(

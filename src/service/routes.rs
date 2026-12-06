@@ -160,9 +160,7 @@ pub const SCRIPT_TYPE: &str = "text/javascript; charset=utf-8";
 /// browser keeps it and asks each time whether it changed (`no-cache` and an `ETag` of its
 /// content): 304 while it is the same.
 fn worker(ctx: &Context, request: &Incoming) -> Answer {
-    let Some(file) = ctx.page.worker() else {
-        return Answer::text(404, "no layout worker");
-    };
+    let file = ctx.page.worker();
     let answer = if page::still_fresh(&request.headers_named("if-none-match"), &file.etag) {
         Answer::new(304, SCRIPT_TYPE, Vec::new())
     } else {

@@ -1,7 +1,8 @@
 //! The review page the service shows at `/`, and the layout worker it starts at
 //! `/layout-worker.js` to lay out its maps in the browser: the copies built into the program, so
 //! that the program is the whole service, or the files in a folder, read again on every request
-//! while the page is being worked on. Both are made by `mockups/build-review-app.py`.
+//! while the page is being worked on (the built-in worker when the folder has none). Both are
+//! made by `mockups/build-review-app.py`.
 
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -25,7 +26,8 @@ const BUILT_WORKER: &[u8] = include_bytes!("../../mockups/layout-worker.js");
 pub enum Page {
     /// The copy built into the program.
     Built,
-    /// `<folder>/review-app.html`, read on every request.
+    /// `<folder>/review-app.html`, read on every request, and `<folder>/layout-worker.js` when
+    /// the folder has one.
     Folder(PathBuf),
 }
 
@@ -47,25 +49,22 @@ impl Page {
         }
     }
 
-    /// The layout worker's script with its tag, or `None` when the folder has no such file. The
-    /// tag of the built-in copy is worked out once.
-    pub fn worker(&self) -> Option<Tagged> {
-        match self {
-            Page::Built => {
-                static TAG: OnceLock<String> = OnceLock::new();
-                Some(Tagged {
-                    body: Cow::Borrowed(BUILT_WORKER),
-                    etag: TAG.get_or_init(|| etag_of(BUILT_WORKER)).clone(),
-                })
-            }
-            Page::Folder(folder) => {
-                let bytes = std::fs::read(folder.join(WORKER_FILE)).ok()?;
+    /// The layout worker's script with its tag: the folder's file when it has one, else the
+    /// built-in copy, whose tag is worked out once.
+    pub fn worker(&self) -> Tagged {
+        if let Page::Folder(folder) = self {
+            if let Ok(bytes) = std::fs::read(folder.join(WORKER_FILE)) {
                 let etag = etag_of(&bytes);
-                Some(Tagged {
+                return Tagged {
                     body: Cow::Owned(bytes),
                     etag,
-                })
+                };
             }
+        }
+        static TAG: OnceLock<String> = OnceLock::new();
+        Tagged {
+            body: Cow::Borrowed(BUILT_WORKER),
+            etag: TAG.get_or_init(|| etag_of(BUILT_WORKER)).clone(),
         }
     }
 }
@@ -107,11 +106,29 @@ mod tests {
 
     #[test]
     fn the_built_worker_holds_the_layout_code_and_its_licence() {
-        let worker = Page::Built.worker().unwrap();
+        let worker = Page::Built.worker();
         let text = String::from_utf8_lossy(&worker.body);
         assert!(text.starts_with("/* The layout worker"), "{}", &text[..80]);
         assert!(text[..1000].contains("Eclipse Public License 2.0"));
         assert!(text.contains("async function placeGraph(g)"));
         assert_eq!(worker.etag, etag_of(&worker.body));
+    }
+
+    #[test]
+    fn a_page_folder_without_a_worker_falls_back_on_the_built_in_one() {
+        let dir = std::env::temp_dir().join(format!("shape-page-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(PAGE_FILE), "<p>page</p>").unwrap();
+        let folder = Page::Folder(dir.clone());
+        assert_eq!(&*folder.html().unwrap(), b"<p>page</p>");
+        let built = folder.worker();
+        assert_eq!(&*built.body, BUILT_WORKER);
+        assert_eq!(built.etag, Page::Built.worker().etag);
+        std::fs::write(dir.join(WORKER_FILE), "self.onmessage = null;").unwrap();
+        let own = folder.worker();
+        assert_eq!(&*own.body, b"self.onmessage = null;");
+        assert_eq!(own.etag, etag_of(b"self.onmessage = null;"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

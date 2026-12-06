@@ -11,7 +11,7 @@
 
 use crate::hosting::db::Db;
 use crate::hosting::secrets::{self, Key, Secret};
-use crate::hosting::settings::PlatformKind;
+use crate::hosting::settings::{NoPlatform, PlatformKind};
 use crate::review::state::settings;
 use crate::review::sync::repos_file;
 use anyhow::{bail, Result};
@@ -23,19 +23,6 @@ pub const MAX_LEN: usize = 4096;
 
 /// The refusal of a token on a platform of kind `git`.
 pub const NO_API: &str = "a git platform has no API: it takes no token";
-
-/// The refusal of a change of the token of a platform the settings do not have: the service
-/// answers it 404.
-#[derive(Debug)]
-pub struct NoPlatform(pub String);
-
-impl std::fmt::Display for NoPlatform {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "there is no platform called `{}`", self.0)
-    }
-}
-
-impl std::error::Error for NoPlatform {}
 
 /// The token of a platform, as read for the sync.
 #[derive(Debug)]
