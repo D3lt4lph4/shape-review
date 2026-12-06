@@ -1,9 +1,11 @@
 //! What shape keeps in its database (`crate::hosting::db`), on top of the types of
 //! `crate::hosting::settings`: the settings and the last sync result of each repository
-//! ([`settings`]), and the one-time import of the files they were kept in before ([`import`]).
+//! ([`settings`]), the sealed token of each platform ([`tokens`]), and the one-time import of the
+//! files they were kept in before ([`import`]).
 
 pub mod import;
 pub mod settings;
+pub mod tokens;
 
 #[cfg(test)]
 mod tests;

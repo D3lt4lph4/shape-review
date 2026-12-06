@@ -70,7 +70,6 @@ fn by_host(settings: &Settings, host: &str) -> Option<Platform> {
         kind,
         host: Some(host.to_string()),
         cli: true,
-        token_env: None,
     })
 }
 
@@ -93,7 +92,7 @@ mod tests {
 
     fn settings() -> Settings {
         toml::from_str(
-            "[[platform]]\nname = \"corp\"\nkind = \"gitlab\"\nhost = \"git.corp.example:8443\"\ntoken_env = \"CORP\"\n",
+            "[[platform]]\nname = \"corp\"\nkind = \"gitlab\"\nhost = \"git.corp.example:8443\"\n",
         )
         .expect("valid")
     }
@@ -112,10 +111,7 @@ mod tests {
         assert_eq!(r.project.as_deref(), Some("team/sub/app"));
         let r = resolve(&s, &repo("https://github.com/o/r.git"), None).expect("ok");
         let p = r.platform.expect("built-in");
-        assert_eq!(
-            (p.kind, p.cli, p.token_env),
-            (PlatformKind::Github, true, None)
-        );
+        assert_eq!((p.kind, p.cli), (PlatformKind::Github, true));
         assert_eq!(r.project.as_deref(), Some("o/r"));
         let r = resolve(&s, &repo("git@git.elsewhere.example:o/r.git"), None).expect("ok");
         assert!(r.platform.is_none(), "an unknown host is plain git");

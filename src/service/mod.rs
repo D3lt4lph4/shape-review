@@ -93,17 +93,20 @@ pub struct Context {
     pub auth: Option<Arc<auth::Auth>>,
     /// The database: the settings and the last sync results.
     pub db: crate::hosting::db::Db,
+    /// The key that seals the platforms' tokens, loaded or created once at start.
+    pub key: Arc<crate::hosting::secrets::Key>,
 }
 
 impl Context {
     /// The context of a service listening on `port`, reached by browsers at `public_url`, keeping
-    /// its state in `db`.
+    /// its state in `db` with its tokens sealed by `key`.
     pub fn new(
         home: PathBuf,
         port: u16,
         public_url: Option<&str>,
         page: page::Page,
         db: crate::hosting::db::Db,
+        key: Arc<crate::hosting::secrets::Key>,
     ) -> Result<Context> {
         Ok(Context {
             home,
@@ -114,8 +117,15 @@ impl Context {
             compare_limit: compare::LIMIT,
             auth: None,
             db,
+            key,
         })
     }
+}
+
+/// A new key kept nowhere, for the tests of the service.
+#[cfg(test)]
+pub(crate) fn sealing_key() -> Arc<crate::hosting::secrets::Key> {
+    Arc::new(crate::hosting::secrets::Key::generate().expect("random bytes"))
 }
 
 /// The address to listen on, if the service may listen there: without sign-in, only a local one.
@@ -134,8 +144,9 @@ pub fn bind_address(bind: &str, sign_in: bool) -> Result<IpAddr> {
 /// Starts the service and answers requests until the program is stopped. It first connects to
 /// the database, waiting for it up to `database_wait`, and stops if it cannot; then imports the
 /// old settings files of the home folder into it, once (`crate::review::state::import`), and
-/// stops if they are not valid. Once listening
-/// it prints the public address followed by `/`, with the real port when it was 0, and
+/// stops if they are not valid; then loads the key of the home folder, creating it the first time
+/// (`crate::hosting::secrets::Key::load_or_create`), and stops if the file is not a key. Once
+/// listening it prints the public address followed by `/`, with the real port when it was 0, and
 /// ` (sign-in on)` with sign-in.
 pub fn serve(options: Options) -> Result<()> {
     let ip = bind_address(&options.bind, options.sign_in.is_some())?;
@@ -146,6 +157,7 @@ pub fn serve(options: Options) -> Result<()> {
     if let Some(line) = crate::review::state::import::import_once(&db, &options.home)? {
         eprintln!("{line}");
     }
+    let key = Arc::new(crate::hosting::secrets::Key::load_or_create(&options.home)?);
     let server = tiny_http::Server::http(SocketAddr::new(ip, options.port))
         .map_err(|e| anyhow!("could not listen on {}:{}: {e}", options.bind, options.port))?;
     let port = server
@@ -158,6 +170,7 @@ pub fn serve(options: Options) -> Result<()> {
         options.public_url.as_deref(),
         options.page,
         db,
+        key,
     )?;
     if let Some(settings) = options.sign_in {
         let file = ctx.home.join(auth::settings::STATE_FILE);
@@ -332,7 +345,8 @@ mod tests {
     #[test]
     fn a_route_that_panics_is_answered_500() {
         let (_schema, db) = crate::review::state::test_db("panics");
-        let ctx = Context::new(".".into(), 8777, None, page::Page::Built, db).unwrap();
+        let ctx =
+            Context::new(".".into(), 8777, None, page::Page::Built, db, sealing_key()).unwrap();
         let ask = |route: fn(&Context, &mut http::Incoming) -> http::Answer| {
             let headers = vec![("host".to_string(), "localhost:8777".to_string())];
             reply(&ctx, "GET", "/", headers, &mut &b""[..], route).status

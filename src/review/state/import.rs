@@ -7,6 +7,10 @@
 //! under the settings lock so that two programs starting together import once; then they are
 //! renamed `shape.toml.imported` and `repos.json.imported`. Once the database holds settings the
 //! files are left alone.
+//!
+//! A platform of the old file may name a `token_env`, the environment variable its token was read
+//! from. It is not imported and the variable is never read: the line shown about the import names
+//! those platforms, whose token must be set again (`crate::review::state::tokens`).
 
 use crate::hosting::db::Db;
 use crate::hosting::settings::{Settings, SETTINGS_FILE};
@@ -27,6 +31,9 @@ pub struct Imported {
     pub results: usize,
     /// The files read, renamed once the import was committed.
     pub files: Vec<PathBuf>,
+    /// The platforms that named a `token_env`, with the variable's name: their token must be set
+    /// again.
+    pub token_envs: Vec<(String, String)>,
 }
 
 /// Imports the old files of `home` when the database holds no settings and `shape.toml` exists,
@@ -48,6 +55,17 @@ pub fn import_once(db: &Db, home: &Path) -> Result<Option<String>> {
             .collect::<Vec<_>>()
             .join(" and ")
     );
+    if !imported.token_envs.is_empty() {
+        let named: Vec<String> = imported
+            .token_envs
+            .iter()
+            .map(|(platform, variable)| format!("`{platform}` (was {variable})"))
+            .collect();
+        line.push_str(&format!(
+            "; tokens are no longer read from environment variables: set the token again for {}",
+            named.join(", ")
+        ));
+    }
     let mut renamed = Vec::new();
     for file in &imported.files {
         let mut name = file.as_os_str().to_owned();
@@ -79,6 +97,7 @@ pub fn import(db: &Db, home: &Path) -> Result<Option<Imported>> {
             return Ok(None);
         }
         let read = Settings::load(home)?;
+        let token_envs = token_envs(&std::fs::read_to_string(&settings_file).unwrap_or_default());
         let data = data_dir(home);
         let old = repos_file::load(&data)?;
         settings::write(transaction, &read)?;
@@ -98,8 +117,27 @@ pub fn import(db: &Db, home: &Path) -> Result<Option<Imported>> {
             repos: read.repos.len(),
             results,
             files,
+            token_envs,
         }))
     })
+}
+
+/// The platforms of an old `shape.toml` that name a `token_env`: each one's name and the name of
+/// the variable, in the order of the file. Only names are read, never a variable's value.
+fn token_envs(text: &str) -> Vec<(String, String)> {
+    let Ok(value) = toml::from_str::<toml::Value>(text) else {
+        return Vec::new();
+    };
+    let platforms = value.get("platform").and_then(toml::Value::as_array);
+    platforms
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let name = p.get("name")?.as_str()?;
+            let variable = p.get("token_env")?.as_str()?;
+            Some((name.to_string(), variable.to_string()))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -196,6 +234,11 @@ enabled = false
             line.ends_with("; renamed shape.toml.imported and repos.json.imported"),
             "{line}"
         );
+        assert!(
+            line.contains("; tokens are no longer read from environment variables: set the token again for `work` (was WORK_TOKEN); "),
+            "{line}"
+        );
+        assert_eq!(line.lines().count(), 1);
         let expected: Settings = toml::from_str(SETTINGS).unwrap();
         assert_eq!(settings_of(&db), expected);
         let mut conn = db.conn().unwrap();
@@ -233,6 +276,10 @@ enabled = false
             (2, 3, 0)
         );
         assert_eq!(imported.files, [home.0.join("shape.toml")]);
+        assert_eq!(
+            imported.token_envs,
+            [("work".to_string(), "WORK_TOKEN".to_string())]
+        );
     }
 
     #[test]
@@ -266,7 +313,6 @@ enabled = false
                     kind: crate::hosting::settings::PlatformKind::Git,
                     host: None,
                     cli: true,
-                    token_env: None,
                 },
                 false,
             )

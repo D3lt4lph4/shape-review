@@ -9,6 +9,7 @@ use super::*;
 use crate::hosting::web::Reply;
 use crate::service::http::{Answer, Incoming};
 use crate::service::page::Page;
+use crate::service::sealing_key;
 use crate::service::Context;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -237,7 +238,15 @@ source = \"https://example.com/team/demo.git\"
         fetch(Arc::clone(&provider), Arc::clone(&clock)),
         Box::new(move || time.load(Ordering::SeqCst)),
     );
-    let mut ctx = Context::new(home.clone(), 8777, Some(public_url), Page::Built, db).unwrap();
+    let mut ctx = Context::new(
+        home.clone(),
+        8777,
+        Some(public_url),
+        Page::Built,
+        db,
+        sealing_key(),
+    )
+    .unwrap();
     ctx.auth = Some(Arc::new(auth));
     Service {
         ctx,
@@ -1179,7 +1188,7 @@ fn without_sign_in_the_auth_endpoints_say_it_is_off() {
         .join("tmp")
         .join(format!("auth-off-{}", std::process::id()));
     let (_schema, db) = crate::review::state::test_db("auth-off");
-    let ctx = Context::new(home, 8777, None, Page::Built, db).unwrap();
+    let ctx = Context::new(home, 8777, None, Page::Built, db, sealing_key()).unwrap();
     let ask = |method: &str, url: &str| {
         let headers = vec![
             ("Host".to_string(), "localhost:8777".to_string()),

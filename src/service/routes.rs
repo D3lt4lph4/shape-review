@@ -31,6 +31,7 @@ enum Route<'a> {
     Review(&'a str),
     Platforms,
     Platform(&'a str),
+    PlatformToken(&'a str),
     Sync,
     SyncEvents,
     Auth,
@@ -46,6 +47,7 @@ impl Route<'_> {
             Route::Repo(_)
             | Route::Platforms
             | Route::Platform(_)
+            | Route::PlatformToken(_)
             | Route::Sync
             | Route::SyncEvents
             | Route::Auth
@@ -84,6 +86,7 @@ fn parse(route: &str) -> Parsed<'_> {
         ["repos", name, "review"] => Route::Review(name),
         ["platforms"] => Route::Platforms,
         ["platforms", name] => Route::Platform(name),
+        ["platforms", name, "token"] => Route::PlatformToken(name),
         ["sync"] => Route::Sync,
         ["sync", "events"] => Route::SyncEvents,
         ["auth"] => Route::Auth,
@@ -96,7 +99,8 @@ fn parse(route: &str) -> Parsed<'_> {
         | Route::ProjectGraph(n)
         | Route::Compare(n)
         | Route::Review(n)
-        | Route::Platform(n) => &[n],
+        | Route::Platform(n)
+        | Route::PlatformToken(n) => &[n],
         Route::BranchGraph(n, i) => &[n, i],
         Route::Status
         | Route::Repos
@@ -206,6 +210,8 @@ fn dispatch(
         ("GET", Route::Platforms) => settings::list_platforms(ctx),
         ("POST", Route::Platforms) => settings::add_platform(ctx, request),
         ("DELETE", Route::Platform(name)) => settings::remove_platform(ctx, name),
+        ("PUT", Route::PlatformToken(name)) => settings::set_token(ctx, request, name),
+        ("DELETE", Route::PlatformToken(name)) => settings::remove_token(ctx, name),
         ("POST", Route::Sync) => sync::start(ctx, request),
         ("GET", Route::SyncEvents) => sync::events(ctx),
         ("GET", Route::Auth) => auth::info(ctx, user),
@@ -237,13 +243,14 @@ mod tests {
     use crate::hosting::db::test_db::TestSchema;
     use crate::review::state;
     use crate::service::page::Page;
+    use crate::service::sealing_key;
     use crate::service::store::TestDir;
     use serde_json::Value;
     use std::io::Read;
 
     fn ask(method: &str, url: &str, headers: &[(&str, &str)]) -> Answer {
         let (_schema, db) = state::test_db("routes-ask");
-        let ctx = Context::new(".".into(), 8777, None, Page::Built, db).unwrap();
+        let ctx = Context::new(".".into(), 8777, None, Page::Built, db, sealing_key()).unwrap();
         let mut all = vec![("Host".to_string(), "127.0.0.1:8777".to_string())];
         all.extend(headers.iter().map(|(n, v)| (n.to_string(), v.to_string())));
         let mut body: &[u8] = b"";
@@ -288,6 +295,8 @@ mod tests {
         assert_eq!(parse("repos/a"), R(Route::Repo("a")));
         assert_eq!(parse("platforms"), R(Route::Platforms));
         assert_eq!(parse("platforms/lab"), R(Route::Platform("lab")));
+        assert_eq!(parse("platforms/lab/token"), R(Route::PlatformToken("lab")));
+        assert_eq!(parse("platforms/.x/token"), BadName);
         assert_eq!(parse("sync"), R(Route::Sync));
         assert_eq!(parse("sync/events"), R(Route::SyncEvents));
         for unknown in [
@@ -361,7 +370,7 @@ mod tests {
     /// A context on a temporary home and a schema of its own, kept as long as the context.
     fn on(home: &TestDir) -> (TestSchema, Context) {
         let (schema, db) = state::test_db("routes");
-        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db).unwrap();
+        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db, sealing_key()).unwrap();
         (schema, ctx)
     }
 
@@ -397,7 +406,7 @@ mod tests {
         text
     }
 
-    const ADMIN_ROUTES: [(&str, &str); 9] = [
+    const ADMIN_ROUTES: [(&str, &str); 11] = [
         ("POST", "/api/repos"),
         ("PATCH", "/api/repos/a"),
         ("DELETE", "/api/repos/a"),
@@ -407,6 +416,8 @@ mod tests {
         ("POST", "/api/sync"),
         ("GET", "/api/sync/events"),
         ("PUT", "/api/platforms"),
+        ("PUT", "/api/platforms/a/token"),
+        ("DELETE", "/api/platforms/a/token"),
     ];
 
     #[test]
@@ -443,14 +454,12 @@ mod tests {
             &ctx,
             "POST",
             "/api/platforms",
-            r#"{"name":"lab","kind":"gitlab","host":"gitlab.example.com","tokenEnv":"SHAPE_TEST_ROUTES_TOKEN"}"#,
+            r#"{"name":"lab","kind":"gitlab","host":"gitlab.example.com"}"#,
             true,
         );
         assert_eq!(added.status, 200);
-        assert_eq!(
-            json_of(&added)["platform"]["tokenEnv"],
-            "SHAPE_TEST_ROUTES_TOKEN"
-        );
+        assert_eq!(json_of(&added)["platform"]["tokenSet"], false);
+        assert!(json_of(&added)["platform"].get("tokenEnv").is_none());
         let source = "https://gitlab.example.com/team/a.git";
         let body = format!(r#"{{"name":"a","source":"{source}","platform":"lab"}}"#);
         let repo = send(&ctx, "POST", "/api/repos", &body, true);
@@ -522,6 +531,139 @@ mod tests {
         }
     }
 
+    const MARKER: &str = "made-up-routes-marker-5e0a";
+
+    #[test]
+    fn tokens_are_set_and_removed_through_the_routes() {
+        let home = TestDir::new("routes-tokens");
+        let (schema, ctx) = on(&home);
+        for body in [
+            r#"{"name":"hub","kind":"github","cli":false}"#,
+            r#"{"name":"plain","kind":"git"}"#,
+        ] {
+            assert_eq!(send(&ctx, "POST", "/api/platforms", body, true).status, 200);
+        }
+        let body = format!(r#"{{"token":" {MARKER}\n"}}"#);
+        let set = send(&ctx, "PUT", "/api/platforms/hub/token", &body, true);
+        assert_eq!(set.status, 200);
+        let answer = json_of(&set);
+        assert_eq!(answer["ok"], true);
+        assert_eq!(answer["platform"]["name"], "hub");
+        assert_eq!(answer["platform"]["tokenSet"], true);
+        assert!(answer["platform"]["cliInstalled"].is_boolean());
+        let listed = json_of(&send(&ctx, "GET", "/api/platforms", "", true));
+        assert_eq!(listed["platforms"][0]["tokenSet"], true);
+        assert_eq!(listed["platforms"][1]["tokenSet"], false);
+        // Sealed with the service's key: it opens with it, and the row does not hold it.
+        let token = state::tokens::read(&mut *ctx.db.conn().unwrap(), &ctx.key, "hub").unwrap();
+        assert!(
+            matches!(&token, state::tokens::Token::Set(t) if t.expose() == MARKER),
+            "{token:?}"
+        );
+        let row: Vec<u8> = schema
+            .client()
+            .query_one("SELECT token FROM platform WHERE name = 'hub'", &[])
+            .unwrap()
+            .get(0);
+        assert!(!row.windows(MARKER.len()).any(|w| w == MARKER.as_bytes()));
+
+        let long = format!(r#"{{"token":"{MARKER}{}"}}"#, "x".repeat(4096));
+        let refusals = [
+            (
+                "hub",
+                r#"{"token":""}"#.to_string(),
+                400,
+                "the token is empty",
+            ),
+            ("hub", long, 400, "the token is longer than 4096 bytes"),
+            (
+                "hub",
+                format!(r#"{{"token":"{MARKER} x"}}"#),
+                400,
+                "the token holds a space, a control character or a character that is not ASCII",
+            ),
+            (
+                "hub",
+                format!(r#"{{"token":"{MARKER}\u0007"}}"#),
+                400,
+                "the token holds a space, a control character or a character that is not ASCII",
+            ),
+            (
+                "hub",
+                format!(r#"{{"token":"{MARKER}","x":1}}"#),
+                400,
+                "unknown field: x",
+            ),
+            (
+                "plain",
+                format!(r#"{{"token":"{MARKER}"}}"#),
+                400,
+                "a git platform has no API: it takes no token",
+            ),
+            (
+                "nope",
+                format!(r#"{{"token":"{MARKER}"}}"#),
+                404,
+                "there is no platform called `nope`",
+            ),
+            (
+                "con",
+                format!(r#"{{"token":"{MARKER}"}}"#),
+                400,
+                "`con` is not a valid name: use lower-case letters, digits, `-` and `_`",
+            ),
+        ];
+        for (name, body, status, expected) in refusals {
+            let url = format!("/api/platforms/{name}/token");
+            let refused = send(&ctx, "PUT", &url, &body, true);
+            assert_eq!(
+                (refused.status, error(&refused).as_str()),
+                (status, expected),
+                "{name}"
+            );
+            assert!(!String::from_utf8_lossy(&refused.body).contains(MARKER));
+        }
+        let unknown = send(&ctx, "DELETE", "/api/platforms/nope/token", "", true);
+        assert_eq!(unknown.status, 404);
+        // The token set before the refusals is still the one.
+        let token = state::tokens::read(&mut *ctx.db.conn().unwrap(), &ctx.key, "hub").unwrap();
+        assert!(matches!(&token, state::tokens::Token::Set(t) if t.expose() == MARKER));
+        // A platform of another host loses it; removing it removes it.
+        let moved = send(
+            &ctx,
+            "POST",
+            "/api/platforms",
+            r#"{"name":"hub","kind":"github","host":"ghe.example.com","replace":true}"#,
+            true,
+        );
+        assert_eq!(json_of(&moved)["tokenCleared"], true);
+        assert_eq!(json_of(&moved)["platform"]["tokenSet"], false);
+        send(&ctx, "PUT", "/api/platforms/hub/token", &body, true);
+        let removed = send(&ctx, "DELETE", "/api/platforms/hub/token", "", true);
+        assert_eq!(removed.status, 200);
+        assert_eq!(json_of(&removed)["platform"]["tokenSet"], false);
+        assert!(matches!(
+            state::tokens::read(&mut *ctx.db.conn().unwrap(), &ctx.key, "hub").unwrap(),
+            state::tokens::Token::None
+        ));
+        // No answer names an option of the command line.
+        for answer in [set, moved, removed] {
+            let text = String::from_utf8_lossy(&answer.body).into_owned();
+            assert!(!text.contains("--") && !text.contains(MARKER), "{text}");
+        }
+        let old = send(
+            &ctx,
+            "POST",
+            "/api/platforms",
+            r#"{"name":"lab","kind":"gitlab","tokenEnv":"LAB_TOKEN"}"#,
+            true,
+        );
+        assert_eq!(
+            (old.status, error(&old).as_str()),
+            (400, "unknown field: tokenEnv")
+        );
+    }
+
     #[test]
     fn nothing_changes_while_a_sync_runs() {
         let home = TestDir::new("routes-busy");
@@ -549,6 +691,8 @@ mod tests {
             ("DELETE", "/api/repos/a", ""),
             ("POST", "/api/platforms", r#"{"name":"g","kind":"git"}"#),
             ("DELETE", "/api/platforms/g", ""),
+            ("PUT", "/api/platforms/g/token", r#"{"token":"made-up"}"#),
+            ("DELETE", "/api/platforms/g/token", ""),
         ];
         for (method, url, body) in writes {
             let refused = send(&ctx, method, url, body, true);

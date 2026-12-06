@@ -2,9 +2,9 @@
 //! requests, through the platform's command-line tool (`gh`, `glab`) when it is installed, else
 //! through its API with a token and `curl`.
 //!
-//! `shape` has no HTTP library: `gh`, `glab` or `curl` do the talking. A token is only ever read
-//! from the environment variable the settings name, and handed to `curl` on its standard input,
-//! never on a command line, in a URL or in a log.
+//! `shape` has no HTTP library: `gh`, `glab` or `curl` do the talking. The token is handed in by
+//! the caller (the sync reads it from the database, `crate::review::state::tokens`), and handed to
+//! `curl` on its standard input, never on a command line, in a URL or in a log.
 
 pub mod curl;
 pub mod gh_pulls;
@@ -12,6 +12,7 @@ pub mod github;
 pub mod gitlab;
 
 use crate::hosting::proc::{self, Failure};
+use crate::hosting::secrets::Secret;
 use crate::hosting::settings::{Platform, PlatformKind};
 use anyhow::{bail, Context, Result};
 use serde::de::DeserializeOwned;
@@ -60,10 +61,25 @@ pub struct Read {
     pub via: &'static str,
 }
 
+/// What the reasons say when the API was not tried for want of a token, in words that fit the
+/// page and the command line alike.
+pub const NO_TOKEN: &str = "no token set (set the platform's token to read its API)";
+
+/// One GET of the API: the URL and the headers (`Name: value`, the token among them), returning
+/// the body of a 2xx answer. [`curl::get`] everywhere but in tests.
+pub type Fetch = fn(&str, &[&str]) -> Result<String>;
+
 /// Reads the open merge requests of `project` on `platform`: from `file` when given (the JSON
-/// the platform's API returns, for tests), else with its command-line tool, else with its
-/// token. Returns the one line saying why when none of them works.
-pub fn read(platform: &Platform, project: &str, file: Option<&Path>) -> Result<Read, String> {
+/// the platform's API returns, for tests), else with its command-line tool, else with `token`
+/// through `fetch`. Returns the one line saying why when none of them works; it never holds the
+/// token.
+pub fn read(
+    platform: &Platform,
+    project: &str,
+    file: Option<&Path>,
+    token: Option<&Secret>,
+    fetch: Fetch,
+) -> Result<Read, String> {
     if let Some(file) = file {
         let text = std::fs::read_to_string(file)
             .map_err(|e| format!("could not read {}: {e}", file.display()))?;
@@ -81,37 +97,22 @@ pub fn read(platform: &Platform, project: &str, file: Option<&Path>) -> Result<R
             Err(why) => reasons.push(format!("{cli}: {why}")),
         }
     }
-    match token(platform) {
-        Ok(Some(token)) => match read_with_token(platform.kind, &host, project, &token) {
+    match token {
+        Some(token) => match read_with_token(platform.kind, &host, project, token, fetch) {
             Ok(mrs) => return Ok(Read { mrs, via: "token" }),
             Err(why) => reasons.push(format!("token: {why:#}")),
         },
-        Ok(None) if !reasons.is_empty() => reasons.push("no token_env set".to_string()),
-        Ok(None) => {}
-        Err(why) => reasons.push(why),
+        None if !reasons.is_empty() => reasons.push(NO_TOKEN.to_string()),
+        None => {}
     }
     if reasons.is_empty() {
         let why = match platform.kind {
             PlatformKind::Git => "it is plain git, with no merge requests".to_string(),
-            _ => "no command-line tool allowed and no token_env set".to_string(),
+            _ => format!("no command-line tool allowed and {NO_TOKEN}"),
         };
         return Err(format!("platform `{}`: {why}", platform.name));
     }
     Err(reasons.join("; "))
-}
-
-/// The token from the environment variable the platform names: `None` when it names none,
-/// an error line (with the variable's name, never its value) when it is not set.
-fn token(platform: &Platform) -> Result<Option<String>, String> {
-    let Some(variable) = &platform.token_env else {
-        return Ok(None);
-    };
-    match std::env::var(variable) {
-        Ok(value) if !value.trim().is_empty() => Ok(Some(value.trim().to_string())),
-        _ => Err(format!(
-            "token: the environment variable `{variable}` is not set"
-        )),
-    }
 }
 
 /// Runs `gh api` or `glab api` over every page and maps what it prints.
@@ -147,19 +148,23 @@ fn run_cli(
     map(kind, &String::from_utf8_lossy(&done.stdout)).map_err(|e| format!("{e:#}"))
 }
 
-/// Reads every page from the API with `curl` and the token.
+/// Reads every page from the API with `fetch` and the token.
 fn read_with_token(
     kind: PlatformKind,
     host: &str,
     project: &str,
-    token: &str,
+    token: &Secret,
+    fetch: Fetch,
 ) -> Result<Vec<MergeRequest>> {
     let (base, header) = match kind {
         PlatformKind::Github => (
             github::api_base(host),
-            format!("Authorization: Bearer {token}"),
+            format!("Authorization: Bearer {}", token.expose()),
         ),
-        PlatformKind::Gitlab => (gitlab::api_base(host), format!("PRIVATE-TOKEN: {token}")),
+        PlatformKind::Gitlab => (
+            gitlab::api_base(host),
+            format!("PRIVATE-TOKEN: {}", token.expose()),
+        ),
         PlatformKind::Git => bail!("plain git has no API"),
     };
     let endpoint = match kind {
@@ -171,7 +176,7 @@ fn read_with_token(
         "Accept: application/json",
         "User-Agent: shape",
     ];
-    let pages = pages(|page| curl::get(&format!("{base}/{endpoint}&page={page}"), &headers))?;
+    let pages = pages(|page| fetch(&format!("{base}/{endpoint}&page={page}"), &headers))?;
     map(kind, &pages.join("\n"))
 }
 
@@ -355,16 +360,77 @@ mod tests {
             kind: PlatformKind::Gitlab,
             host: Some("gitlab.example.com".into()),
             cli: false,
-            token_env: Some("SHAPE_TEST_TOKEN_THAT_IS_NOT_SET".into()),
         };
-        let why = read(&platform, "g/r", None).expect_err("no access");
-        assert!(why.contains("SHAPE_TEST_TOKEN_THAT_IS_NOT_SET"), "{why}");
-        let none = Platform {
-            token_env: None,
-            ..platform
+        let why = read(&platform, "g/r", None, None, curl::get).expect_err("no access");
+        assert_eq!(
+            why,
+            "platform `corp`: no command-line tool allowed and no token set (set the platform's token to read its API)"
+        );
+        assert!(!why.contains("--") && !why.contains("shape "), "{why}");
+    }
+
+    std::thread_local! {
+        /// The requests [`recorded`] was given on this thread.
+        static ASKED: std::cell::RefCell<Vec<(String, Vec<String>)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// A [`Fetch`] that keeps what it is asked and answers an empty list.
+    fn recorded(url: &str, headers: &[&str]) -> Result<String> {
+        ASKED.with(|a| {
+            let headers = headers.iter().map(|h| h.to_string()).collect();
+            a.borrow_mut().push((url.to_string(), headers))
+        });
+        Ok("[]".to_string())
+    }
+
+    /// A [`Fetch`] that fails as an API refusing the token does.
+    fn refused(_: &str, _: &[&str]) -> Result<String> {
+        bail!("HTTP 401: Bad credentials")
+    }
+
+    #[test]
+    fn the_token_goes_in_the_header_of_its_platform() {
+        let token = Secret::new("made-up-marker-for-the-header".into());
+        let hub = Platform {
+            name: "hub".into(),
+            kind: PlatformKind::Github,
+            host: Some("ghe.example.com:8443".into()),
+            cli: false,
         };
-        assert!(read(&none, "g/r", None)
-            .expect_err("no access")
-            .contains("no token_env"));
+        let read_back = read(&hub, "o/r", None, Some(&token), recorded).expect("reads");
+        assert_eq!((read_back.mrs.len(), read_back.via), (0, "token"));
+        let lab = Platform {
+            name: "lab".into(),
+            kind: PlatformKind::Gitlab,
+            host: None,
+            cli: false,
+        };
+        read(&lab, "g/s/r", None, Some(&token), recorded).expect("reads");
+        let asked = ASKED.with(|a| a.take());
+        assert_eq!(
+            asked,
+            [
+                (
+                    "https://ghe.example.com:8443/api/v3/repos/o/r/pulls?state=open&per_page=100&page=1".to_string(),
+                    vec![
+                        "Authorization: Bearer made-up-marker-for-the-header".to_string(),
+                        "Accept: application/json".to_string(),
+                        "User-Agent: shape".to_string(),
+                    ]
+                ),
+                (
+                    "https://gitlab.com/api/v4/projects/g%2Fs%2Fr/merge_requests?state=opened&per_page=100&page=1".to_string(),
+                    vec![
+                        "PRIVATE-TOKEN: made-up-marker-for-the-header".to_string(),
+                        "Accept: application/json".to_string(),
+                        "User-Agent: shape".to_string(),
+                    ]
+                ),
+            ]
+        );
+        // A refusal says why, without the token.
+        let why = read(&hub, "o/r", None, Some(&token), refused).expect_err("refused");
+        assert_eq!(why, "token: HTTP 401: Bad credentials");
     }
 }

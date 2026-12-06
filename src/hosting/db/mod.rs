@@ -51,6 +51,7 @@ const RETRY_PAUSE: Duration = Duration::from_millis(500);
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_schema_version.sql"),
     include_str!("migrations/0002_settings.sql"),
+    include_str!("migrations/0003_tokens.sql"),
 ];
 
 /// The version of the schema this program knows: the number of its migrations.

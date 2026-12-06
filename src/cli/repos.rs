@@ -7,11 +7,13 @@ use anyhow::{anyhow, Context, Result};
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 use shape::hosting::db::{Db, NO_DATABASE};
+use shape::hosting::secrets::{Key, Secret};
 use shape::hosting::settings::{Platform, PlatformKind};
 use shape::review::manage::{self, Clearable, Reply};
-use shape::review::state::import;
+use shape::review::state::{import, tokens};
 use shape::review::sync;
 use std::collections::HashMap;
+use std::io::{BufRead, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -32,13 +34,11 @@ pub enum PlatformCommand {
         /// Its host, with `:port` when not 443 [default: github.com or gitlab.com].
         #[arg(long)]
         host: Option<String>,
-        /// The NAME of the environment variable holding an API token (never the token itself).
-        #[arg(long)]
-        token_env: Option<String>,
         /// Do not use the platform's command-line tool (`gh`, `glab`) even when installed.
         #[arg(long)]
         no_cli: bool,
-        /// Replace a platform of the same name.
+        /// Replace a platform of the same name; its token is removed if the kind or the host
+        /// changes.
         #[arg(long)]
         replace: bool,
         #[arg(long)]
@@ -52,6 +52,16 @@ pub enum PlatformCommand {
     /// Remove a platform that no repository names.
     Remove {
         name: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set the API token of a platform, read from standard input (one line), never from an
+    /// argument; it is kept encrypted in the database, with the key in <home>/secret.key.
+    Token {
+        name: String,
+        /// Remove the platform's token instead.
+        #[arg(long)]
+        clear: bool,
         #[arg(long)]
         json: bool,
     },
@@ -196,7 +206,8 @@ pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32
     let json = match &command {
         PlatformCommand::Add { json, .. }
         | PlatformCommand::List { json }
-        | PlatformCommand::Remove { json, .. } => *json,
+        | PlatformCommand::Remove { json, .. }
+        | PlatformCommand::Token { json, .. } => *json,
     };
     let db = match open(home, url) {
         Ok(db) => db,
@@ -208,7 +219,6 @@ pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32
             name,
             kind,
             host,
-            token_env,
             no_cli,
             replace,
             json,
@@ -218,12 +228,45 @@ pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32
                 kind: PlatformKind::from_name(&kind).unwrap_or(PlatformKind::Git),
                 host,
                 cli: !no_cli,
-                token_env,
             };
             finish(manage::add_platform(db, platform, replace), json)
         }
         PlatformCommand::List { json } => finish(manage::list_platforms(db), json),
         PlatformCommand::Remove { name, json } => finish(manage::remove_platform(db, &name), json),
+        PlatformCommand::Token { name, clear, json } if clear => {
+            finish(manage::remove_token(db, &name), json)
+        }
+        PlatformCommand::Token { name, json, .. } => {
+            let set = read_token(&name).and_then(|token| {
+                let key = Key::load_or_create(home)?;
+                manage::set_token(db, &key, &name, token.expose())
+            });
+            finish(set, json)
+        }
+    }
+}
+
+/// The token of the platform `name`, one line of standard input without its line break, checked
+/// (`shape::review::state::tokens::check`). With a terminal on standard input, says first what is
+/// expected on the error output (what is typed there is shown as it is typed).
+fn read_token(name: &str) -> Result<Secret> {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        eprintln!(
+            "the token of platform {name}: paste it and press Enter (or pipe it in: ... | shape platform token {name})"
+        );
+    }
+    let mut line = String::new();
+    stdin
+        .lock()
+        .take(tokens::MAX_LEN as u64 + 3)
+        .read_line(&mut line)
+        .context("could not read the token from standard input")?;
+    let value = line.strip_suffix('\n').unwrap_or(&line);
+    let value = value.strip_suffix('\r').unwrap_or(value);
+    match tokens::check(value) {
+        Ok(token) => Ok(Secret::new(token.to_string())),
+        Err(why) => Err(anyhow!(why)),
     }
 }
 

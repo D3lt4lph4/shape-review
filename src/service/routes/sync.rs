@@ -14,9 +14,9 @@ use serde_json::json;
 pub const EVENTS_TYPE: &str = "application/x-ndjson";
 
 /// `POST /api/sync` with `{names?: [name]}`: starts a sync of those repositories (every enabled
-/// one without names) with the options `shape sync` has by default, and answers 202 at once; 409
-/// while one runs, in the service or in another program: the lock of the sync is taken here,
-/// before answering, and handed to the sync.
+/// one without names) with the options `shape sync` has by default and the service's key, and
+/// answers 202 at once; 409 while one runs, in the service or in another program: the lock of the
+/// sync is taken here, before answering, and handed to the sync.
 pub fn start(ctx: &Context, request: &mut Incoming) -> Answer {
     let body = match request.json_body(&ctx.allowed, LIMIT) {
         Ok(body) => body,
@@ -33,8 +33,12 @@ pub fn start(ctx: &Context, request: &mut Incoming) -> Answer {
     };
     let home = ctx.home.clone();
     let db = ctx.db.clone();
+    let key = std::sync::Arc::clone(&ctx.key);
     let work: Work = Box::new(move |line| {
-        let options = crate::review::sync::Options::default();
+        let options = crate::review::sync::Options {
+            key: Some(key),
+            ..crate::review::sync::Options::default()
+        };
         crate::review::sync::sync_json(&db, lock, &home, &names, &options, line)
     });
     match ctx.jobs.start(work) {

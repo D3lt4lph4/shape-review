@@ -3,6 +3,7 @@
 //! with the accounts seen. The settings of the page override those of the environment. The
 //! client secret only ever comes from the environment: it is never written, printed or returned.
 
+use crate::hosting::secrets::Secret;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
@@ -25,23 +26,6 @@ pub const ACCOUNTS_KEPT: usize = 500;
 
 /// The longest issuer the page may send.
 pub const ISSUER_LIMIT: usize = 300;
-
-/// A secret value: shown as `<hidden>` when printed for debugging, and never serialized.
-#[derive(Clone)]
-pub struct Secret(String);
-
-impl Secret {
-    /// The value, for the one place that sends it to the provider.
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for Secret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("<hidden>")
-    }
-}
 
 /// The sign-in settings in force.
 #[derive(Debug, Clone)]
@@ -82,7 +66,7 @@ impl Settings {
             issuer,
             internal,
             client_id,
-            client_secret: Secret(client_secret),
+            client_secret: Secret::new(client_secret),
             admin_role: var("OIDC_ADMIN_ROLE").unwrap_or_else(|| ADMIN_ROLE.to_string()),
             session_hours: DEFAULT_HOURS,
         }))

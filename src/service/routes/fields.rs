@@ -5,9 +5,7 @@
 //! much.
 
 use crate::hosting::settings::source::{check_host, check_project};
-use crate::hosting::settings::{
-    check_branch, check_name, check_variable, simple_branch, PlatformKind,
-};
+use crate::hosting::settings::{check_branch, check_name, simple_branch, PlatformKind};
 use crate::model::Language;
 use crate::review::manage::Clearable;
 use serde_json::{Map, Value};
@@ -183,11 +181,6 @@ pub fn host(value: &str) -> Result<(), String> {
     }
 }
 
-/// The name of the environment variable holding a token: [`check_variable`]. Never the token.
-pub fn token_env(value: &str) -> Result<(), String> {
-    check_variable(value).map_err(|e| e.to_string())
-}
-
 /// The fields to put back to their default: a list of `platform`, `project`, `target`, `lang`.
 pub fn clear(body: &Body) -> Result<Vec<Clearable>, String> {
     let refused = || "clear lists platform, project, target or lang".to_string();
@@ -351,7 +344,7 @@ mod tests {
     }
 
     #[test]
-    fn projects_languages_kinds_hosts_and_variables() {
+    fn projects_languages_kinds_and_hosts() {
         table(
             project,
             &["o/r", "group/sub/r", "a_b/c.d-e", "_o/r"],
@@ -391,11 +384,6 @@ mod tests {
                 "a_b",
                 &"a".repeat(254),
             ],
-        );
-        table(
-            token_env,
-            &["GITHUB_TOKEN", "_x", "a1", &"A".repeat(128)],
-            &["", "1A", "A-B", "ghp_not a name", "A$", &"A".repeat(129)],
         );
     }
 

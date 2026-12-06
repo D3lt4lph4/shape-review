@@ -14,7 +14,6 @@ fn platform(name: &str, kind: PlatformKind) -> Platform {
         kind,
         host: None,
         cli: true,
-        token_env: None,
     }
 }
 
@@ -49,7 +48,6 @@ fn the_settings_read_back_in_the_order_they_were_added() {
     let mut lab = platform("lab", PlatformKind::Gitlab);
     lab.host = Some("gitlab.example.com:8443".into());
     lab.cli = false;
-    lab.token_env = Some("LAB_TOKEN".into());
     let mut beta = repo("beta", Some("lab"));
     beta.project = Some("team/beta".into());
     beta.target = Some("develop".into());

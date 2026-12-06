@@ -405,16 +405,6 @@ fn settings_commands_check_their_input_and_round_trip() {
             "--target=--orphan",
             "--json",
         ],
-        vec![
-            "platform",
-            "add",
-            "p",
-            "--kind",
-            "github",
-            "--token-env",
-            "ghp_not a name",
-            "--json",
-        ],
     ] {
         let mut args = vec!["--home", h];
         args.extend(bad.iter().copied());
@@ -496,23 +486,28 @@ fn settings_commands_check_their_input_and_round_trip() {
     assert_eq!(repos["repos"].as_array().map(Vec::len), Some(1));
 
     // Platforms: added, listed, refused while used, removed.
-    ok(
-        &home,
+    ok(&home, &["platform", "add", "gh", "--kind", "github"]);
+    // The option that named an environment variable is gone.
+    let old = output(command(
+        home.url(),
         &[
+            "--home",
+            h,
             "platform",
             "add",
-            "gh",
+            "p",
             "--kind",
             "github",
             "--token-env",
-            "SHAPE_TEST_GH_TOKEN",
+            "X",
         ],
-    );
+    ));
+    assert_eq!(old.status.code(), Some(2), "{old:?}");
     ok(&home, &["repo", "set", "remote", "--platform", "gh"]);
     let list: Value =
         serde_json::from_str(&ok(&home, &["platform", "list", "--json"])).expect("JSON");
     assert_eq!(list["platforms"][0]["host"], "github.com");
-    assert_eq!(list["platforms"][0]["tokenEnv"], "SHAPE_TEST_GH_TOKEN");
+    assert!(list["platforms"][0].get("tokenEnv").is_none());
     assert_eq!(list["platforms"][0]["tokenSet"], false);
     let (code, _) = shape(home.url(), &["--home", h, "platform", "remove", "gh"]);
     assert_ne!(code, 0, "used by remote");
@@ -808,4 +803,257 @@ fn two_commands_starting_together_import_the_old_files_once() {
         again.status.success() && again.stderr.is_empty(),
         "{again:?}"
     );
+}
+
+/// Runs `shape --home <home> ...` with `input` on its standard input.
+fn with_input(home: &Home, args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    let mut all = vec!["--home", home.to_str().expect("utf-8 path")];
+    all.extend(args);
+    let mut child = command(home.url(), &all)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("shape starts");
+    let mut stdin = child.stdin.take().expect("piped");
+    stdin.write_all(input.as_bytes()).expect("writes");
+    drop(stdin);
+    child.wait_with_output().expect("shape ends")
+}
+
+/// The JSON events a `shape sync --json` printed.
+fn events_of(printed: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(printed)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
+        .collect()
+}
+
+#[test]
+fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
+    if !git_available() {
+        eprintln!("git is not available; skipping");
+        return;
+    }
+    let marker = "made-up-cli-marker-73b2";
+    let dir = TempDir::new("token");
+    let home = Home::new(&dir);
+    let source = dir.path().join("beta");
+    std::fs::create_dir_all(&source).expect("creates the clone");
+    make_beta(&source);
+    let h = home.to_str().expect("utf-8").to_string();
+    // Everything the commands print, searched for the token at the end.
+    let mut printed: Vec<u8> = Vec::new();
+    let mut keep = |out: &Output| {
+        printed.extend_from_slice(&out.stdout);
+        printed.extend_from_slice(&out.stderr);
+    };
+
+    // `.invalid` never resolves: the API is tried and fails without leaving the computer.
+    for args in [
+        vec![
+            "platform",
+            "add",
+            "hub",
+            "--kind",
+            "github",
+            "--host",
+            "ghe.invalid",
+            "--no-cli",
+        ],
+        vec!["platform", "add", "plain", "--kind", "git"],
+    ] {
+        ok(&home, &args);
+    }
+    let set = with_input(&home, &["platform", "token", "hub"], &format!("{marker}\n"));
+    keep(&set);
+    assert!(set.status.success(), "{set:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&set.stdout),
+        "token of platform hub set\n"
+    );
+    assert!(set.stderr.is_empty(), "{set:?}");
+    assert!(home.join("secret.key").is_file());
+    let json = with_input(
+        &home,
+        &["platform", "token", "hub", "--json"],
+        &format!("  {marker}\r\n"),
+    );
+    keep(&json);
+    let reply: Value = serde_json::from_slice(&json.stdout).expect("JSON");
+    assert_eq!(reply["ok"], true);
+    assert_eq!(reply["platform"]["name"], "hub");
+    assert_eq!(reply["platform"]["tokenSet"], true);
+
+    let list = output(command(home.url(), &["--home", &h, "platform", "list"]));
+    keep(&list);
+    let text = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        text.starts_with("hub  github ghe.invalid  cli: off  token: set\nplain  git   cli: "),
+        "{text}"
+    );
+    assert!(text.ends_with("  token: none\n"), "{text}");
+    let list = output(command(
+        home.url(),
+        &["--home", &h, "platform", "list", "--json"],
+    ));
+    keep(&list);
+    let list: Value = serde_json::from_slice(&list.stdout).expect("JSON");
+    assert_eq!(list["platforms"][0]["tokenSet"], true);
+    assert_eq!(list["platforms"][1]["tokenSet"], false);
+    assert!(list["platforms"][0].get("tokenEnv").is_none());
+
+    // The row holds the sealed token: nonce, ciphertext and tag, and when it was set.
+    let row = home
+        .schema
+        .client()
+        .query_one(
+            "SELECT token, token_set FROM platform WHERE name = 'hub'",
+            &[],
+        )
+        .expect("reads");
+    let sealed: Vec<u8> = row.get(0);
+    let when: String = row.get(1);
+    assert_eq!(sealed.len(), 24 + marker.len() + 16);
+    assert!(when.ends_with('Z'), "{when}");
+
+    // Refusals, none of which repeats what was given.
+    for (args, input, expected) in [
+        (
+            vec!["platform", "token", "hub"],
+            String::new(),
+            "the token is empty",
+        ),
+        (
+            vec!["platform", "token", "hub"],
+            "\n".to_string(),
+            "the token is empty",
+        ),
+        (
+            vec!["platform", "token", "hub"],
+            format!("{marker} x\n"),
+            "the token holds a space, a control character or a character that is not ASCII",
+        ),
+        (
+            vec!["platform", "token", "hub"],
+            format!("{marker}{}\n", "x".repeat(4096)),
+            "the token is longer than 4096 bytes",
+        ),
+        (
+            vec!["platform", "token", "plain"],
+            format!("{marker}\n"),
+            "a git platform has no API: it takes no token",
+        ),
+        (
+            vec!["platform", "token", "nope"],
+            format!("{marker}\n"),
+            "there is no platform called `nope`",
+        ),
+    ] {
+        let refused = with_input(&home, &args, &input);
+        keep(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&refused.stderr),
+            format!("error: {expected}\n"),
+            "{args:?}"
+        );
+    }
+
+    // The sync opens it with the key file and hands it to the API reader.
+    ok(
+        &home,
+        &[
+            "repo",
+            "add",
+            "beta",
+            "--source",
+            source.to_str().expect("utf-8"),
+            "--platform",
+            "hub",
+            "--project",
+            "o/beta",
+        ],
+    );
+    let synced = output(command(
+        home.url(),
+        &["--home", &h, "sync", "--no-layout", "--json"],
+    ));
+    keep(&synced);
+    assert!(synced.status.success(), "{synced:?}");
+    let events = events_of(&synced.stdout);
+    let notes: Vec<&str> = events
+        .iter()
+        .filter(|e| e["event"] == "note")
+        .filter_map(|e| e["message"].as_str())
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("no merge request titles: token: ")),
+        "{notes:?}"
+    );
+
+    // Another key: the token cannot be read, the sync says so and carries on.
+    std::fs::write(home.join("secret.key"), [9u8; 32]).expect("writes");
+    let synced = output(command(
+        home.url(),
+        &["--home", &h, "sync", "--no-layout", "--json"],
+    ));
+    keep(&synced);
+    assert!(synced.status.success(), "{synced:?}");
+    let events = events_of(&synced.stdout);
+    assert!(
+        events.iter().any(|e| e["event"] == "note"
+            && e["message"] == "the stored token of platform `hub` cannot be read: set it again"),
+        "{events:?}"
+    );
+    let done = events.iter().find(|e| e["event"] == "done").expect("done");
+    assert_eq!(done["outcome"], "ok");
+
+    // Cleared, then cleared again.
+    for expected in [
+        "token of platform hub removed\n",
+        "platform hub had no token\n",
+    ] {
+        let cleared = output(command(
+            home.url(),
+            &["--home", &h, "platform", "token", "hub", "--clear"],
+        ));
+        keep(&cleared);
+        assert_eq!(String::from_utf8_lossy(&cleared.stdout), expected);
+    }
+    // Set again, then the platform moves to another host: the token goes.
+    keep(&with_input(&home, &["platform", "token", "hub"], marker));
+    let moved = output(command(
+        home.url(),
+        &[
+            "--home",
+            &h,
+            "platform",
+            "add",
+            "hub",
+            "--kind",
+            "github",
+            "--host",
+            "ghe2.invalid",
+            "--no-cli",
+            "--replace",
+        ],
+    ));
+    keep(&moved);
+    assert_eq!(
+        String::from_utf8_lossy(&moved.stdout),
+        "platform hub saved; its token was removed, as it was set for another kind or host\n"
+    );
+    assert_eq!(settings_of(&home).platforms.len(), 2);
+    keep(&with_input(&home, &["platform", "token", "hub"], marker));
+
+    // The token is nowhere: not in what was printed, the files of the home or the database.
+    assert!(!String::from_utf8_lossy(&printed).contains(marker));
+    assert_eq!(common::files_holding(&home, marker), Vec::<PathBuf>::new());
+    let dump = common::pg_dump(&home.schema);
+    assert!(dump.contains("CREATE TABLE"), "{dump}");
+    assert!(!dump.contains(marker));
 }

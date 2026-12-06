@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How long any read, start or stop may take before the test fails.
@@ -20,6 +20,8 @@ struct Server {
     child: Child,
     port: u16,
     schema: Option<TestSchema>,
+    /// What it printed on its standard and error output so far.
+    printed: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Server {
@@ -91,13 +93,32 @@ fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
         child: command.spawn().expect("shape starts"),
         port: 0,
         schema: Some(schema),
+        printed: Arc::default(),
     };
     let stdout = server.child.stdout.take().expect("piped");
+    let stderr = server.child.stderr.take().expect("piped");
     let (send, receive) = mpsc::channel();
+    let printed = Arc::clone(&server.printed);
     std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
         let mut line = String::new();
-        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = reader.read_line(&mut line);
+        printed.lock().unwrap().extend_from_slice(line.as_bytes());
         let _ = send.send(line);
+        let mut rest = Vec::new();
+        let _ = reader.read_to_end(&mut rest);
+        printed.lock().unwrap().extend_from_slice(&rest);
+    });
+    let printed = Arc::clone(&server.printed);
+    std::thread::spawn(move || {
+        let mut chunk = [0u8; 4096];
+        let mut stderr = stderr;
+        while let Ok(read) = stderr.read(&mut chunk) {
+            if read == 0 {
+                break;
+            }
+            printed.lock().unwrap().extend_from_slice(&chunk[..read]);
+        }
     });
     let line = receive
         .recv_timeout(LIMIT)
@@ -322,6 +343,7 @@ fn refuses_a_public_address_without_sign_in() {
             .expect("shape starts"),
         port: 0,
         schema: None,
+        printed: Arc::default(),
     };
     let started = Instant::now();
     let status = loop {
@@ -1290,43 +1312,411 @@ fn a_comparison_needs_a_synced_repository() {
     assert!(!home.path().join("viewer/data/alpha/compare").exists());
 }
 
+/// Tokens made up for the tests, unlike any real one: one set through the service, one through
+/// the command line, one only ever refused.
+const MARKER: &str = "made-up-serve-marker-9c4f";
+const CLI_MARKER: &str = "made-up-cli-marker-2a7e";
+const REFUSED_MARKER: &str = "made-up-refused-marker-d81b";
+
+/// Runs `shape --home <home> ...` against the service's database, in the home folder, with
+/// `input` on its standard input.
+fn shape_with_input(
+    server: &Server,
+    home: &TempDir,
+    args: &[&str],
+    input: &str,
+) -> std::process::Output {
+    let mut all = vec!["--home", home.path().to_str().unwrap()];
+    all.extend(args);
+    let mut command = shape(&all);
+    command
+        .env("SHAPE_DATABASE_URL", server.database())
+        .current_dir(home.path())
+        .stdin(Stdio::piped());
+    let mut child = command.spawn().expect("shape starts");
+    let mut stdin = child.stdin.take().expect("piped");
+    stdin.write_all(input.as_bytes()).expect("writes");
+    drop(stdin);
+    child.wait_with_output().expect("shape ends")
+}
+
+/// Stops the service and returns all it printed, once its output has been read to the end.
+fn stop(server: &mut Server) -> Vec<u8> {
+    let _ = server.child.kill();
+    let _ = server.child.wait();
+    let started = Instant::now();
+    while Arc::strong_count(&server.printed) > 1 && started.elapsed() < LIMIT {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    server.printed.lock().unwrap().clone()
+}
+
+/// An answer as text: its status line, headers and body.
+fn whole(reply: &Reply) -> String {
+    let mut text = format!("{}\n", reply.status);
+    for (name, value) in &reply.headers {
+        text.push_str(&format!("{name}: {value}\n"));
+    }
+    text.push_str(&String::from_utf8_lossy(&reply.body));
+    text
+}
+
 #[test]
-fn never_answers_with_a_token() {
+fn a_token_is_nowhere_to_be_found() {
+    if !git_available() {
+        eprintln!("git is not available; skipping");
+        return;
+    }
+    use serde_json::json;
+    let sources = TempDir::new("serve-token-source");
+    let source = sources.path().join("alpha");
+    std::fs::create_dir_all(&source).unwrap();
+    make_source(&source);
     let home = TempDir::new("serve-token");
-    let secret = "token-value-that-must-not-leak";
-    let server = start_with(&home, &[], &[("SHAPE_TEST_SERVE_TOKEN", secret)]);
-    let added = write_json(
+    let mut server = start(&home, &[]);
+    let mut answers: Vec<Reply> = Vec::new();
+    let mut seen = String::new();
+
+    // `.invalid` never resolves: the API is tried and fails without leaving the computer.
+    for body in [
+        json!({ "name": "hub", "kind": "github", "host": "ghe.invalid", "cli": false }),
+        json!({ "name": "lab", "kind": "gitlab", "host": "gitlab.invalid", "cli": false }),
+    ] {
+        let added = write_json(&server, "POST", "/api/platforms", &body);
+        assert_eq!(added.status, 200);
+        answers.push(added);
+    }
+    let set = write_json(
         &server,
-        "POST",
-        "/api/platforms",
-        &serde_json::json!({ "name": "hub", "kind": "github", "tokenEnv": "SHAPE_TEST_SERVE_TOKEN", "cli": false }),
+        "PUT",
+        "/api/platforms/hub/token",
+        &json!({ "token": MARKER }),
     );
-    assert_eq!(added.status, 200);
+    assert_eq!(set.status, 200, "{}", whole(&set));
+    assert_eq!(set.json()["platform"]["tokenSet"], true);
+    answers.push(set);
+    for token in [
+        format!("{REFUSED_MARKER} x"),
+        format!("{REFUSED_MARKER}\u{7}"),
+        format!("{REFUSED_MARKER}{}", "y".repeat(4096)),
+    ] {
+        let refused = write_json(
+            &server,
+            "PUT",
+            "/api/platforms/hub/token",
+            &json!({ "token": token }),
+        );
+        assert_eq!(refused.status, 400);
+        answers.push(refused);
+    }
+    let cli = shape_with_input(
+        &server,
+        &home,
+        &["platform", "token", "lab"],
+        &format!("{CLI_MARKER}\n"),
+    );
+    assert!(cli.status.success(), "{cli:?}");
+    seen.push_str(&String::from_utf8_lossy(&cli.stdout));
+    seen.push_str(&String::from_utf8_lossy(&cli.stderr));
     let repo = write_json(
         &server,
         "POST",
         "/api/repos",
-        &serde_json::json!({ "name": "r", "source": "https://github.com/o/r.git", "platform": "hub" }),
+        &json!({ "name": "alpha", "source": source, "platform": "hub", "project": "o/alpha" }),
     );
     assert_eq!(repo.status, 200);
-    let listed = get(&server, "/api/platforms");
-    assert_eq!(listed.json()["platforms"][0]["tokenSet"], true);
-    assert_eq!(
-        listed.json()["platforms"][0]["tokenEnv"],
-        "SHAPE_TEST_SERVE_TOKEN"
+    answers.push(repo);
+
+    let started = write_json(&server, "POST", "/api/sync", &json!({}));
+    assert_eq!(started.status, 202);
+    answers.push(started);
+    let lines = follow_events(server.port);
+    // The token was opened and the API asked with it (which failed: the host does not resolve).
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("no merge request titles: token: ")),
+        "{lines:#?}"
     );
-    for reply in [
-        added,
-        repo,
-        listed,
-        get(&server, "/api/repos"),
-        get(&server, "/api/status"),
+    seen.push_str(&lines.join("\n"));
+    seen.push_str(&follow_events(server.port).join("\n"));
+    for path in [
+        "/api/platforms",
+        "/api/repos",
+        "/api/status",
+        "/api/auth",
+        "/api/repos/alpha/branches",
     ] {
-        assert!(!String::from_utf8_lossy(&reply.body).contains(secret));
+        answers.push(get(&server, path));
     }
-    let settings = server.dump();
-    assert!(settings.contains("SHAPE_TEST_SERVE_TOKEN"), "{settings}");
-    assert!(!settings.contains(secret));
+    for args in [
+        &["platform", "list"][..],
+        &["platform", "list", "--json"],
+        &["repo", "list", "--json"],
+        &["sync", "--no-layout", "--json"],
+        &["sync", "--no-layout"],
+    ] {
+        let out = shape_with_input(&server, &home, args, "");
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        seen.push_str(&String::from_utf8_lossy(&out.stdout));
+        seen.push_str(&String::from_utf8_lossy(&out.stderr));
+    }
+    let listed = get(&server, "/api/platforms").json();
+    assert_eq!(listed["platforms"][0]["tokenSet"], true);
+    assert_eq!(listed["platforms"][1]["tokenSet"], true);
+    assert!(listed["platforms"][0].get("tokenEnv").is_none());
+
+    let dump = common::pg_dump(server.schema.as_ref().unwrap());
+    assert!(dump.contains("CREATE TABLE"), "{dump}");
+    let printed = String::from_utf8_lossy(&stop(&mut server)).into_owned();
+    assert!(printed.starts_with("http://localhost:"), "{printed}");
+    for reply in &answers {
+        seen.push_str(&whole(reply));
+    }
+    for marker in [MARKER, CLI_MARKER, REFUSED_MARKER] {
+        assert!(
+            !seen.contains(marker),
+            "{marker} in what was answered or printed"
+        );
+        assert!(
+            !printed.contains(marker),
+            "{marker} in the service's output"
+        );
+        assert!(!dump.contains(marker), "{marker} in the database");
+        assert_eq!(
+            common::files_holding(home.path(), marker),
+            Vec::<std::path::PathBuf>::new()
+        );
+    }
+}
+
+#[test]
+fn token_writes_follow_the_rules_of_the_other_writes() {
+    use serde_json::json;
+    let home = TempDir::new("serve-token-rules");
+    let server = start(&home, &[]);
+    let port = server.port;
+    let host = format!("localhost:{port}");
+    let origin = format!("http://localhost:{port}");
+    let added = write_json(
+        &server,
+        "POST",
+        "/api/platforms",
+        &json!({ "name": "hub", "kind": "github", "cli": false }),
+    );
+    assert_eq!(added.status, 200);
+    let path = "/api/platforms/hub/token";
+    let body = json!({ "token": MARKER }).to_string();
+    let mut refusals = vec![
+        (
+            send(
+                port,
+                "PUT",
+                path,
+                &host,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Origin", "https://evil.example"),
+                ],
+                body.as_bytes(),
+            ),
+            403,
+            "refused: not from this page",
+        ),
+        (
+            send(
+                port,
+                "PUT",
+                path,
+                &host,
+                &[("Content-Type", "application/json")],
+                body.as_bytes(),
+            ),
+            403,
+            "refused: not from this page",
+        ),
+        (
+            send(
+                port,
+                "PUT",
+                path,
+                &host,
+                &[("Content-Type", "text/plain"), ("Origin", &origin)],
+                body.as_bytes(),
+            ),
+            415,
+            "refused: the body must be application/json",
+        ),
+        (
+            write_json(
+                &server,
+                "PUT",
+                "/api/platforms/nope/token",
+                &json!({ "token": MARKER }),
+            ),
+            404,
+            "there is no platform called `nope`",
+        ),
+        (
+            call(
+                port,
+                "DELETE",
+                "/api/platforms/nope/token",
+                &host,
+                &[("Origin", &origin)],
+            ),
+            404,
+            "there is no platform called `nope`",
+        ),
+        (
+            write_json(
+                &server,
+                "POST",
+                "/api/platforms",
+                &json!({ "name": "old", "kind": "github", "tokenEnv": "OLD_TOKEN" }),
+            ),
+            400,
+            "unknown field: tokenEnv",
+        ),
+    ];
+    // While another program syncs, nothing changes.
+    let mut other = server.schema.as_ref().unwrap().client();
+    let lock = shape::review::sync::lock::LOCK_CLASS;
+    other
+        .execute(
+            "SELECT pg_advisory_lock($1, hashtext(current_schema()))",
+            &[&lock],
+        )
+        .unwrap();
+    refusals.push((
+        write_json(&server, "PUT", path, &json!({ "token": MARKER })),
+        409,
+        "a sync is running: change the settings once it ends",
+    ));
+    refusals.push((
+        call(port, "DELETE", path, &host, &[("Origin", &origin)]),
+        409,
+        "a sync is running: change the settings once it ends",
+    ));
+    other
+        .execute(
+            "SELECT pg_advisory_unlock($1, hashtext(current_schema()))",
+            &[&lock],
+        )
+        .unwrap();
+    for (reply, status, error) in &refusals {
+        assert_eq!((reply.status, error_of(reply).as_str()), (*status, *error));
+        assert!(!whole(reply).contains(MARKER));
+    }
+    assert_eq!(
+        get(&server, "/api/platforms").json()["platforms"][0]["tokenSet"],
+        false
+    );
+    let set = write_json(&server, "PUT", path, &json!({ "token": MARKER }));
+    assert_eq!(set.status, 200);
+    assert_eq!(set.json()["platform"]["tokenSet"], true);
+    let removed = call(port, "DELETE", path, &host, &[("Origin", &origin)]);
+    assert_eq!(removed.status, 200);
+    assert_eq!(removed.json()["ok"], true);
+    assert_eq!(removed.json()["platform"]["tokenSet"], false);
+    for reply in [set, removed] {
+        assert!(!whole(&reply).contains(MARKER));
+    }
+}
+
+#[test]
+fn a_bad_key_file_stops_the_service() {
+    let home = TempDir::new("serve-bad-key");
+    write(home.path(), "secret.key", "short");
+    let schema = TestSchema::new("serve-bad-key");
+    let folder = home.path().to_str().unwrap();
+    let mut command = shape(&["serve", "--port", "0", "--home", folder]);
+    command.env("SHAPE_DATABASE_URL", schema.url());
+    let stderr = stops_failing(command);
+    assert!(
+        stderr.contains("secret.key holds 5 bytes, not 32: put the right file back"),
+        "{stderr}"
+    );
+    assert_eq!(
+        std::fs::read(home.path().join("secret.key")).unwrap(),
+        b"short"
+    );
+}
+
+/// What [`recorded`] was asked: each URL with its headers.
+static ASKED: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(Vec::new());
+
+/// A stand-in for the request `curl` makes (`shape::hosting::platform::Fetch`): keeps what it is
+/// asked and answers an empty list of pull requests.
+fn recorded(url: &str, headers: &[&str]) -> anyhow::Result<String> {
+    let headers = headers.iter().map(|h| h.to_string()).collect();
+    ASKED.lock().unwrap().push((url.to_string(), headers));
+    Ok("[]".to_string())
+}
+
+#[test]
+fn the_token_set_through_the_service_is_the_one_its_platform_is_sent() {
+    if !git_available() {
+        eprintln!("git is not available; skipping");
+        return;
+    }
+    use serde_json::json;
+    use shape::review::sync;
+    let marker = "made-up-seam-marker-61c3";
+    let sources = TempDir::new("serve-seam-source");
+    let source = sources.path().join("alpha");
+    std::fs::create_dir_all(&source).unwrap();
+    make_source(&source);
+    let home = TempDir::new("serve-seam");
+    let server = start(&home, &[]);
+    for (method, path, body) in [
+        (
+            "POST",
+            "/api/platforms",
+            json!({ "name": "hub", "kind": "github", "host": "ghe.example.test", "cli": false }),
+        ),
+        (
+            "PUT",
+            "/api/platforms/hub/token",
+            json!({ "token": marker }),
+        ),
+        (
+            "POST",
+            "/api/repos",
+            json!({ "name": "alpha", "source": source, "platform": "hub", "project": "o/alpha" }),
+        ),
+    ] {
+        let reply = write_json(&server, method, path, &body);
+        assert_eq!(reply.status, 200, "{path}: {}", whole(&reply));
+    }
+    let db = shape::hosting::db::Db::connect(server.database(), Duration::from_secs(10)).unwrap();
+    let expected = vec![(
+        "https://ghe.example.test/api/v3/repos/o/alpha/pulls?state=open&per_page=100&page=1"
+            .to_string(),
+        vec![
+            format!("Authorization: Bearer {marker}"),
+            "Accept: application/json".to_string(),
+            "User-Agent: shape".to_string(),
+        ],
+    )];
+    // As the command line does: the key read from the home folder, where the service made it.
+    // Then as the service does: its key handed in.
+    let key = shape::hosting::secrets::Key::load(home.path())
+        .unwrap()
+        .unwrap();
+    for key in [None, Some(Arc::new(key))] {
+        let options = sync::Options {
+            layout: false,
+            key,
+            fetch: recorded,
+            ..sync::Options::default()
+        };
+        let counts = sync::sync(&db, home.path(), &[], &options, &mut |_| {}).unwrap();
+        assert_eq!(counts, (1, 0));
+        assert_eq!(std::mem::take(&mut *ASKED.lock().unwrap()), expected);
+    }
+    let listed = get(&server, "/api/repos").json();
+    assert_eq!(listed["repos"][0]["via"], "token");
 }
 
 #[test]

@@ -6,6 +6,7 @@
 
 use crate::hosting::db::Db;
 use crate::hosting::proc;
+use crate::hosting::secrets::Key;
 use crate::hosting::settings::resolve::resolve;
 use crate::hosting::settings::source::Source;
 use crate::hosting::settings::{Platform, Repo, Settings};
@@ -71,15 +72,25 @@ impl Clearable {
     }
 }
 
-/// Adds a platform, or replaces the one with the same name when `replace` is set.
+/// Adds a platform, or replaces the one with the same name when `replace` is set. A token
+/// belongs to the host it was issued for: replacing a platform by one of another kind or host
+/// removes its token, and the reply says so (`tokenCleared`).
 pub fn add_platform(db: &Db, platform: Platform, replace: bool) -> Result<Reply> {
-    edit(db, |s| s.put_platform(platform.clone(), replace)).map(|_| Reply {
-        text: format!("platform {} saved", platform.name),
-        json: json!({ "platform": platform_json(&platform, false) }),
+    let (_, put) = state::settings::put_platform(db, platform.clone(), replace)?;
+    let mut text = format!("platform {} saved", platform.name);
+    if put.cleared {
+        text.push_str("; its token was removed, as it was set for another kind or host");
+    }
+    Ok(Reply {
+        text,
+        json: json!({
+            "platform": platform_json(&platform, put.token_set, false),
+            "tokenCleared": put.cleared,
+        }),
     })
 }
 
-/// Removes a platform that no repository names.
+/// Removes a platform that no repository names, and its token with it.
 pub fn remove_platform(db: &Db, name: &str) -> Result<Reply> {
     let mut removed = None;
     edit(db, |s| {
@@ -89,18 +100,21 @@ pub fn remove_platform(db: &Db, name: &str) -> Result<Reply> {
     .and_then(|_| removed.context("just removed"))
     .map(|p| Reply {
         text: format!("platform {} removed", p.name),
-        json: json!({ "platform": platform_json(&p, false) }),
+        json: json!({ "platform": platform_json(&p, false, false) }),
     })
 }
 
-/// Lists the platforms, with whether each one's command-line tool is installed and its token
-/// variable set.
+/// Lists the platforms, with whether each one's command-line tool is installed and whether it
+/// has a token.
 pub fn list_platforms(db: &Db) -> Result<Reply> {
-    let settings = state::settings::read(&mut *db.conn()?)?;
+    let mut conn = db.conn()?;
+    let settings = state::settings::read(&mut *conn)?;
+    let set = state::tokens::names_set(&mut *conn)?;
+    drop(conn);
     let items: Vec<Value> = settings
         .platforms
         .iter()
-        .map(|p| platform_json(p, true))
+        .map(|p| platform_json(p, set.contains(&p.name), true))
         .collect();
     let text = settings
         .platforms
@@ -119,11 +133,7 @@ pub fn list_platforms(db: &Db) -> Result<Reply> {
                 } else {
                     "not installed"
                 },
-                match (&p.token_env, j["tokenSet"] == true) {
-                    (None, _) => "none".to_string(),
-                    (Some(v), true) => format!("${v} (set)"),
-                    (Some(v), false) => format!("${v} (not set)"),
-                }
+                if j["tokenSet"] == true { "set" } else { "none" }
             )
         })
         .collect::<Vec<_>>()
@@ -138,22 +148,54 @@ pub fn list_platforms(db: &Db) -> Result<Reply> {
     })
 }
 
-/// A platform as JSON. With `probe`, whether its command-line tool is installed and its token
-/// variable set (the token itself is never read out).
-pub fn platform_json(p: &Platform, probe: bool) -> Value {
+/// Seals `value` with `key` as the token of the platform called `name`
+/// (`crate::review::state::tokens::set`), and replies with the platform as the listing shows it.
+pub fn set_token(db: &Db, key: &Key, name: &str, value: &str) -> Result<Reply> {
+    state::tokens::set(db, key, name, value)?;
+    Ok(Reply {
+        text: format!("token of platform {name} set"),
+        json: json!({ "platform": listed_platform(db, name)? }),
+    })
+}
+
+/// Removes the token of the platform called `name`, and replies with the platform as the listing
+/// shows it.
+pub fn remove_token(db: &Db, name: &str) -> Result<Reply> {
+    let removed = state::tokens::remove(db, name)?;
+    Ok(Reply {
+        text: if removed {
+            format!("token of platform {name} removed")
+        } else {
+            format!("platform {name} had no token")
+        },
+        json: json!({ "platform": listed_platform(db, name)? }),
+    })
+}
+
+/// The platform called `name` as [`list_platforms`] shows it.
+fn listed_platform(db: &Db, name: &str) -> Result<Value> {
+    let mut conn = db.conn()?;
+    let settings = state::settings::read(&mut *conn)?;
+    let platform = settings
+        .platform(name)
+        .with_context(|| format!("there is no platform called `{name}`"))?;
+    let set = state::tokens::is_set(&mut *conn, name)?;
+    drop(conn);
+    Ok(platform_json(platform, set, true))
+}
+
+/// A platform as JSON, with whether it has a token (`tokenSet`; the token itself is never read
+/// out). With `probe`, also whether its command-line tool is installed.
+pub fn platform_json(p: &Platform, token_set: bool, probe: bool) -> Value {
     let mut value = json!({
         "name": p.name,
         "kind": p.kind.name(),
         "host": p.effective_host(),
         "cli": p.cli,
-        "tokenEnv": p.token_env,
+        "tokenSet": token_set,
     });
     if probe {
         value["cliInstalled"] = json!(p.kind.cli().is_some_and(cli_installed));
-        value["tokenSet"] = json!(p
-            .token_env
-            .as_ref()
-            .is_some_and(|v| std::env::var_os(v).is_some_and(|t| !t.is_empty())));
     }
     value
 }

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 base64 = "0.23.1"
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
 # clap is kept on 4.5.x so that Cargo.lock uses windows-sys 0.59: newer versions need `dlltool`,
 # which this machine does not have (no C toolchain). `cargo update` may undo this; see Cargo.lock.
 clap = { version = "~4.5", features = ["derive"] }

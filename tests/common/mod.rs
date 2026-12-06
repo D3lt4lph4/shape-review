@@ -96,6 +96,44 @@ pub fn run_shape(args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// The whole schema of `schema` (its tables and their rows) as `pg_dump` writes it. Fails the
+/// test when `pg_dump` does not run: the development container has it.
+pub fn pg_dump(schema: &test_db::TestSchema) -> String {
+    let output = Command::new("pg_dump")
+        .arg(format!("--dbname={}", schema.url()))
+        .arg(format!("--schema={}", schema.name()))
+        .arg("--no-owner")
+        .output()
+        .expect("pg_dump runs");
+    assert!(
+        output.status.success(),
+        "pg_dump failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Every file under `dir`, at any depth, whose bytes hold `needle`.
+pub fn files_holding(dir: &Path, needle: &str) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("reads the folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if std::fs::read(&path)
+                .expect("reads the file")
+                .windows(needle.len())
+                .any(|w| w == needle.as_bytes())
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 pub fn read_json(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("graph file exists"))
         .expect("graph file is JSON")

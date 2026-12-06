@@ -11,6 +11,7 @@
 use crate::hosting::db::Db;
 use crate::hosting::settings::source::Source;
 use crate::hosting::settings::{platform_in_use, Platform, PlatformKind, Repo, Settings};
+use crate::review::state::tokens;
 use crate::review::sync::repos_file::{self, RepoEntry};
 use anyhow::{anyhow, Context, Result};
 use postgres::error::SqlState;
@@ -35,7 +36,7 @@ pub fn lock(client: &mut impl GenericClient) -> Result<()> {
 pub fn read(client: &mut impl GenericClient) -> Result<Settings> {
     let platforms = client
         .query(
-            "SELECT name, kind, host, cli, token_env FROM platform ORDER BY position",
+            "SELECT name, kind, host, cli FROM platform ORDER BY position",
             &[],
         )?
         .iter()
@@ -47,7 +48,6 @@ pub fn read(client: &mut impl GenericClient) -> Result<Settings> {
                     .with_context(|| format!("the platform kind `{kind}` is not known"))?,
                 host: row.get(2),
                 cli: row.get(3),
-                token_env: row.get(4),
             })
         })
         .collect::<Result<_>>()?;
@@ -73,17 +73,18 @@ pub fn read(client: &mut impl GenericClient) -> Result<Settings> {
 }
 
 /// Writes `settings` back: each platform and repository is added or updated, and those no longer
-/// listed are removed, with the last sync result of each repository kept. One new to the table
+/// listed are removed (a platform with its token), with the last sync result of each repository
+/// and the token of each platform kept (`crate::review::state::tokens` changes it). One new to the table
 /// goes after those already there, as the changes of `Settings` add them at the end. Removing a
 /// platform a repository still names is refused by the table, with the same message as
 /// `Settings::remove_platform`. The caller holds the settings lock and has checked `settings`.
 pub fn write(transaction: &mut Transaction<'_>, settings: &Settings) -> Result<()> {
     for p in &settings.platforms {
         transaction.execute(
-            "INSERT INTO platform (name, kind, host, cli, token_env) VALUES ($1, $2, $3, $4, $5) \
+            "INSERT INTO platform (name, kind, host, cli) VALUES ($1, $2, $3, $4) \
              ON CONFLICT (name) DO UPDATE SET kind = EXCLUDED.kind, host = EXCLUDED.host, \
-             cli = EXCLUDED.cli, token_env = EXCLUDED.token_env",
-            &[&p.name, &p.kind.name(), &p.host, &p.cli, &p.token_env],
+             cli = EXCLUDED.cli",
+            &[&p.name, &p.kind.name(), &p.host, &p.cli],
         )?;
     }
     let updated = repos_file::now();
@@ -161,6 +162,37 @@ pub fn change<T>(
         settings.check()?;
         write(transaction, &settings)?;
         Ok((settings, value))
+    })
+}
+
+/// What [`put_platform`] did to the platform's token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PutPlatform {
+    /// Its token was cleared: the platform it replaced was of another kind or on another host.
+    pub cleared: bool,
+    /// It has a token now.
+    pub token_set: bool,
+}
+
+/// Adds a platform, or replaces the one with the same name when `replace` is set, in one
+/// transaction as [`change`] does. A token belongs to the host it was issued for: when the
+/// platform replaced was of another kind or had another effective host (compared without regard
+/// to case), its token is cleared in the same transaction. Returns the settings as written and
+/// what became of the token.
+pub fn put_platform(db: &Db, platform: Platform, replace: bool) -> Result<(Settings, PutPlatform)> {
+    db.transaction(|transaction| {
+        lock(transaction)?;
+        let mut settings = read(transaction)?;
+        let before = settings.platform(&platform.name).cloned();
+        settings.put_platform(platform.clone(), replace)?;
+        settings.check()?;
+        write(transaction, &settings)?;
+        let host = |p: &Platform| p.effective_host().map(|h| h.to_ascii_lowercase());
+        let moved =
+            before.is_some_and(|old| old.kind != platform.kind || host(&old) != host(&platform));
+        let cleared = moved && tokens::clear(transaction, &platform.name)?;
+        let token_set = tokens::is_set(transaction, &platform.name)?;
+        Ok((settings, PutPlatform { cleared, token_set }))
     })
 }
 

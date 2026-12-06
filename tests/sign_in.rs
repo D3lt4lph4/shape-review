@@ -758,6 +758,12 @@ fn signs_in_through_the_provider() {
             json!({ "name": "h", "kind": "git" }),
         ),
         ("PATCH", "/api/repos/demo", json!({ "target": "dev" })),
+        (
+            "PUT",
+            "/api/platforms/h/token",
+            json!({ "token": "made-up-reader-marker" }),
+        ),
+        ("DELETE", "/api/platforms/h/token", json!({})),
         ("POST", "/api/sync", json!({})),
         ("POST", "/api/auth", json!({})),
     ] {

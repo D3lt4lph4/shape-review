@@ -159,6 +159,7 @@ mod tests {
     use super::*;
     use crate::hosting::db::test_db::TestSchema;
     use crate::service::page::Page;
+    use crate::service::sealing_key;
     use crate::service::store::TestDir;
 
     /// A context on `home` and a schema of its own, into which the old files of `home`, if any,
@@ -166,7 +167,7 @@ mod tests {
     fn ctx(home: &TestDir) -> (TestSchema, Context) {
         let (schema, db) = crate::review::state::test_db("repos");
         crate::review::state::import::import(&db, &home.0).unwrap();
-        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db).unwrap();
+        let ctx = Context::new(home.0.clone(), 8777, None, Page::Built, db, sealing_key()).unwrap();
         (schema, ctx)
     }
 

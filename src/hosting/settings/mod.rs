@@ -3,8 +3,9 @@
 //! `crate::review::state::settings`; `shape.toml` in the home folder, the file they were kept in
 //! before (its format is described in `docs/repositories.md`), is only read, once, to import it.
 //!
-//! No secret is ever kept here: a platform names the environment variable that holds its token,
-//! never the token.
+//! No secret is ever kept here: a platform's token is kept sealed in the database, apart from
+//! these types (`crate::review::state::tokens`). An old `shape.toml` may still name a
+//! `token_env` for a platform; reading the file ignores it.
 
 pub mod resolve;
 pub mod source;
@@ -92,9 +93,6 @@ pub struct Platform {
     /// Use the platform's command-line tool (`gh`, `glab`) when it is installed.
     #[serde(default = "yes")]
     pub cli: bool,
-    /// The name of the environment variable holding an API token, when there is one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub token_env: Option<String>,
 }
 
 impl Platform {
@@ -328,17 +326,6 @@ pub fn simple_branch(name: &str) -> bool {
         && !name.contains("//")
 }
 
-/// An environment variable name: letters, digits and `_`, not starting with a digit.
-pub fn check_variable(name: &str) -> Result<()> {
-    let ok = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && name.len() <= 128
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if !ok {
-        bail!("`{name}` is not an environment variable name (the name, never the token itself)");
-    }
-    Ok(())
-}
-
 fn check_platform(p: &Platform) -> Result<()> {
     check_name(&p.name)?;
     if let Some(host) = &p.host {
@@ -347,9 +334,6 @@ fn check_platform(p: &Platform) -> Result<()> {
         if !port.is_empty() && port.parse::<u16>().is_err() {
             bail!("`{host}` has a port that is not a number");
         }
-    }
-    if let Some(variable) = &p.token_env {
-        check_variable(variable)?;
     }
     Ok(())
 }
@@ -405,6 +389,7 @@ branches = false
 enabled = false
 "#;
 
+    /// `FILE` names a `token_env`, as files written before the database did: it is ignored.
     #[test]
     fn the_file_is_read_with_defaults() {
         let settings: Settings = toml::from_str(FILE).expect("parses");
@@ -451,7 +436,6 @@ enabled = false
             "[[repo]]\nname = \"x\"\nsource = \"git@h:o/r\"\ntarget = \"--orphan\"",
             "[[repo]]\nname = \"x\"\nsource = \"git@h:o/r\"\nlang = \"cobol\"",
             "[[repo]]\nname = \"btlr\"\nsource = \"git@h:o/r\"",
-            "[[platform]]\nname = \"p\"\nkind = \"github\"\ntoken_env = \"ghp_abc def\"",
             "[[platform]]\nname = \"p\"\nkind = \"bitbucket\"",
             "[[repo]]\nname = \"con\"\nsource = \"git@h:o/r\"",
         ];

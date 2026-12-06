@@ -1,16 +1,20 @@
 //! The endpoints that change the settings: the repositories (`POST /api/repos`,
-//! `PATCH` and `DELETE /api/repos/{name}`) and the platforms (`GET` and `POST /api/platforms`,
-//! `DELETE /api/platforms/{name}`). The fields are checked first ([`fields`]), then the change is
+//! `PATCH` and `DELETE /api/repos/{name}`), the platforms (`GET` and `POST /api/platforms`,
+//! `DELETE /api/platforms/{name}`) and their tokens (`PUT` and `DELETE
+//! /api/platforms/{name}/token`). The fields are checked first ([`fields`]), then the change is
 //! made by `review::manage` in one transaction of the database, and refused while a sync runs, in
 //! the service or in another program.
 //!
-//! Tokens never pass: a platform names the environment variable holding one, and the answers
-//! say only whether it is set.
+//! A token comes in, sealed at once with the service's key (`crate::hosting::secrets`), and never
+//! goes out: the answers say only whether a platform has one (`tokenSet`), and no refusal repeats
+//! it.
 
 use crate::hosting::db::{is_failure, Db};
+use crate::hosting::secrets::Secret;
 use crate::hosting::settings::{Platform, PlatformKind};
 use crate::review::manage::{self, Clearable, Reply, RepoFields};
 use crate::review::state;
+use crate::review::state::tokens::{self, NoPlatform};
 use crate::service::http::{Answer, Incoming};
 use crate::service::routes::fields::{self, Body};
 use crate::service::store;
@@ -149,8 +153,8 @@ fn in_home(home: &Path, path: &str) -> String {
         .unwrap_or_else(|_| path.display().to_string())
 }
 
-/// `GET /api/platforms`: the platforms, with whether each one's tool is installed and its token
-/// variable set.
+/// `GET /api/platforms`: the platforms, with whether each one's tool is installed and whether it
+/// has a token.
 pub fn list_platforms(ctx: &Context) -> Answer {
     match manage::list_platforms(&ctx.db) {
         Ok(reply) => answer(reply),
@@ -159,7 +163,8 @@ pub fn list_platforms(ctx: &Context) -> Answer {
     }
 }
 
-/// `POST /api/platforms`: adds a platform, or replaces the one of the same name with `replace`.
+/// `POST /api/platforms`: adds a platform, or replaces the one of the same name with `replace`;
+/// a replacement of another kind or host removes its token (`tokenCleared` says so).
 pub fn add_platform(ctx: &Context, request: &mut Incoming) -> Answer {
     let body = match request.json_body(&ctx.allowed, LIMIT) {
         Ok(body) => body,
@@ -174,17 +179,13 @@ pub fn add_platform(ctx: &Context, request: &mut Incoming) -> Answer {
 
 /// The platform to add, and whether it may replace one.
 fn platform_to_add(body: &Body) -> Result<(Platform, bool), String> {
-    fields::only(
-        body,
-        &["name", "kind", "host", "tokenEnv", "cli", "replace"],
-    )?;
+    fields::only(body, &["name", "kind", "host", "cli", "replace"])?;
     let name = fields::text(body, "name", true, fields::name)?.unwrap_or_default();
     let kind = fields::text(body, "kind", true, fields::kind)?
         .and_then(|k| PlatformKind::from_name(&k))
         .unwrap_or(PlatformKind::Git);
     let host = fields::text(body, "host", false, fields::host)?;
-    let token_env = fields::text(body, "tokenEnv", false, fields::token_env)?;
-    if kind == PlatformKind::Git && (host.is_some() || token_env.is_some()) {
+    if kind == PlatformKind::Git && host.is_some() {
         return Err("a git platform has no host and no token".to_string());
     }
     let platform = Platform {
@@ -192,7 +193,6 @@ fn platform_to_add(body: &Body) -> Result<(Platform, bool), String> {
         kind,
         host,
         cli: fields::flag(body, "cli")?.unwrap_or(true),
-        token_env,
     };
     Ok((platform, fields::flag(body, "replace")?.unwrap_or(false)))
 }
@@ -203,6 +203,48 @@ pub fn remove_platform(ctx: &Context, name: &str) -> Answer {
         return Answer::error(400, &refused);
     }
     change(ctx, |db, _| manage::remove_platform(db, name))
+}
+
+/// `PUT /api/platforms/{name}/token` with `{"token": "..."}`: seals the token of a platform with
+/// the service's key. 404 for an unknown platform, 400 for a value that is not a token
+/// (`crate::review::state::tokens::check`) or a platform of kind `git`; the answer is the
+/// platform as the listing shows it.
+pub fn set_token(ctx: &Context, request: &mut Incoming, name: &str) -> Answer {
+    if let Err(refused) = fields::name(name) {
+        return Answer::error(400, &refused);
+    }
+    let body = match request.json_body(&ctx.allowed, LIMIT) {
+        Ok(body) => body,
+        Err(refused) => return refused,
+    };
+    let token = match token_of(&body) {
+        Ok(token) => token,
+        Err(refused) => return Answer::error(400, &refused),
+    };
+    change(ctx, |db, _| {
+        manage::set_token(db, &ctx.key, name, token.expose())
+    })
+}
+
+/// The token of a body `{"token": "..."}`, checked; the refusal never repeats it.
+fn token_of(body: &Body) -> Result<Secret, String> {
+    fields::only(body, &["token"])?;
+    match body.get("token") {
+        None | Some(Value::Null) => Err("token is needed".to_string()),
+        Some(Value::String(text)) => tokens::check(text)
+            .map(|token| Secret::new(token.to_string()))
+            .map_err(str::to_string),
+        Some(_) => Err("token must be text".to_string()),
+    }
+}
+
+/// `DELETE /api/platforms/{name}/token`: removes the token of a platform; 404 for an unknown
+/// platform. The answer is the platform as the listing shows it.
+pub fn remove_token(ctx: &Context, name: &str) -> Answer {
+    if let Err(refused) = fields::name(name) {
+        return Answer::error(400, &refused);
+    }
+    change(ctx, |db, _| manage::remove_token(db, name))
 }
 
 /// Refuses a platform the settings do not have. Checked here, so that the message of the
@@ -219,8 +261,8 @@ fn platform_known(db: &Db, repo: &RepoFields) -> Result<()> {
 
 /// Makes a change of the settings holding the service's settings lock: 409 while a sync runs,
 /// in the service or in another program (its lock is tried, `crate::review::sync::lock`); 500
-/// when the database fails; 400 with the reason when the change is refused; else the change's
-/// JSON with `"ok": true`.
+/// when the database fails; 404 for the token of an unknown platform; 400 with the reason when the
+/// change is refused; else the change's JSON with `"ok": true`.
 fn change(ctx: &Context, work: impl FnOnce(&Db, &Path) -> Result<Reply>) -> Answer {
     let done = ctx
         .jobs
@@ -233,6 +275,7 @@ fn change(ctx: &Context, work: impl FnOnce(&Db, &Path) -> Result<Reply>) -> Answ
         None => Answer::error(409, SYNC_RUNNING),
         Some(Ok(reply)) => answer(reply),
         Some(Err(e)) if is_failure(&e) => store::database_failed(&e),
+        Some(Err(e)) if e.is::<NoPlatform>() => Answer::error(404, &one_line(&e)),
         Some(Err(e)) => Answer::error(400, &one_line(&e)),
     }
 }
@@ -338,11 +381,10 @@ mod tests {
     fn what_a_body_to_add_a_platform_may_hold() {
         let (platform, replace) = platform_to_add(&body(json!({
             "name": "lab", "kind": "gitlab", "host": "gitlab.example.com:8443",
-            "tokenEnv": "LAB_TOKEN", "cli": false, "replace": true,
+            "cli": false, "replace": true,
         })))
         .unwrap();
         assert_eq!(platform.kind, PlatformKind::Gitlab);
-        assert_eq!(platform.token_env.as_deref(), Some("LAB_TOKEN"));
         assert!(!platform.cli && replace);
         let (git, replace) = platform_to_add(&body(json!({ "name": "g", "kind": "git" }))).unwrap();
         assert!(git.cli && !replace && git.host.is_none());
@@ -350,17 +392,75 @@ mod tests {
         let cases = [
             (json!({ "name": "p" }), "kind is needed"),
             (json!({ "kind": "git" }), "name is needed"),
-            (json!({ "name": "p", "kind": "svn" }), "a kind is github, gitlab or git"),
-            (json!({ "name": "p", "kind": "git", "host": "h.example" }), "a git platform has no host and no token"),
-            (json!({ "name": "p", "kind": "git", "tokenEnv": "T" }), "a git platform has no host and no token"),
-            (json!({ "name": "p", "kind": "github", "host": "h:" }), "a host is a name, with a :port if needed"),
-            (json!({ "name": "p", "kind": "github", "tokenEnv": "ghp_abc def" }), "`ghp_abc def` is not an environment variable name (the name, never the token itself)"),
-            (json!({ "name": "p", "kind": "github", "token": "x" }), "unknown field: token"),
-            (json!({ "name": "p", "kind": "github", "cli": "no" }), "cli is true or false"),
-            (json!({ "name": "p", "kind": "github", "replace": 1 }), "replace is true or false"),
+            (
+                json!({ "name": "p", "kind": "svn" }),
+                "a kind is github, gitlab or git",
+            ),
+            (
+                json!({ "name": "p", "kind": "git", "host": "h.example" }),
+                "a git platform has no host and no token",
+            ),
+            (
+                json!({ "name": "p", "kind": "git", "tokenEnv": "T" }),
+                "unknown field: tokenEnv",
+            ),
+            (
+                json!({ "name": "p", "kind": "github", "host": "h:" }),
+                "a host is a name, with a :port if needed",
+            ),
+            (
+                json!({ "name": "p", "kind": "github", "tokenEnv": "T" }),
+                "unknown field: tokenEnv",
+            ),
+            (
+                json!({ "name": "p", "kind": "github", "token": "x" }),
+                "unknown field: token",
+            ),
+            (
+                json!({ "name": "p", "kind": "github", "cli": "no" }),
+                "cli is true or false",
+            ),
+            (
+                json!({ "name": "p", "kind": "github", "replace": 1 }),
+                "replace is true or false",
+            ),
         ];
         for (value, expected) in cases {
             assert_eq!(refused(value.clone()), expected, "{value}");
+        }
+    }
+
+    #[test]
+    fn what_a_body_with_a_token_may_hold() {
+        let token = token_of(&body(json!({ "token": "  made-up-marker\n" }))).unwrap();
+        assert_eq!(token.expose(), "made-up-marker");
+        let long = "x".repeat(tokens::MAX_LEN + 1);
+        let cases = [
+            (json!({}), "token is needed"),
+            (json!({ "token": null }), "token is needed"),
+            (json!({ "token": 5 }), "token must be text"),
+            (json!({ "token": "" }), "the token is empty"),
+            (json!({ "token": "   " }), "the token is empty"),
+            (
+                json!({ "token": long }),
+                "the token is longer than 4096 bytes",
+            ),
+            (
+                json!({ "token": "made up" }),
+                "the token holds a space, a control character or a character that is not ASCII",
+            ),
+            (
+                json!({ "token": "made\u{1}up" }),
+                "the token holds a space, a control character or a character that is not ASCII",
+            ),
+            (json!({ "token": "x", "name": "y" }), "unknown field: name"),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(
+                token_of(&body(value.clone())).unwrap_err(),
+                expected,
+                "{value}"
+            );
         }
     }
 

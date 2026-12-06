@@ -4,6 +4,11 @@
 //!
 //! One repository failing never stops the others: its last sync result says why. One sync runs
 //! at a time, across programs ([`lock`]).
+//!
+//! The platforms' tokens are read from the database once per sync
+//! (`crate::review::state::tokens`) and handed to `crate::hosting::platform::read`; one that
+//! cannot be opened becomes a note of each repository on that platform, and the sync goes on
+//! without it.
 
 pub mod lock;
 pub mod mirror;
@@ -12,8 +17,9 @@ pub mod repos_file;
 use crate::graph::diff::SourceMode;
 use crate::graph::tables::TablePaths;
 use crate::hosting::db::Db;
-use crate::hosting::platform::{self, Read};
+use crate::hosting::platform::{self, Fetch, Read};
 use crate::hosting::proc::{self, Failure};
+use crate::hosting::secrets::{Key, Secret};
 use crate::hosting::settings::resolve::{resolve, Resolved};
 use crate::hosting::settings::source::Source;
 use crate::hosting::settings::{Repo, Settings};
@@ -28,6 +34,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The data folder inside the home folder, where the pages read from.
@@ -50,6 +57,12 @@ pub struct Options {
     pub api_json: HashMap<String, PathBuf>,
     /// Where the tables are read from.
     pub tables: TablePaths,
+    /// The key that opens the platforms' tokens (the service's, loaded at its start); `None`
+    /// reads `<home>/secret.key` when a token is stored, and never creates it.
+    pub key: Option<Arc<Key>>,
+    /// How a request to a platform's API is made: `crate::hosting::platform::curl::get`, or a
+    /// stand-in in tests.
+    pub fetch: Fetch,
 }
 
 impl Default for Options {
@@ -59,6 +72,8 @@ impl Default for Options {
             fetch_limit: Duration::from_secs(600),
             api_json: HashMap::new(),
             tables: TablePaths::default(),
+            key: None,
+            fetch: platform::curl::get,
         }
     }
 }
@@ -206,13 +221,14 @@ pub fn sync_locked(
             })
             .collect::<Result<_>>()?
     };
+    let tokens = platform_tokens(db, home, options.key.as_deref())?;
     emit(&Event::Start {
         repos: chosen.iter().map(|r| r.name.clone()).collect(),
     });
     let (mut ok, mut failed) = (0, 0);
     for repo in chosen {
         let previous = state::settings::result(&mut *db.conn()?, &repo.name)?;
-        let entry = sync_one(home, settings, repo, previous, options, emit);
+        let entry = sync_one(home, settings, &tokens, repo, previous, options, emit);
         if entry.outcome.as_deref() == Some("ok") {
             ok += 1;
         } else {
@@ -225,10 +241,59 @@ pub fn sync_locked(
     Ok((ok, failed))
 }
 
+/// The token of each platform that has one stored, by platform name: opened, or the note to give
+/// instead when it cannot be (the key is not the one it was sealed with, the value is damaged, or
+/// there is no key).
+pub type Tokens = HashMap<String, Result<Secret, String>>;
+
+/// Reads [`Tokens`] from the database, opened with `key`, else with `<home>/secret.key` when a
+/// token is stored (never created here: a new key would open nothing).
+fn platform_tokens(db: &Db, home: &Path, key: Option<&Key>) -> Result<Tokens> {
+    let mut conn = db.conn()?;
+    let mut names: Vec<String> = state::tokens::names_set(&mut *conn)?.into_iter().collect();
+    names.sort();
+    if names.is_empty() {
+        return Ok(Tokens::new());
+    }
+    let loaded;
+    let key: Result<&Key, String> = match key {
+        Some(key) => Ok(key),
+        None => {
+            loaded = Key::load(home);
+            match &loaded {
+                Ok(Some(key)) => Ok(key),
+                Ok(None) => Err(format!(
+                    "there is no key file {} in the home folder",
+                    crate::hosting::secrets::KEY_FILE
+                )),
+                Err(e) => Err(one_line(e)),
+            }
+        }
+    };
+    let mut tokens = Tokens::new();
+    for name in names {
+        let why = |reason: &str| {
+            format!("the stored token of platform `{name}` cannot be read: {reason}")
+        };
+        let token = match &key {
+            Err(reason) => Err(why(reason)),
+            Ok(key) => match state::tokens::read(&mut *conn, key, &name)? {
+                state::tokens::Token::Set(secret) => Ok(secret),
+                state::tokens::Token::Unreadable => Err(why("set it again")),
+                // Removed since it was listed.
+                state::tokens::Token::None => continue,
+            },
+        };
+        tokens.insert(name, token);
+    }
+    Ok(tokens)
+}
+
 /// Syncs one repository; anything that goes wrong ends up in the entry, not as an error.
 fn sync_one(
     home: &Path,
     settings: &Settings,
+    tokens: &Tokens,
     repo: &Repo,
     previous: Option<RepoEntry>,
     options: &Options,
@@ -240,7 +305,7 @@ fn sync_one(
     entry.folder = repo.name.clone();
     entry.enabled = repo.enabled;
     entry.last_sync = Some(repos_file::now());
-    match run(home, settings, repo, options, &mut entry, emit) {
+    match run(home, settings, tokens, repo, options, &mut entry, emit) {
         Ok(()) => {
             entry.outcome = Some("ok".to_string());
             entry.error = None;
@@ -261,6 +326,7 @@ fn sync_one(
 fn run(
     home: &Path,
     settings: &Settings,
+    tokens: &Tokens,
     repo: &Repo,
     options: &Options,
     entry: &mut RepoEntry,
@@ -305,7 +371,19 @@ fn run(
     entry.target = Some(target.name.clone());
 
     step(emit, "list", None);
-    let read = read_platform(&resolved, options.api_json.get(&repo.name));
+    let token = match resolved.platform.as_ref().and_then(|p| tokens.get(&p.name)) {
+        Some(Ok(token)) => Some(token),
+        Some(Err(note)) => {
+            emit(&Event::Note {
+                repo: repo.name.clone(),
+                message: note.clone(),
+            });
+            None
+        }
+        None => None,
+    };
+    let file = options.api_json.get(&repo.name);
+    let read = read_platform(&resolved, file, token, options.fetch);
     let langs = match repo.lang.as_deref().and_then(Language::from_name) {
         Some(lang) => vec![lang],
         None => crate::graph::build::detect_languages(&mirror, &target.commit)?,
@@ -470,7 +548,12 @@ fn one_line(error: &anyhow::Error) -> String {
 }
 
 /// The platform's open merge requests, or why there are none to read.
-fn read_platform(resolved: &Resolved, file: Option<&PathBuf>) -> Result<Read, String> {
+fn read_platform(
+    resolved: &Resolved,
+    file: Option<&PathBuf>,
+    token: Option<&Secret>,
+    fetch: Fetch,
+) -> Result<Read, String> {
     let Some(platform) = &resolved.platform else {
         return Err("no platform (plain git, or a host that is not configured)".to_string());
     };
@@ -480,7 +563,7 @@ fn read_platform(resolved: &Resolved, file: Option<&PathBuf>) -> Result<Read, St
             platform.name
         ));
     };
-    platform::read(platform, project, file.map(PathBuf::as_path))
+    platform::read(platform, project, file.map(PathBuf::as_path), token, fetch)
 }
 
 /// Where the merge requests of the index come from.
