@@ -116,6 +116,14 @@ struct ServeArgs {
     /// into the program.
     #[arg(long, value_name = "FOLDER")]
     page: Option<PathBuf>,
+    /// The PostgreSQL database the service keeps its state in,
+    /// postgres://USER:PASSWORD@HOST:PORT/DATABASE; required. Prefer the variable: an option is
+    /// seen by every user of the computer [default: $SHAPE_DATABASE_URL].
+    #[arg(long, value_name = "URL")]
+    database_url: Option<String>,
+    /// How long to wait for the database at start, in seconds; for tests.
+    #[arg(long, hide = true, value_name = "SECONDS")]
+    database_wait: Option<u64>,
 }
 
 /// The value of an environment variable, unless it is unset or empty.
@@ -124,7 +132,8 @@ fn env_value(name: &str) -> Option<String> {
 }
 
 /// Starts the service with the options given, else the environment, else the defaults. Sign-in
-/// is on when the environment names a provider (`OIDC_...`, see `shape::service::auth`).
+/// is on when the environment names a provider (`OIDC_...`, see `shape::service::auth`). The
+/// database (`--database-url`, else `SHAPE_DATABASE_URL`) is required.
 fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
     let sign_in = shape::service::auth::settings::Settings::from_env(env_value)
         .map_err(|e| anyhow::anyhow!("sign-in settings: {e}"))?;
@@ -148,6 +157,14 @@ fn serve(home: PathBuf, args: ServeArgs) -> Result<()> {
             None => shape::service::page::Page::Built,
         },
         sign_in,
+        database_url: args
+            .database_url
+            .filter(|v| !v.is_empty())
+            .or_else(|| env_value("SHAPE_DATABASE_URL")),
+        database_wait: args.database_wait.map_or(
+            shape::service::DATABASE_WAIT,
+            std::time::Duration::from_secs,
+        ),
     })
 }
 

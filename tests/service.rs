@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::test_db::TestSchema;
 use common::{git, git_available, write, TempDir};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,10 +14,12 @@ use std::time::{Duration, Instant};
 /// How long any read, start or stop may take before the test fails.
 const LIMIT: Duration = Duration::from_secs(20);
 
-/// A running `shape serve`, killed when the test ends, whether it passed or not.
+/// A running `shape serve`, killed when the test ends, whether it passed or not; then its schema
+/// of the test database is dropped.
 struct Server {
     child: Child,
     port: u16,
+    _schema: Option<TestSchema>,
 }
 
 impl Drop for Server {
@@ -35,6 +38,7 @@ fn shape(args: &[&str]) -> Command {
         .env_remove("SHAPE_BIND")
         .env_remove("SHAPE_PUBLIC_URL")
         .env_remove("OIDC_ISSUER")
+        .env_remove("SHAPE_DATABASE_URL")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -48,7 +52,8 @@ fn start(home: &TempDir, extra: &[&str]) -> Server {
 }
 
 /// Like [`start`], with these environment variables set. The service runs in the home folder,
-/// so that nothing is looked for in the project's folder (such as the layout script).
+/// so that nothing is looked for in the project's folder (such as the layout script), and in a
+/// schema of its own in the test database.
 fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
     let folder = home.path();
     let home = folder.to_str().expect("a UTF-8 path");
@@ -56,12 +61,15 @@ fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
     args.extend(extra);
     let mut command = shape(&args);
     command.current_dir(folder);
+    let schema = TestSchema::new("serve");
+    command.env("SHAPE_DATABASE_URL", schema.url());
     for (name, value) in env {
         command.env(name, value);
     }
     let mut server = Server {
         child: command.spawn().expect("shape starts"),
         port: 0,
+        _schema: Some(schema),
     };
     let stdout = server.child.stdout.take().expect("piped");
     let (send, receive) = mpsc::channel();
@@ -212,7 +220,7 @@ fn serves_the_page_and_the_status() {
     assert_safety_headers(&status);
     assert_eq!(
         status.json(),
-        serde_json::json!({ "ok": true, "shape": "serve", "sync": { "running": false } })
+        serde_json::json!({ "ok": true, "shape": "serve", "sync": { "running": false }, "database": true })
     );
 
     // Also reached as 127.0.0.1, and from its own page.
@@ -292,6 +300,7 @@ fn refuses_a_public_address_without_sign_in() {
             .spawn()
             .expect("shape starts"),
         port: 0,
+        _schema: None,
     };
     let started = Instant::now();
     let status = loop {
@@ -311,6 +320,68 @@ fn refuses_a_public_address_without_sign_in() {
         stderr.contains("without sign-in: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET"),
         "{stderr}"
     );
+}
+
+/// What `command` printed on its error output, once it has stopped on its own and failed.
+fn stops_failing(mut command: Command) -> String {
+    let mut child = command.spawn().expect("shape starts");
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("waits") {
+            break status;
+        }
+        if started.elapsed() > LIMIT {
+            let _ = child.kill();
+            panic!("shape serve did not stop");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(!status.success());
+    let mut stderr = String::new();
+    let mut pipe = child.stderr.take().unwrap();
+    pipe.read_to_string(&mut stderr).unwrap();
+    assert_eq!(stderr.trim().lines().count(), 1, "{stderr}");
+    stderr
+}
+
+#[test]
+fn does_not_start_without_its_database() {
+    let home = TempDir::new("serve-no-database");
+    let home = home.path().to_str().unwrap();
+    let serve = ["serve", "--port", "0", "--home", home];
+
+    let mut empty = shape(&serve);
+    empty.env("SHAPE_DATABASE_URL", "");
+    for command in [shape(&serve), empty] {
+        let stderr = stops_failing(command);
+        assert!(
+            stderr.contains("no database: set SHAPE_DATABASE_URL or --database-url"),
+            "{stderr}"
+        );
+    }
+
+    let password = "never-shown-7c1d";
+    let url = format!("postgres://shape:{password}@127.0.0.1:1/shape");
+    let started = Instant::now();
+    let mut unreachable = shape(&[&serve[..], &["--database-wait", "1"]].concat());
+    unreachable.env("SHAPE_DATABASE_URL", &url);
+    let mut given = shape(
+        &[
+            &serve[..],
+            &["--database-wait", "1", "--database-url", &url],
+        ]
+        .concat(),
+    );
+    given.env("SHAPE_DATABASE_URL", "postgres://unused@127.0.0.1:1/unused");
+    for command in [unreachable, given] {
+        let stderr = stops_failing(command);
+        assert!(
+            stderr.contains("could not connect to the database at 127.0.0.1:1/shape within 1 s: "),
+            "{stderr}"
+        );
+        assert!(!stderr.contains(password), "{stderr}");
+    }
+    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 const REPOS: &str = r#"{"version":1,"updated":"2026-12-06T08:00:00Z","repos":[

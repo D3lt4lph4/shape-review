@@ -215,12 +215,16 @@ fn dispatch(
     }
 }
 
-/// `GET /api/status`: the service answers, and whether a sync runs. `shape` names what runs the
-/// settings and the sync: the service itself (the page warns only when it is `cargo`). With
-/// sign-in, `user` is who is signed in.
+/// `GET /api/status`: the service answers, whether a sync runs, and whether the database answers
+/// now (`database`, false when it has gone away). `shape` names what runs the settings and the
+/// sync: the service itself (the page warns only when it is `cargo`). With sign-in, `user` is who
+/// is signed in.
 fn status(ctx: &Context, user: Option<&User>) -> Answer {
     let running = ctx.jobs.running();
-    let mut status = json!({ "ok": true, "shape": "serve", "sync": { "running": running } });
+    let database = ctx.db.as_ref().is_some_and(|db| db.ping());
+    let mut status = json!({
+        "ok": true, "shape": "serve", "sync": { "running": running }, "database": database,
+    });
     if let Some(user) = user {
         status["user"] = json!({ "name": user.name, "admin": user.admin });
     }
@@ -260,7 +264,7 @@ mod tests {
         let v: Value = serde_json::from_slice(&status.body).unwrap();
         assert_eq!(
             v,
-            json!({ "ok": true, "shape": "serve", "sync": { "running": false } })
+            json!({ "ok": true, "shape": "serve", "sync": { "running": false }, "database": false })
         );
     }
 

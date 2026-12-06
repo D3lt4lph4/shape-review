@@ -2,6 +2,8 @@
 //! served from this test process; the browser is a small client written here. Needs `curl`,
 //! which the service calls the provider with; skipped when it is not installed.
 
+#[path = "common/test_db.rs"]
+mod test_db;
 #[path = "common/test_key.rs"]
 mod test_key;
 
@@ -15,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use test_db::TestSchema;
 use test_key::{b64, KEY};
 
 /// How long any read, start or stop may take before the test fails.
@@ -337,11 +340,13 @@ fn tokens(issuer: &str, mode: &Mode, nonce: &str) -> Value {
     json!({ "token_type": "Bearer", "id_token": id_token, "access_token": KEY.token(&access) })
 }
 
-/// A running `shape serve`, killed when the test ends, with what it printed on its error output.
+/// A running `shape serve`, killed when the test ends, with what it printed on its error output;
+/// then its schema of the test database is dropped.
 struct Server {
     child: Child,
     port: u16,
     stderr: Arc<Mutex<String>>,
+    _schema: TestSchema,
 }
 
 impl Drop for Server {
@@ -372,6 +377,7 @@ fn shape(home: &Home, env: &[(&str, &str)]) -> Command {
         "OIDC_CLIENT_ID",
         "OIDC_CLIENT_SECRET",
         "OIDC_ADMIN_ROLE",
+        "SHAPE_DATABASE_URL",
     ] {
         command.env_remove(name);
     }
@@ -382,7 +388,9 @@ fn shape(home: &Home, env: &[(&str, &str)]) -> Command {
 }
 
 fn start(home: &Home, issuer: &str) -> Server {
+    let schema = TestSchema::new("sign-in");
     let env = [
+        ("SHAPE_DATABASE_URL", schema.url()),
         ("OIDC_ISSUER", issuer),
         ("OIDC_CLIENT_ID", CLIENT),
         ("OIDC_CLIENT_SECRET", SECRET),
@@ -413,6 +421,7 @@ fn start(home: &Home, issuer: &str) -> Server {
         child,
         port: 0,
         stderr,
+        _schema: schema,
     };
     let line = receive
         .recv_timeout(LIMIT)

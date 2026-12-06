@@ -1,7 +1,8 @@
 //! The HTTP service `shape serve`: the review page and the endpoints it calls, on this computer.
 //! The plumbing and its protections are in [`http`], the endpoints in [`routes`], the page in
 //! [`page`], the sync it runs in [`jobs`], the comparisons it computes in [`compare`], sign-in in
-//! [`auth`]. Without sign-in the service listens only on a local address.
+//! [`auth`]. Without sign-in the service listens only on a local address. It does not start
+//! without its database ([`crate::hosting::db`]).
 
 pub mod auth;
 pub mod compare;
@@ -32,8 +33,12 @@ pub const MAX_FOLLOWERS: usize = 16;
 /// The path of the long-lived requests counted in [`MAX_FOLLOWERS`].
 pub const FOLLOW_PATH: &str = "/api/sync/events";
 
-/// How the service is started.
-#[derive(Debug, Clone)]
+/// How long the service waits for its database at start, unless told otherwise.
+pub const DATABASE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How the service is started. Its `Debug` output leaves out the database URL, which holds a
+/// password.
+#[derive(Clone)]
 pub struct Options {
     /// The home folder holding shape.toml, the mirrors and the data.
     pub home: PathBuf,
@@ -46,6 +51,29 @@ pub struct Options {
     pub page: page::Page,
     /// The sign-in settings of the environment; `None` without sign-in.
     pub sign_in: Option<auth::settings::Settings>,
+    /// The database the service keeps its state in (`postgres://USER:PASSWORD@HOST:PORT/DATABASE`);
+    /// the service does not start without it.
+    pub database_url: Option<String>,
+    /// How long to wait at start for the database to answer ([`DATABASE_WAIT`] unless changed).
+    pub database_wait: std::time::Duration,
+}
+
+impl std::fmt::Debug for Options {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Options")
+            .field("home", &self.home)
+            .field("bind", &self.bind)
+            .field("port", &self.port)
+            .field("public_url", &self.public_url)
+            .field("page", &self.page)
+            .field("sign_in", &self.sign_in)
+            .field(
+                "database_url",
+                &self.database_url.as_ref().map(|_| "(hidden)"),
+            )
+            .field("database_wait", &self.database_wait)
+            .finish()
+    }
 }
 
 /// What every request handler shares: the settings the service was started with, and the sync.
@@ -63,6 +91,9 @@ pub struct Context {
     pub compare_limit: std::time::Duration,
     /// Sign-in, when it is on.
     pub auth: Option<Arc<auth::Auth>>,
+    /// The database; always there in the running service, `None` only in tests that do not
+    /// need it.
+    pub db: Option<crate::hosting::db::Db>,
 }
 
 impl Context {
@@ -81,6 +112,7 @@ impl Context {
             compare: Arc::new(compare::Comparisons::new()),
             compare_limit: compare::LIMIT,
             auth: None,
+            db: None,
         })
     }
 }
@@ -98,11 +130,16 @@ pub fn bind_address(bind: &str, sign_in: bool) -> Result<IpAddr> {
     bind.parse().map_err(|_| anyhow!("not an address: {bind}"))
 }
 
-/// Starts the service and answers requests until the program is stopped. Once listening it
-/// prints the public address followed by `/`, with the real port when it was 0, and
+/// Starts the service and answers requests until the program is stopped. It first connects to
+/// the database, waiting for it up to `database_wait`, and stops if it cannot. Once listening
+/// it prints the public address followed by `/`, with the real port when it was 0, and
 /// ` (sign-in on)` with sign-in.
 pub fn serve(options: Options) -> Result<()> {
     let ip = bind_address(&options.bind, options.sign_in.is_some())?;
+    let Some(url) = options.database_url.as_deref() else {
+        bail!("no database: set SHAPE_DATABASE_URL or --database-url");
+    };
+    let db = crate::hosting::db::Db::connect(url, options.database_wait)?;
     let server = tiny_http::Server::http(SocketAddr::new(ip, options.port))
         .map_err(|e| anyhow!("could not listen on {}:{}: {e}", options.bind, options.port))?;
     let port = server
@@ -115,6 +152,7 @@ pub fn serve(options: Options) -> Result<()> {
         options.public_url.as_deref(),
         options.page,
     )?;
+    ctx.db = Some(db);
     if let Some(settings) = options.sign_in {
         let file = ctx.home.join(auth::settings::STATE_FILE);
         let origin = ctx.allowed.public_origin.clone();

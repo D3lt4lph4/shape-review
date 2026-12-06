@@ -1,6 +1,9 @@
-//! Helpers shared by the integration tests: temporary git repositories and running `shape`.
+//! Helpers shared by the integration tests: temporary git repositories, running `shape`, and a
+//! schema of its own in the test database ([`test_db`]).
 
 #![allow(dead_code)] // each test file uses its own subset
+
+pub mod test_db;
 
 use serde_json::Value;
 use std::path::Path;

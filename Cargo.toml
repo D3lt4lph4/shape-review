@@ -21,6 +21,8 @@ clap = { version = "~4.5", features = ["derive"] }
 # getrandom is kept on 0.2.x, and rsa has its default `getrandom` feature off (it pulls getrandom 0.4):
 # 0.4 needs `dlltool` on this machine (raw-dylib). Signature checking needs no random numbers.
 getrandom = "~0.2"
+# From postgres on, the crate is built in the development container, not on Windows: docs/docker.md.
+postgres = { version = "0.19.15", features = ["with-serde_json-1"] }
 roxmltree = "0.20"
 rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
 serde = { version = "1", features = ["derive"] }
