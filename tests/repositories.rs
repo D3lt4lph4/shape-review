@@ -252,6 +252,8 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     assert_eq!(entry(&repos, "alpha")["changed"], 0);
 
     // beta's source is gone: beta fails with one line, alpha still syncs, the exit code is 0.
+    // Times are written to the second: wait one out, so that the failed sync is told from the last good one.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     let moved = dir.path().join("beta-moved");
     std::fs::rename(&beta, &moved).expect("moves beta");
     let mut json_sync = sync.to_vec();

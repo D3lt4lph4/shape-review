@@ -71,6 +71,19 @@ Repositories are added in the page's settings, as outside Docker. What differs i
 - **A local clone**: set `SOURCES_DIR` to the folder that holds it; its source is then `/sources/<folder>`. The mount is read-only.
 - **Platform tokens** (merge request titles): write `GITHUB_TOKEN=...` lines in `tokens.env` beside the compose file (kept out of git) and name the variable in the platform's settings. `gh` and `glab` are not in the image.
 
+## Building and testing in a container
+
+`docker-compose.dev.yml` (project `shape-dev`, apart from the stack above) is the development environment: Rust with `rustfmt` and `clippy`, Node, git, curl, Python and the PostgreSQL client, the project folder mounted at `/work`, and a throwaway PostgreSQL (`test-db`, address in `SHAPE_TEST_DATABASE_URL`). The build output and the cargo caches live on Docker volumes, not on the Windows disk.
+
+```
+scripts/dev.sh cargo test                       any command, from Git Bash or Linux
+scripts/dev.sh cargo clippy --all-targets
+scripts/dev.sh node --test mockups/test/*.test.mjs viewer/test/*.test.mjs
+scripts/dev.sh                                  a shell in the container
+```
+
+The first run builds the image and compiles everything (minutes); later runs reuse the volumes. `docker compose -f docker-compose.dev.yml down -v` deletes them.
+
 ## Limits
 
 - An antivirus or proxy that inspects HTTPS on the computer breaks the image build (certificate error on the first download) until its root certificate is in `docker/ca/` (see the README there). On the machine where this was written that is Avast's, exported from the Windows store.
