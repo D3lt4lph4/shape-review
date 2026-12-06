@@ -145,7 +145,8 @@ pub fn bind_address(bind: &str, sign_in: bool) -> Result<IpAddr> {
 /// the database, waiting for it up to `database_wait`, and stops if it cannot; then imports the
 /// old settings files of the home folder into it, once (`crate::review::state::import`), and
 /// stops if they are not valid; then loads the key of the home folder, creating it the first time
-/// (`crate::hosting::secrets::Key::load_or_create`), and stops if the file is not a key. Once
+/// (`crate::hosting::secrets::Key::load_or_create`), and stops if the file is not a key; a key
+/// made while the database holds tokens is warned about ([`load_key`]). Once
 /// listening it prints the public address followed by `/`, with the real port when it was 0, and
 /// ` (sign-in on)` with sign-in.
 pub fn serve(options: Options) -> Result<()> {
@@ -157,7 +158,7 @@ pub fn serve(options: Options) -> Result<()> {
     if let Some(line) = crate::review::state::import::import_once(&db, &options.home)? {
         eprintln!("{line}");
     }
-    let key = Arc::new(crate::hosting::secrets::Key::load_or_create(&options.home)?);
+    let key = Arc::new(load_key(&db, &options.home)?);
     let server = tiny_http::Server::http(SocketAddr::new(ip, options.port))
         .map_err(|e| anyhow!("could not listen on {}:{}: {e}", options.bind, options.port))?;
     let port = server
@@ -207,6 +208,47 @@ pub fn serve(options: Options) -> Result<()> {
         });
     }
     Ok(())
+}
+
+/// The key of the home folder (`crate::hosting::secrets::Key::load_or_create`). When there was
+/// no key file and the database holds tokens the new key cannot open, prints one warning line
+/// naming those platforms ([`lost_key_warning`]) and starts all the same: the admin needs the
+/// page to set the tokens again, and the listings show each such token as unreadable.
+fn load_key(
+    db: &crate::hosting::db::Db,
+    home: &std::path::Path,
+) -> Result<crate::hosting::secrets::Key> {
+    use crate::hosting::secrets::Key;
+    if let Some(key) = Key::load(home)? {
+        return Ok(key);
+    }
+    let key = Key::load_or_create(home)?;
+    let mut lost: Vec<String> =
+        crate::review::state::tokens::unreadable(&mut *db.conn()?, Some(&key))?
+            .into_iter()
+            .collect();
+    lost.sort();
+    if let Some(line) = lost_key_warning(&home.join(crate::hosting::secrets::KEY_FILE), &lost) {
+        eprintln!("{line}");
+    }
+    Ok(key)
+}
+
+/// The warning printed when the key file at `path` was missing and a new one was made, naming
+/// the platforms whose stored token it cannot open; `None` when there are none.
+pub fn lost_key_warning(path: &std::path::Path, platforms: &[String]) -> Option<String> {
+    if platforms.is_empty() {
+        return None;
+    }
+    let (noun, them) = match platforms {
+        [_] => ("token of platform", "it"),
+        _ => ("tokens of platforms", "them"),
+    };
+    Some(format!(
+        "warning: the key file {} was missing, so a new one was made: the stored {noun} {} cannot be opened with it; set {them} again (or stop and put the old key file back)",
+        path.display(),
+        platforms.join(", ")
+    ))
 }
 
 /// A count of the requests being answered, up to a most.
@@ -340,6 +382,52 @@ mod tests {
         assert!(slots.take().is_none());
         drop((second, third));
         assert_eq!(slots.taken(), 0);
+    }
+
+    #[test]
+    fn a_lost_key_is_warned_about_by_platform() {
+        let path = std::path::Path::new("/h/secret.key");
+        assert_eq!(lost_key_warning(path, &[]), None);
+        assert_eq!(
+            lost_key_warning(path, &["hub".into()]).unwrap(),
+            "warning: the key file /h/secret.key was missing, so a new one was made: the stored token of platform hub cannot be opened with it; set it again (or stop and put the old key file back)"
+        );
+        let both = lost_key_warning(path, &["hub".into(), "lab".into()]).unwrap();
+        assert!(
+            both.contains(
+                "the stored tokens of platforms hub, lab cannot be opened with it; set them again"
+            ),
+            "{both}"
+        );
+        assert!(!both.contains('\n'));
+    }
+
+    #[test]
+    fn a_new_key_made_over_stored_tokens_leaves_them_unreadable() {
+        use crate::hosting::secrets::{Key, KEY_FILE};
+        use crate::hosting::settings::{Platform, PlatformKind};
+        use crate::review::state::{settings, tokens};
+        let home = store::TestDir::new("lost-key");
+        let (_schema, db) = crate::review::state::test_db("lost-key");
+        // No token yet: the key is made without a warning, then read back as it is.
+        let first = load_key(&db, &home.0).unwrap();
+        let hub = Platform {
+            name: "hub".into(),
+            kind: PlatformKind::Github,
+            host: None,
+            cli: false,
+        };
+        settings::put_platform(&db, hub, false).unwrap();
+        tokens::set(&db, &first, "hub", "made-up-lost-key-marker").unwrap();
+        let unreadable =
+            |key: &Key| tokens::unreadable(&mut *db.conn().unwrap(), Some(key)).unwrap();
+        assert!(unreadable(&load_key(&db, &home.0).unwrap()).is_empty());
+        // The key file is lost: a new key, which opens nothing stored.
+        std::fs::remove_file(home.0.join(KEY_FILE)).unwrap();
+        let second = load_key(&db, &home.0).unwrap();
+        assert!(home.0.join(KEY_FILE).exists());
+        assert_eq!(unreadable(&second).into_iter().collect::<Vec<_>>(), ["hub"]);
+        assert!(unreadable(&first).is_empty());
     }
 
     #[test]

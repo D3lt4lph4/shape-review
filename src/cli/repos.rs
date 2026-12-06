@@ -229,9 +229,15 @@ pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32
                 host,
                 cli: !no_cli,
             };
-            finish(manage::add_platform(db, platform, replace), json)
+            let key = listing_key(home);
+            finish(
+                manage::add_platform(db, key.as_ref(), platform, replace),
+                json,
+            )
         }
-        PlatformCommand::List { json } => finish(manage::list_platforms(db), json),
+        PlatformCommand::List { json } => {
+            finish(manage::list_platforms(db, listing_key(home).as_ref()), json)
+        }
         PlatformCommand::Remove { name, json } => finish(manage::remove_platform(db, &name), json),
         PlatformCommand::Token { name, clear, json } if clear => {
             finish(manage::remove_token(db, &name), json)
@@ -244,6 +250,13 @@ pub fn platform(home: &Path, url: Option<&str>, command: PlatformCommand) -> i32
             finish(set, json)
         }
     }
+}
+
+/// The key of the home folder, to tell whether the stored tokens open; never created here (a
+/// new key would open nothing). Without a key file, or with one that cannot be read, `None`: the
+/// listing then shows every stored token as unreadable.
+fn listing_key(home: &Path) -> Option<Key> {
+    Key::load(home).ok().flatten()
 }
 
 /// The token of the platform `name`, one line of standard input without its line break, checked

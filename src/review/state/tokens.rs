@@ -144,6 +144,28 @@ pub fn is_set(client: &mut impl GenericClient, name: &str) -> Result<bool> {
         .is_some())
 }
 
+/// The names of the platforms whose stored token cannot be opened with `key`: sealed with
+/// another key, of another format, or damaged. Without a key, every platform that has one.
+/// Opening a token costs microseconds, so the listings call this each time.
+pub fn unreadable(client: &mut impl GenericClient, key: Option<&Key>) -> Result<HashSet<String>> {
+    let rows = client.query(
+        "SELECT name, token FROM platform WHERE token IS NOT NULL",
+        &[],
+    )?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let name: String = row.get(0);
+            let sealed: Vec<u8> = row.get(1);
+            let opens = key.is_some_and(|key| {
+                secrets::open(key, &sealed, name.as_bytes())
+                    .is_ok_and(|bytes| String::from_utf8(bytes).is_ok())
+            });
+            (!opens).then_some(name)
+        })
+        .collect())
+}
+
 /// The names of the platforms that have a token stored, for the listings and the sync.
 pub fn names_set(client: &mut impl GenericClient) -> Result<HashSet<String>> {
     Ok(client
@@ -244,6 +266,13 @@ mod tests {
             read(&mut *db.conn().unwrap(), &other, "hub").unwrap(),
             Token::Unreadable
         ));
+        let unreadable_with = |key| unreadable(&mut *db.conn().unwrap(), key).unwrap();
+        assert!(unreadable_with(Some(&key)).is_empty());
+        assert_eq!(
+            unreadable_with(Some(&other)),
+            HashSet::from(["hub".to_string()])
+        );
+        assert_eq!(unreadable_with(None), HashSet::from(["hub".to_string()]));
         assert!(remove(&db, "hub").unwrap());
         assert!(!remove(&db, "hub").unwrap());
         assert_eq!(token_of(&db, &key, "hub"), None);

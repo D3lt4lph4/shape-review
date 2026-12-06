@@ -1012,6 +1012,23 @@ fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
     );
     let done = events.iter().find(|e| e["event"] == "done").expect("done");
     assert_eq!(done["outcome"], "ok");
+    // The listing says so too, as text and as JSON.
+    let list = output(command(home.url(), &["--home", &h, "platform", "list"]));
+    keep(&list);
+    let text = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(
+        text.starts_with("hub  github ghe.invalid  cli: off  token: set, unreadable\n"),
+        "{text}"
+    );
+    let list = output(command(
+        home.url(),
+        &["--home", &h, "platform", "list", "--json"],
+    ));
+    keep(&list);
+    let list: Value = serde_json::from_slice(&list.stdout).expect("JSON");
+    assert_eq!(list["platforms"][0]["tokenSet"], true);
+    assert_eq!(list["platforms"][0]["tokenReadable"], false);
+    assert!(list["platforms"][1].get("tokenReadable").is_none());
 
     // Cleared, then cleared again.
     for expected in [

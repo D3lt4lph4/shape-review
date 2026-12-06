@@ -156,7 +156,7 @@ fn in_home(home: &Path, path: &str) -> String {
 /// `GET /api/platforms`: the platforms, with whether each one's tool is installed and whether it
 /// has a token.
 pub fn list_platforms(ctx: &Context) -> Answer {
-    match manage::list_platforms(&ctx.db) {
+    match manage::list_platforms(&ctx.db, Some(&ctx.key)) {
         Ok(reply) => answer(reply),
         Err(e) if is_failure(&e) => store::database_failed(&e),
         Err(e) => Answer::error(500, &one_line(&e)),
@@ -174,7 +174,9 @@ pub fn add_platform(ctx: &Context, request: &mut Incoming) -> Answer {
         Ok(read) => read,
         Err(refused) => return Answer::error(400, &refused),
     };
-    change(ctx, |db, _| manage::add_platform(db, platform, replace))
+    change(ctx, |db, _| {
+        manage::add_platform(db, Some(&ctx.key), platform, replace)
+    })
 }
 
 /// The platform to add, and whether it may replace one.

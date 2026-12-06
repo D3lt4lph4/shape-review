@@ -665,6 +665,59 @@ mod tests {
     }
 
     #[test]
+    fn a_token_sealed_with_another_key_is_shown_unreadable() {
+        let home = TestDir::new("routes-unreadable");
+        let (_schema, ctx) = on(&home);
+        for body in [
+            r#"{"name":"hub","kind":"github","cli":false}"#,
+            r#"{"name":"lab","kind":"gitlab","cli":false}"#,
+        ] {
+            assert_eq!(send(&ctx, "POST", "/api/platforms", body, true).status, 200);
+        }
+        let body = format!(r#"{{"token":"{MARKER}"}}"#);
+        send(&ctx, "PUT", "/api/platforms/hub/token", &body, true);
+        let listed = json_of(&send(&ctx, "GET", "/api/platforms", "", true));
+        assert!(listed["platforms"][0].get("tokenReadable").is_none());
+        // The same database, another key: as when the key file was lost and a new one made.
+        let other = Context::new(
+            home.0.clone(),
+            8777,
+            None,
+            Page::Built,
+            ctx.db.clone(),
+            sealing_key(),
+        )
+        .unwrap();
+        let listed = json_of(&send(&other, "GET", "/api/platforms", "", true));
+        assert_eq!(listed["platforms"][0]["tokenSet"], true);
+        assert_eq!(listed["platforms"][0]["tokenReadable"], false);
+        assert!(listed["platforms"][1].get("tokenReadable").is_none());
+        let replaced = send(
+            &other,
+            "POST",
+            "/api/platforms",
+            r#"{"name":"hub","kind":"github","cli":true,"replace":true}"#,
+            true,
+        );
+        assert_eq!(json_of(&replaced)["platform"]["tokenReadable"], false);
+        let text = crate::review::manage::list_platforms(&other.db, Some(&other.key))
+            .unwrap()
+            .text;
+        assert!(text.contains("token: set, unreadable"), "{text}");
+        let text = crate::review::manage::list_platforms(&ctx.db, Some(&ctx.key))
+            .unwrap()
+            .text;
+        assert!(
+            text.contains("token: set") && !text.contains("unreadable"),
+            "{text}"
+        );
+        // Set again with the new key, it opens.
+        let set = send(&other, "PUT", "/api/platforms/hub/token", &body, true);
+        assert_eq!(json_of(&set)["platform"]["tokenSet"], true);
+        assert!(json_of(&set)["platform"].get("tokenReadable").is_none());
+    }
+
+    #[test]
     fn nothing_changes_while_a_sync_runs() {
         let home = TestDir::new("routes-busy");
         let (_schema, ctx) = on(&home);

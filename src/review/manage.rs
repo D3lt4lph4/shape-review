@@ -74,17 +74,25 @@ impl Clearable {
 
 /// Adds a platform, or replaces the one with the same name when `replace` is set. A token
 /// belongs to the host it was issued for: replacing a platform by one of another kind or host
-/// removes its token, and the reply says so (`tokenCleared`).
-pub fn add_platform(db: &Db, platform: Platform, replace: bool) -> Result<Reply> {
+/// removes its token, and the reply says so (`tokenCleared`). A token kept is checked against
+/// `key` (see [`platform_json`]).
+pub fn add_platform(
+    db: &Db,
+    key: Option<&Key>,
+    platform: Platform,
+    replace: bool,
+) -> Result<Reply> {
     let (_, put) = state::settings::put_platform(db, platform.clone(), replace)?;
     let mut text = format!("platform {} saved", platform.name);
     if put.cleared {
         text.push_str("; its token was removed, as it was set for another kind or host");
     }
+    let readable = !put.token_set
+        || !state::tokens::unreadable(&mut *db.conn()?, key)?.contains(&platform.name);
     Ok(Reply {
         text,
         json: json!({
-            "platform": platform_json(&platform, put.token_set, false),
+            "platform": platform_json(&platform, put.token_set, readable, false),
             "tokenCleared": put.cleared,
         }),
     })
@@ -100,21 +108,25 @@ pub fn remove_platform(db: &Db, name: &str) -> Result<Reply> {
     .and_then(|_| removed.context("just removed"))
     .map(|p| Reply {
         text: format!("platform {} removed", p.name),
-        json: json!({ "platform": platform_json(&p, false, false) }),
+        json: json!({ "platform": platform_json(&p, false, true, false) }),
     })
 }
 
-/// Lists the platforms, with whether each one's command-line tool is installed and whether it
-/// has a token.
-pub fn list_platforms(db: &Db) -> Result<Reply> {
+/// Lists the platforms, with whether each one's command-line tool is installed, whether it has
+/// a token, and whether that token opens with `key` (see [`platform_json`]).
+pub fn list_platforms(db: &Db, key: Option<&Key>) -> Result<Reply> {
     let mut conn = db.conn()?;
     let settings = state::settings::read(&mut *conn)?;
     let set = state::tokens::names_set(&mut *conn)?;
+    let unreadable = state::tokens::unreadable(&mut *conn, key)?;
     drop(conn);
     let items: Vec<Value> = settings
         .platforms
         .iter()
-        .map(|p| platform_json(p, set.contains(&p.name), true))
+        .map(|p| {
+            let readable = !unreadable.contains(&p.name);
+            platform_json(p, set.contains(&p.name), readable, true)
+        })
         .collect();
     let text = settings
         .platforms
@@ -133,7 +145,11 @@ pub fn list_platforms(db: &Db) -> Result<Reply> {
                 } else {
                     "not installed"
                 },
-                if j["tokenSet"] == true { "set" } else { "none" }
+                match (&j["tokenSet"], &j["tokenReadable"]) {
+                    (Value::Bool(true), Value::Bool(false)) => "set, unreadable",
+                    (Value::Bool(true), _) => "set",
+                    _ => "none",
+                }
             )
         })
         .collect::<Vec<_>>()
@@ -154,7 +170,7 @@ pub fn set_token(db: &Db, key: &Key, name: &str, value: &str) -> Result<Reply> {
     state::tokens::set(db, key, name, value)?;
     Ok(Reply {
         text: format!("token of platform {name} set"),
-        json: json!({ "platform": listed_platform(db, name)? }),
+        json: json!({ "platform": listed_platform(db, Some(key), name)? }),
     })
 }
 
@@ -168,25 +184,29 @@ pub fn remove_token(db: &Db, name: &str) -> Result<Reply> {
         } else {
             format!("platform {name} had no token")
         },
-        json: json!({ "platform": listed_platform(db, name)? }),
+        json: json!({ "platform": listed_platform(db, None, name)? }),
     })
 }
 
-/// The platform called `name` as [`list_platforms`] shows it.
-fn listed_platform(db: &Db, name: &str) -> Result<Value> {
+/// The platform called `name` as [`list_platforms`] shows it, its token checked against `key`.
+fn listed_platform(db: &Db, key: Option<&Key>, name: &str) -> Result<Value> {
     let mut conn = db.conn()?;
     let settings = state::settings::read(&mut *conn)?;
     let platform = settings
         .platform(name)
         .with_context(|| format!("there is no platform called `{name}`"))?;
     let set = state::tokens::is_set(&mut *conn, name)?;
+    let readable = !set || !state::tokens::unreadable(&mut *conn, key)?.contains(name);
     drop(conn);
-    Ok(platform_json(platform, set, true))
+    Ok(platform_json(platform, set, readable, true))
 }
 
-/// A platform as JSON, with whether it has a token (`tokenSet`; the token itself is never read
-/// out). With `probe`, also whether its command-line tool is installed.
-pub fn platform_json(p: &Platform, token_set: bool, probe: bool) -> Value {
+/// A platform as JSON, with whether it has a token stored (`tokenSet`; the token itself is never
+/// read out). When one is stored but cannot be opened with the key at hand (`token_readable`
+/// false: the key was lost and a new one made, or there is none), also `"tokenReadable": false`;
+/// the field is left out otherwise. With `probe`, also whether its command-line tool is
+/// installed.
+pub fn platform_json(p: &Platform, token_set: bool, token_readable: bool, probe: bool) -> Value {
     let mut value = json!({
         "name": p.name,
         "kind": p.kind.name(),
@@ -194,6 +214,9 @@ pub fn platform_json(p: &Platform, token_set: bool, probe: bool) -> Value {
         "cli": p.cli,
         "tokenSet": token_set,
     });
+    if token_set && !token_readable {
+        value["tokenReadable"] = json!(false);
+    }
     if probe {
         value["cliInstalled"] = json!(p.kind.cli().is_some_and(cli_installed));
     }
