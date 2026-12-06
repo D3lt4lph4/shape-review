@@ -152,9 +152,6 @@ pub struct SyncArgs {
     /// Print one JSON object per line as it goes.
     #[arg(long)]
     json: bool,
-    /// Do not lay out the maps (`node mockups/build-layouts.mjs`).
-    #[arg(long)]
-    no_layout: bool,
     /// How long one fetch may take, in seconds.
     #[arg(long, default_value_t = 600)]
     timeout: u64,
@@ -363,7 +360,6 @@ pub fn sync(home: &Path, url: Option<&str>, args: SyncArgs) -> i32 {
             api_json.insert(name.to_string(), PathBuf::from(file));
         }
         let options = sync::Options {
-            layout: !args.no_layout,
             fetch_limit: Duration::from_secs(args.timeout.max(1)),
             api_json,
             ..sync::Options::default()

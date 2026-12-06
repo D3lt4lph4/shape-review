@@ -12,8 +12,10 @@
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
 It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
-elkjs (mockups/node_modules, `npm install` in mockups), graph-split.js and placed-layout.mjs, the
-same code that lays out a map in Node. The service serves both files (src/service/page.rs).
+elkjs (mockups/node_modules, `npm install` in mockups), graph-split.js and placed-layout.mjs
+(mockups/test/layout-worker.test.mjs checks it against placed-layout.mjs run in Node). The service
+serves both files (src/service/page.rs). The page saves itself as one file that opens with no
+network (its export "Whole page · HTML").
 
 one-map.html stays a page of its own and is not part of the review page any more.
 

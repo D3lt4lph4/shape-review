@@ -9,7 +9,8 @@ use crate::review::sync::repos_file::RepoEntry;
 use crate::service::http::{plain_name, Answer};
 use std::path::{Component, Path, PathBuf};
 
-/// The end of the names of the map layout files, which the service never serves.
+/// The end of the names of the map layout files that syncs of older versions left in the data
+/// folder, which the service never serves.
 pub const LAYOUT_SUFFIX: &str = ".layout.json";
 
 /// The refusal of a request the database failed; what went wrong goes to the service's error

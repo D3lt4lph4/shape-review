@@ -127,7 +127,7 @@
       if (e.outcome !== 'ok') return ['bad', 'failed: ' + e.error];
       return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '')];
     }
-    return ['run', { waiting: 'waiting', fetch: 'fetching…', list: 'listing…', build: 'building ' + p.done + '/' + p.total, project: 'reading the project…', layout: 'layout…' }[p.step] || p.step];
+    return ['run', { waiting: 'waiting', fetch: 'fetching…', list: 'listing…', build: 'building ' + p.done + '/' + p.total, project: 'reading the project…' }[p.step] || p.step];
   }
   function paint() {
     if (!host || !shown()) return;

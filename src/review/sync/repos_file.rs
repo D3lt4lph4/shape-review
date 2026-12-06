@@ -71,8 +71,6 @@ pub struct RepoEntry {
     /// Modules in the project graph of the target branch; left out when unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<usize>,
-    /// The map layouts: `ok`, `skipped: <why>` or `failed: <why>`.
-    pub layout: Option<String>,
     /// How long the last sync took, in seconds.
     pub seconds: f64,
 }

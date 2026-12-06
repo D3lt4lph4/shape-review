@@ -232,7 +232,7 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
     assert!(entry(&repos, "beta")["lastSync"].is_null());
 
     // First sync.
-    let sync = ["sync", "--no-layout", "--api-json", api.as_str()];
+    let sync = ["sync", "--api-json", api.as_str()];
     let printed = ok(&home, &sync);
     assert!(
         printed.contains("alpha: ok, 3 open (2 merge requests, 1 branches), 3 changed"),
@@ -287,7 +287,6 @@ fn syncs_two_repositories_reuses_counts_changes_and_survives_a_failure() {
         ),
         (Some(3), Some(2), Some(1))
     );
-    assert_eq!(a["layout"], "skipped: --no-layout");
     assert!(a["lastSync"].is_string() && a["lastOk"] == a["lastSync"]);
 
     // Second sync: nothing moved.
@@ -473,7 +472,7 @@ fn settings_commands_check_their_input_and_round_trip() {
     assert_eq!(list["repos"][0]["enabled"], true);
 
     // Sync only the local one (the other would need the network), then remove it with its files.
-    let printed = ok(&home, &["sync", "beta", "--no-layout"]);
+    let printed = ok(&home, &["sync", "beta"]);
     assert!(printed.contains("beta: ok"), "{printed}");
     assert!(home.join("repos/beta.git").is_dir());
     let removed: Value =
@@ -549,7 +548,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
         ],
     );
 
-    let printed = ok(&home, &["sync", "--no-layout", "--json"]);
+    let printed = ok(&home, &["sync", "--json"]);
     let events: Vec<Value> = printed
         .lines()
         .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
@@ -559,7 +558,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
         .filter(|e| e["event"] == "step")
         .filter_map(|e| e["step"].as_str())
         .collect();
-    assert_eq!(steps, ["fetch", "list", "build", "project", "layout"]);
+    assert_eq!(steps, ["fetch", "list", "build", "project"]);
 
     let data = home.join("viewer/data/gamma");
     let file = data.join("project.json");
@@ -623,7 +622,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
         .and_then(|m| m.modified())
         .expect("mtime");
     let text = std::fs::read_to_string(&file).expect("reads");
-    ok(&home, &["sync", "--no-layout"]);
+    ok(&home, &["sync"]);
     assert_eq!(
         std::fs::metadata(&file)
             .and_then(|m| m.modified())
@@ -640,7 +639,7 @@ fn sync_builds_the_project_graph_of_the_target_and_reuses_it() {
         &format!("{LIB_TWICE}\npub mod store;\n"),
     );
     commit(&source, "Twice");
-    ok(&home, &["sync", "--no-layout"]);
+    ok(&home, &["sync"]);
     let moved = read_json(&data.join("index.json"));
     assert_ne!(moved["project"]["commit"], project["commit"]);
     assert_ne!(std::fs::read_to_string(&file).expect("reads"), text);
@@ -977,10 +976,7 @@ fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
             "o/beta",
         ],
     );
-    let synced = output(command(
-        home.url(),
-        &["--home", &h, "sync", "--no-layout", "--json"],
-    ));
+    let synced = output(command(home.url(), &["--home", &h, "sync", "--json"]));
     keep(&synced);
     assert!(synced.status.success(), "{synced:?}");
     let events = events_of(&synced.stdout);
@@ -998,10 +994,7 @@ fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
 
     // Another key: the token cannot be read, the sync says so and carries on.
     std::fs::write(home.join("secret.key"), [9u8; 32]).expect("writes");
-    let synced = output(command(
-        home.url(),
-        &["--home", &h, "sync", "--no-layout", "--json"],
-    ));
+    let synced = output(command(home.url(), &["--home", &h, "sync", "--json"]));
     keep(&synced);
     assert!(synced.status.success(), "{synced:?}");
     let events = events_of(&synced.stdout);

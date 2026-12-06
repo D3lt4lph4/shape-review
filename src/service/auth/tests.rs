@@ -1,5 +1,5 @@
 //! The tests of sign-in through the routes of the service, against a stand-in provider: the
-//! cases of `mockups/test/auth.test.mjs`, and the rules of `mockups/auth.mjs` one by one.
+//! cases and the rules of the Node server it replaced, one by one.
 
 use super::provider::{Call, Fetch};
 use super::sessions::challenge;
@@ -439,7 +439,7 @@ fn admin_mode() -> Mode {
     }
 }
 
-// The cases of mockups/test/auth.test.mjs.
+// The cases of the Node server's sign-in test.
 
 #[test]
 fn nothing_is_served_without_signing_in() {
@@ -502,7 +502,7 @@ fn an_account_without_the_admin_role_reads_but_cannot_change_settings_or_sync() 
         json_of(&b.get(&s, "/api/status"))["user"],
         json!({ "name": "bob", "admin": false })
     );
-    // Unlike serve.mjs, the list of repositories is open to every account, without the settings.
+    // Unlike the Node server, every account may list the repositories, admin or not.
     let repos = b.get(&s, "/api/repos");
     assert_eq!(repos.status, 200);
     assert!(json_of(&repos)["repos"][0].get("settings").is_none());
@@ -881,7 +881,7 @@ fn the_sign_in_settings_are_shown_checked_and_changed_by_an_admin_only() {
     assert!(!s.kept_rows().contains(SECRET));
 }
 
-// The rules of mockups/auth.mjs that the Node test does not reach.
+// The rules of the Node server's sign-in that its test did not reach.
 
 #[test]
 fn the_login_sends_the_browser_to_the_provider_with_pkce_a_state_and_a_nonce() {

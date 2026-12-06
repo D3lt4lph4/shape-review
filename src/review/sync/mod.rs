@@ -1,6 +1,6 @@
 //! `shape sync`: for each followed repository, fetch its mirror, read its platform's open merge
-//! requests, build their graphs into the data folder (reusing those that did not move), lay out
-//! their maps, and keep how it went in the database, the list the pages start from.
+//! requests, build their graphs into the data folder (reusing those that did not move), and keep
+//! how it went in the database, the list the pages start from. The page lays out the maps itself.
 //!
 //! One repository failing never stops the others: its last sync result says why. One sync runs
 //! at a time, across programs ([`lock`]).
@@ -18,7 +18,6 @@ use crate::graph::diff::SourceMode;
 use crate::graph::tables::TablePaths;
 use crate::hosting::db::Db;
 use crate::hosting::platform::{self, Fetch, Read};
-use crate::hosting::proc::{self, Failure};
 use crate::hosting::secrets::{Key, Secret};
 use crate::hosting::settings::resolve::{resolve, Resolved};
 use crate::hosting::settings::source::Source;
@@ -33,24 +32,15 @@ use repos_file::{PlatformRef, RepoEntry};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The data folder inside the home folder, where the pages read from.
 pub const DATA: &str = "viewer/data";
 
-/// The script that lays out the maps, relative to the home folder or the current folder.
-const LAYOUT_SCRIPT: &str = "mockups/build-layouts.mjs";
-
-/// How long laying out one repository's maps may take.
-const LAYOUT_LIMIT: Duration = Duration::from_secs(15 * 60);
-
 /// How a sync runs.
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Lay out the maps with `node` after building.
-    pub layout: bool,
     /// How long one fetch may take.
     pub fetch_limit: Duration,
     /// The platform's API JSON to read instead of asking it, per repository name (for tests).
@@ -68,7 +58,6 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Options {
-            layout: true,
             fetch_limit: Duration::from_secs(600),
             api_json: HashMap::new(),
             tables: TablePaths::default(),
@@ -84,7 +73,7 @@ impl Default for Options {
 pub enum Event {
     /// The repositories about to be synced, in order.
     Start { repos: Vec<String> },
-    /// A repository starts a step: `fetch`, `list`, `build`, `project` or `layout`. `build` says
+    /// A repository starts a step: `fetch`, `list`, `build` or `project`. `build` says
     /// how many merge requests it is about to build or reuse.
     Step {
         repo: String,
@@ -120,17 +109,15 @@ impl Event {
             } => format!("{repo}: {step} {total}"),
             Event::Step { repo, step, .. } => format!("{repo}: {step}"),
             Event::Note { repo, message } => format!("{repo}: note: {message}"),
-            Event::Mr { outcome, name, detail, .. } => format!("  {outcome:<8}{name}  {detail}"),
+            Event::Mr {
+                outcome,
+                name,
+                detail,
+                ..
+            } => format!("  {outcome:<8}{name}  {detail}"),
             Event::Done(e) if e.outcome.as_deref() == Some("ok") => format!(
-                "{}: ok, {} open ({} merge requests, {} branches), {} changed, {} failed, layout {}, {:.1} s",
-                e.name,
-                e.open,
-                e.mrs,
-                e.branches,
-                e.changed,
-                e.failed,
-                e.layout.as_deref().unwrap_or("-"),
-                e.seconds
+                "{}: ok, {} open ({} merge requests, {} branches), {} changed, {} failed, {:.1} s",
+                e.name, e.open, e.mrs, e.branches, e.changed, e.failed, e.seconds
             ),
             Event::Done(e) => format!("{}: failed: {}", e.name, e.error.as_deref().unwrap_or("")),
             Event::End { ok, failed } => format!("{ok} synced, {failed} failed"),
@@ -322,7 +309,7 @@ fn sync_one(
     entry
 }
 
-/// The steps of one sync: fetch, list, build, the project graph, lay out.
+/// The steps of one sync: fetch, list, build, the project graph.
 fn run(
     home: &Path,
     settings: &Settings,
@@ -498,9 +485,6 @@ fn run(
     }
     count(entry, old.as_ref(), &index);
     entry.failed = failed;
-
-    step(emit, "layout", None);
-    entry.layout = Some(layout(home, &out_dir, options.layout));
     Ok(())
 }
 
@@ -604,35 +588,6 @@ fn count(entry: &mut RepoEntry, old: Option<&Index>, new: &Index) {
         .iter()
         .filter(|m| before.get(m.id.as_str()) != Some(&(m.base.as_str(), m.head.as_str())))
         .count();
-}
-
-/// Runs the layout script on the folder: `ok`, `skipped: <why>` or `failed: <why>`.
-fn layout(home: &Path, out_dir: &Path, wanted: bool) -> String {
-    if !wanted {
-        return "skipped: --no-layout".to_string();
-    }
-    let Some(script) = [home.join(LAYOUT_SCRIPT), PathBuf::from(LAYOUT_SCRIPT)]
-        .into_iter()
-        .find(|p| p.is_file())
-    else {
-        return format!("skipped: {LAYOUT_SCRIPT} not found");
-    };
-    let mut command = Command::new("node");
-    command.arg(&script).arg(out_dir);
-    match proc::run(command, None, LAYOUT_LIMIT) {
-        Err(Failure::NotFound) => "skipped: node is not installed".to_string(),
-        Err(failure) => format!("failed: node {failure}"),
-        Ok(done) if !done.status.success() => {
-            let text = String::from_utf8_lossy(&done.stderr);
-            let line = text
-                .lines()
-                .find(|l| l.contains("Error"))
-                .or_else(|| text.lines().find(|l| !l.trim().is_empty()))
-                .unwrap_or("node failed");
-            format!("failed: {}", line.trim())
-        }
-        Ok(_) => "ok".to_string(),
-    }
 }
 
 /// Removes the mirror and the data folder of the repository called `name`: only

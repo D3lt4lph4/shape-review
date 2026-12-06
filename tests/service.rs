@@ -88,8 +88,8 @@ fn start(home: &TempDir, extra: &[&str]) -> Server {
 }
 
 /// Like [`start`], with these environment variables set. The service runs in the home folder,
-/// so that nothing is looked for in the project's folder (such as the layout script), and in a
-/// schema of its own in the test database.
+/// so that nothing is looked for in the project's folder, and in a schema of its own in the test
+/// database.
 fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
     let folder = home.path();
     let home = folder.to_str().expect("a UTF-8 path");
@@ -527,7 +527,7 @@ const INDEX: &str = r#"{"version":4,"repo":"alpha","lang":"rust","graphVersion":
 const GRAPH: &str = "{ \"version\" :4,\n  \"nodes\": [ ] }";
 
 /// A home with the settings and the data of two repositories: `alpha` synced (index, project
-/// graph, one branch graph, a layout file), `beta` not synced.
+/// graph, one branch graph, a map layout file an older version left), `beta` not synced.
 fn make_home(label: &str) -> TempDir {
     let home = TempDir::new(label);
     write(home.path(), "shape.toml", SETTINGS);
@@ -1164,7 +1164,6 @@ fn configures_and_syncs_a_local_repository() {
             "step build",
             "step project",
             "note",
-            "step layout",
             "done",
             "end",
             "exit"
@@ -1174,10 +1173,7 @@ fn configures_and_syncs_a_local_repository() {
     let done = &events[events.len() - 3];
     assert_eq!(done["outcome"], "ok", "{done}");
     assert_eq!(done["open"], 1);
-    assert!(
-        done["layout"].as_str().unwrap().starts_with("skipped"),
-        "{done}"
-    );
+    assert!(done.get("layout").is_none(), "{done}");
     assert_eq!(
         events[events.len() - 2],
         json!({ "event": "end", "ok": 1, "failed": 0 })
@@ -1553,8 +1549,8 @@ fn a_token_is_nowhere_to_be_found() {
         &["platform", "list"][..],
         &["platform", "list", "--json"],
         &["repo", "list", "--json"],
-        &["sync", "--no-layout", "--json"],
-        &["sync", "--no-layout"],
+        &["sync", "--json"],
+        &["sync"],
     ] {
         let out = shape_with_input(&server, &home, args, "");
         assert!(out.status.success(), "{args:?}: {out:?}");
@@ -1806,7 +1802,6 @@ fn the_token_set_through_the_service_is_the_one_its_platform_is_sent() {
         .unwrap();
     for key in [None, Some(Arc::new(key))] {
         let options = sync::Options {
-            layout: false,
             key,
             fetch: recorded,
             ..sync::Options::default()

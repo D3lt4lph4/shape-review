@@ -2,7 +2,7 @@
 // build-review-app.py) gives the same layout as placed-layout.mjs in Node: node --test mockups/test/
 // The worker's file is run as it is, in a context of its own that stands for the worker's global
 // scope, and is sent what the page sends it: the text of the graph shown (one project of it when
-// the graph holds several, as build-layouts.mjs lays them out).
+// the graph holds several).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import { fileURLToPath } from 'node:url';

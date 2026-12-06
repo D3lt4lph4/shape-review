@@ -1,7 +1,7 @@
 //! The fields of the bodies that change the settings or start a sync, checked before anything
 //! is done: no unknown field, the right type, and a value of the right form. The checks of the
 //! settings themselves (`crate::hosting::settings`) are used where they exist; this adds what the
-//! old Node server also refused (`mockups/serve.mjs`), so that the service refuses at least as
+//! old Node server (now removed) also refused, so that the service refuses at least as
 //! much.
 
 use crate::hosting::settings::source::{check_host, check_project};

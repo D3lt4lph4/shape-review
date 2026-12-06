@@ -145,7 +145,7 @@
 // see docs/mr-index.md) and the project on its target branch, one project of the repository at a
 // time, the export menu, moving between merge requests, and the review state of each. Everything
 // comes from the service's endpoints (src/service/routes.rs); a page saved as one file carries its
-// data inlined (window.RV_DATA, see build-standalone.py) and asks nothing.
+// data inlined (window.RV_DATA, see pageWith) and asks nothing.
 //   #repos                 the repositories            #settings[=signin]  the settings (admins only)
 //   #repo=<name>           its merge requests          #repo=<name>&mr=<id>   one merge request
 //   #repo=<name>&project   the project on the target branch, nothing compared
@@ -695,7 +695,7 @@
     if (!g.base && x.methods.length) { out.push('', '## Heaviest methods', ''); x.methods.slice(0, 5).forEach(function (m) { out.push('- `' + m.c.name + SEP + m.m.name + '`: ' + m.m.complexity.branches + ' branches'); }); }
     return out.join('\n') + '\n';
   }
-  // This page with the graph shown inlined, the way build-standalone.py does it for one graph.
+  // This page with the graph shown inlined: one file that opens with no network.
   function standalone(s) {
     fetch(location.pathname, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (app) {
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
