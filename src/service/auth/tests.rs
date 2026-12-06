@@ -3,7 +3,7 @@
 
 use super::provider::{Call, Fetch};
 use super::sessions::challenge;
-use super::settings::{Settings, STATE_FILE};
+use super::settings::Settings;
 use super::test_key::{b64, KEY, OTHER};
 use super::*;
 use crate::hosting::web::Reply;
@@ -234,7 +234,7 @@ source = \"https://example.com/team/demo.git\"
     let auth = Auth::with(
         env(),
         public_url,
-        Some(home.join(STATE_FILE)),
+        Some(db.clone()),
         fetch(Arc::clone(&provider), Arc::clone(&clock)),
         Box::new(move || time.load(Ordering::SeqCst)),
     );
@@ -275,8 +275,32 @@ impl Service {
         self.ctx.auth.as_ref().unwrap()
     }
 
-    fn state_file(&self) -> String {
-        std::fs::read_to_string(self.home.join(STATE_FILE)).unwrap_or_default()
+    /// What the database keeps of sign-in, in the shape `auth.json` had: the settings of the
+    /// page (null without), and the accounts by id, oldest first.
+    fn kept(&self) -> Value {
+        let mut conn = self.ctx.db.conn().unwrap();
+        let settings = crate::review::state::accounts::settings(&mut *conn).unwrap();
+        let accounts: serde_json::Map<String, Value> =
+            crate::review::state::accounts::list(&mut *conn)
+                .unwrap()
+                .into_iter()
+                .map(|(sub, a)| (sub, serde_json::to_value(a).unwrap()))
+                .collect();
+        json!({ "settings": settings, "accounts": accounts })
+    }
+
+    /// Every row of the sign-in tables, as text.
+    fn kept_rows(&self) -> String {
+        let mut conn = self.ctx.db.conn().unwrap();
+        let mut text = String::new();
+        for table in ["auth_settings", "account"] {
+            let query = format!("SELECT row_to_json(t)::text FROM {table} t");
+            for row in conn.query(query.as_str(), &[]).unwrap() {
+                text.push_str(row.get::<_, &str>(0));
+                text.push('\n');
+            }
+        }
+        text
     }
 
     /// What the provider's authorize page does: notes the challenge, nonce and return address,
@@ -540,9 +564,20 @@ fn review_marks_are_kept_per_account() {
         json!({ "mr-1": { "reviewed": "abc" } })
     );
     assert_eq!(json_of(&b.get(&s, "/api/repos/demo/review")), json!({}));
-    let data = crate::review::sync::data_dir(&s.home).join("demo");
-    assert!(data.join("review.u-1.json").is_file());
-    assert!(!data.join("review.json").exists());
+    let mut conn = s.ctx.db.conn().unwrap();
+    let kept = |account: Option<&str>| {
+        crate::review::state::marks::read(&mut *s.ctx.db.conn().unwrap(), "demo", account).unwrap()
+    };
+    assert_eq!(
+        kept(Some("u-1")),
+        Some(json!({ "mr-1": { "reviewed": "abc" } }))
+    );
+    assert_eq!(kept(None), None);
+    let rows: i64 = conn
+        .query_one("SELECT count(*) FROM review_state", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(rows, 1);
 }
 
 /// Signs in with `mode` and expects a refusal: 403, the reason, and no session.
@@ -795,8 +830,7 @@ fn the_sign_in_settings_are_shown_checked_and_changed_by_an_admin_only() {
         json_of(&answered)["error"],
         "the provider does not answer as http://127.0.0.1:9/realms/none: curl: (7) Failed to connect"
     );
-    let kept: Value = serde_json::from_str(&s.state_file()).unwrap();
-    assert!(kept["settings"].is_null());
+    assert!(s.kept()["settings"].is_null());
     let checked = admin.write(&s, "POST", "/api/auth/check", &now);
     assert_eq!(
         (checked.status, json_of(&checked)),
@@ -810,8 +844,7 @@ fn the_sign_in_settings_are_shown_checked_and_changed_by_an_admin_only() {
         (changed.status, json_of(&changed)),
         (200, json!({ "ok": true, "issuer": ISSUER }))
     );
-    let kept: Value = serde_json::from_str(&s.state_file()).unwrap();
-    assert_eq!(kept["settings"]["adminRole"], "boss");
+    assert_eq!(s.kept()["settings"]["adminRole"], "boss");
     assert_eq!(
         json_of(&admin.get(&s, "/api/status"))["user"]["admin"],
         true
@@ -845,7 +878,7 @@ fn the_sign_in_settings_are_shown_checked_and_changed_by_an_admin_only() {
     assert_eq!(sid, 0, "the page itself sets no cookie");
     assert_eq!(json_of(&boss.get(&s, "/api/status"))["user"]["admin"], true);
     assert_eq!(boss.write(&s, "POST", "/api/auth", &now).status, 200);
-    assert!(!s.state_file().contains(SECRET));
+    assert!(!s.kept_rows().contains(SECRET));
 }
 
 // The rules of mockups/auth.mjs that the Node test does not reach.
@@ -1118,7 +1151,7 @@ fn only_get_is_answered_below_auth() {
 }
 
 #[test]
-fn the_secret_is_in_no_answer_and_not_in_the_state_file() {
+fn the_secret_is_in_no_answer_and_not_in_the_database() {
     let s = service("secret", APP);
     let mut b = Browser::default();
     let mut answers = vec![b.get(&s, "/"), b.get(&s, "/auth/login")];
@@ -1141,36 +1174,35 @@ fn the_secret_is_in_no_answer_and_not_in_the_state_file() {
         }
         assert!(!all.contains(SECRET), "{all}");
     }
-    assert!(s.state_file().contains("\"u-1\""));
-    assert!(!s.state_file().contains(SECRET));
+    assert!(s.kept_rows().contains("\"u-1\""));
+    assert!(!s.kept_rows().contains(SECRET));
     assert!(!format!("{:?}", s.auth()).contains(SECRET));
 }
 
 #[test]
-fn an_invalid_state_file_leaves_the_environment_in_force() {
+fn invalid_settings_in_the_database_leave_the_environment_in_force() {
     let s = service("invalid-state", APP);
-    let file = s.home.join(STATE_FILE);
-    std::fs::write(&file, r#"{"settings":{"issuer":"ftp://x","clientId":"c","adminRole":"r","sessionHours":8},"accounts":{}}"#).unwrap();
-    let clock = Arc::new(AtomicU64::new(START));
-    let auth = Auth::with(
-        env(),
-        APP,
-        Some(file),
-        fetch(Arc::clone(&s.provider), Arc::clone(&clock)),
-        Box::new(now_ms),
+    let keep = |settings: Value| {
+        crate::review::state::accounts::set_settings(&mut *s.ctx.db.conn().unwrap(), &settings)
+            .unwrap()
+    };
+    let restarted = || {
+        let clock = Arc::new(AtomicU64::new(START));
+        Auth::with(
+            env(),
+            APP,
+            Some(s.ctx.db.clone()),
+            fetch(Arc::clone(&s.provider), clock),
+            Box::new(now_ms),
+        )
+    };
+    keep(json!({"issuer":"ftp://x","clientId":"c","adminRole":"r","sessionHours":8}));
+    assert_eq!(restarted().settings().issuer, ISSUER);
+    // Settings kept valid override the environment.
+    keep(
+        json!({"issuer":"http://127.0.0.1:9100/realms/two","clientId":"c2","adminRole":"r","sessionHours":24}),
     );
-    assert_eq!(auth.settings().issuer, ISSUER);
-    // Settings kept in a valid file override the environment.
-    let file = s.home.join("other.json");
-    std::fs::write(&file, r#"{"settings":{"issuer":"http://127.0.0.1:9100/realms/two","clientId":"c2","adminRole":"r","sessionHours":24}}"#).unwrap();
-    let auth = Auth::with(
-        env(),
-        APP,
-        Some(file),
-        fetch(Arc::clone(&s.provider), clock),
-        Box::new(now_ms),
-    );
-    let settings = auth.settings();
+    let settings = restarted().settings();
     assert_eq!(
         (
             settings.issuer.as_str(),
@@ -1179,6 +1211,59 @@ fn an_invalid_state_file_leaves_the_environment_in_force() {
         ),
         ("http://127.0.0.1:9100/realms/two", "c2", 24)
     );
+}
+
+#[test]
+fn after_a_restart_the_accounts_and_settings_are_kept_and_the_sessions_are_not() {
+    let s = service("restart", APP);
+    let mut admin = Browser::default();
+    admin.sign_in(&s, admin_mode());
+    let mut reader = Browser::default();
+    reader.sign_in(
+        &s,
+        Mode {
+            sub: Some("u-2".into()),
+            name: Some("bob".into()),
+            roles: roles(&["other"]),
+            ..Mode::default()
+        },
+    );
+    let boss =
+        json!({ "issuer": ISSUER, "clientId": CLIENT, "adminRole": "boss", "sessionHours": 24 });
+    assert_eq!(admin.write(&s, "POST", "/api/auth", &boss).status, 200);
+    let before = json_of(&admin.get(&s, "/api/auth"));
+    // The same database, a new service: what was kept in memory only is gone.
+    let clock = Arc::new(AtomicU64::new(START));
+    let time = Arc::clone(&clock);
+    let auth = Auth::with(
+        env(),
+        APP,
+        Some(s.ctx.db.clone()),
+        fetch(Arc::clone(&s.provider), Arc::clone(&clock)),
+        Box::new(move || time.load(Ordering::SeqCst)),
+    );
+    let cookie = format!("shape_sid={}", admin.cookie("shape_sid"));
+    assert_eq!(s.auth().user(&[&cookie]).map(|u| u.sub), Some("u-1".into()));
+    assert_eq!(auth.user(&[&cookie]), None);
+    let settings = auth.settings();
+    assert_eq!(
+        (settings.admin_role.as_str(), settings.session_hours),
+        ("boss", 24)
+    );
+    // The accounts, newest first, as the page listed them before.
+    let after = auth.info(None);
+    let accounts = after["accounts"].as_array().unwrap();
+    let names: Vec<&str> = accounts
+        .iter()
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["bob", "ann"]);
+    let mut listed = before["accounts"].clone();
+    for account in listed.as_array_mut().unwrap() {
+        account["you"] = json!(false);
+    }
+    assert_eq!(after["accounts"], listed);
+    assert_eq!(after["provider"], before["provider"]);
 }
 
 #[test]

@@ -25,7 +25,7 @@ pub fn check(ctx: &Context, request: &mut Incoming) -> Answer {
     with_settings(ctx, request, |auth, v| auth.check(v))
 }
 
-/// `POST /api/auth` with the same fields: checked, then kept in `<home>/auth.json` for the next
+/// `POST /api/auth` with the same fields: checked, then kept in the database for the next
 /// sign-in.
 pub fn update(ctx: &Context, request: &mut Incoming) -> Answer {
     with_settings(ctx, request, |auth, v| auth.update(v))

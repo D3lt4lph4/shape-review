@@ -1,13 +1,14 @@
 //! The sign-in settings: those the environment gives when the service starts, those changed from
-//! the settings page (checked here), and the state file `<home>/auth.json` that keeps the latter
-//! with the accounts seen. The settings of the page override those of the environment. The
-//! client secret only ever comes from the environment: it is never written, printed or returned.
+//! the settings page (checked here), and the state that keeps the latter with the accounts seen,
+//! in the database (`crate::review::state::accounts`). The settings of the page override those of
+//! the environment. The client secret only ever comes from the environment: it is never written,
+//! printed or returned.
 
+use crate::hosting::db::Db;
 use crate::hosting::secrets::Secret;
-use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{json, Value};
-use std::path::Path;
+use crate::review::state::accounts::{self, Account};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The role that may change the settings and sync, unless `OIDC_ADMIN_ROLE` names another.
 pub const ADMIN_ROLE: &str = "shape-admin";
@@ -18,10 +19,7 @@ pub const DEFAULT_HOURS: u32 = 8;
 /// The session lengths the page may choose, in hours.
 pub const SESSION_HOURS: [u32; 3] = [8, 24, 168];
 
-/// The name of the state file in the home folder.
-pub const STATE_FILE: &str = "auth.json";
-
-/// How many accounts the state file keeps: the newest.
+/// How many accounts the state keeps: the newest.
 pub const ACCOUNTS_KEPT: usize = 500;
 
 /// The longest issuer the page may send.
@@ -245,136 +243,37 @@ impl Address {
     }
 }
 
-/// One account that has signed in, for the settings page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Account {
-    pub name: String,
-    pub admin: bool,
-    /// When it last signed in, ISO 8601 UTC.
-    pub last: String,
-}
-
-/// What the state file keeps: the settings chosen on the page, and the accounts seen, oldest
-/// first.
+/// What the state keeps: the settings chosen on the page, and the accounts seen, oldest first.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct State {
     pub settings: Option<Chosen>,
     pub accounts: Vec<(String, Account)>,
 }
 
-/// The accounts, written as a JSON object in their order.
-struct InOrder<'a>(&'a [(String, Account)]);
-
-impl Serialize for InOrder<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_map(self.0.iter().map(|(sub, account)| (sub, account)))
-    }
-}
-
-/// A JSON object read with its keys in the order of the file.
-struct Ordered(Vec<(String, Value)>);
-
-impl<'de> Deserialize<'de> for Ordered {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Ordered, D::Error> {
-        struct Keys;
-        impl<'de> Visitor<'de> for Keys {
-            type Value = Ordered;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("an object")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Ordered, A::Error> {
-                let mut entries: Vec<(String, Value)> = Vec::new();
-                while let Some((key, value)) = map.next_entry::<String, Value>()? {
-                    entries.retain(|(k, _)| *k != key);
-                    entries.push((key, value));
-                }
-                Ok(Ordered(entries))
-            }
-        }
-        deserializer.deserialize_map(Keys)
-    }
-}
-
-/// The state file as it is read.
-#[derive(Deserialize)]
-struct Stored {
-    #[serde(default)]
-    settings: Option<Value>,
-    #[serde(default)]
-    accounts: Option<Ordered>,
-}
-
 impl State {
-    /// The state kept in `file`, with the warnings to print: an empty state when there is no
-    /// file, or when it cannot be read (then with a warning); the settings alone are dropped,
-    /// with a warning, when they are not valid.
-    pub fn load(file: &Path) -> (State, Vec<String>) {
-        let text = match std::fs::read_to_string(file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return (State::default(), Vec::new())
-            }
+    /// The state kept in the database, with the warnings to print: an empty state when it
+    /// cannot be read (then with a warning); the settings alone are dropped, with a warning, when
+    /// they are not valid.
+    pub fn load(db: &Db) -> (State, Vec<String>) {
+        let read = db.conn().and_then(|mut conn| {
+            Ok((accounts::settings(&mut *conn)?, accounts::list(&mut *conn)?))
+        });
+        let (settings, accounts) = match read {
+            Ok(read) => read,
             Err(e) => {
-                let warning = format!("{} ignored: {e}", file.display());
-                return (State::default(), vec![warning]);
-            }
-        };
-        let stored: Stored = match serde_json::from_str(&text) {
-            Ok(stored) => stored,
-            Err(e) => {
-                let warning = format!("{} ignored: it is not valid ({e})", file.display());
+                let warning = format!("the sign-in state of the database ignored: {e:#}");
                 return (State::default(), vec![warning]);
             }
         };
         let mut warnings = Vec::new();
-        let settings = match stored.settings.filter(|v| !v.is_null()) {
-            None => None,
-            Some(v) => match checked(&v) {
-                Ok(chosen) => Some(chosen),
-                Err(e) => {
-                    warnings.push(format!(
-                        "sign-in settings of {} ignored: {e}",
-                        file.display()
-                    ));
-                    None
-                }
-            },
-        };
-        let accounts = stored
-            .accounts
-            .map(|o| o.0)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(sub, a)| {
-                let name = a.get("name")?.as_str()?.to_string();
-                let admin = a.get("admin").and_then(Value::as_bool).unwrap_or(false);
-                let last = a.get("last").and_then(Value::as_str).unwrap_or("");
-                let last = last.to_string();
-                Some((sub, Account { name, admin, last }))
-            })
-            .collect();
+        let settings = settings.and_then(|v| match checked(&v) {
+            Ok(chosen) => Some(chosen),
+            Err(e) => {
+                warnings.push(format!("sign-in settings of the database ignored: {e}"));
+                None
+            }
+        });
         (State { settings, accounts }, warnings)
-    }
-
-    /// The state as the file holds it, indented by two spaces.
-    pub fn to_json(&self) -> String {
-        let value = json!({ "settings": self.settings });
-        let mut text = String::from("{\n  \"settings\": ");
-        let settings = serde_json::to_string_pretty(&value["settings"]).unwrap_or_default();
-        text.push_str(&settings.replace('\n', "\n  "));
-        text.push_str(",\n  \"accounts\": ");
-        let accounts = serde_json::to_string_pretty(&InOrder(&self.accounts)).unwrap_or_default();
-        text.push_str(&accounts.replace('\n', "\n  "));
-        text.push_str("\n}");
-        text
-    }
-
-    /// Writes the state to `file` through a temporary file renamed over it.
-    pub fn save(&self, file: &Path) -> std::io::Result<()> {
-        let mut temporary = file.as_os_str().to_owned();
-        temporary.push(".tmp");
-        std::fs::write(&temporary, self.to_json())?;
-        std::fs::rename(&temporary, file)
     }
 
     /// Notes that `sub` has signed in: it becomes the newest, and only the newest
@@ -390,6 +289,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::collections::HashMap;
 
     fn env(pairs: &[(&str, &str)]) -> Result<Option<Settings>, String> {
@@ -608,60 +508,6 @@ mod tests {
         assert_eq!(kept.internal, "http://keycloak:8080/realms/shape");
     }
 
-    fn temporary(label: &str) -> std::path::PathBuf {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("tmp")
-            .join(format!("auth-settings-{label}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn the_state_file_keeps_the_order_and_never_the_secret() {
-        let dir = temporary("state");
-        let file = dir.join(STATE_FILE);
-        let (empty, warnings) = State::load(&file);
-        assert!(empty == State::default() && warnings.is_empty());
-        let mut state = State::default();
-        for (sub, name) in [("u-2", "bob"), ("u-1", "ann"), ("u-3", "eve")] {
-            let account = Account {
-                name: name.into(),
-                admin: false,
-                last: "2026-12-06T08:00:00Z".into(),
-            };
-            state.seen(sub, account);
-        }
-        state.seen(
-            "u-2",
-            Account {
-                name: "bob".into(),
-                admin: true,
-                last: "2026-12-06T09:00:00Z".into(),
-            },
-        );
-        state.settings = Some(checked(&page("http://x/realms/a", "c", "boss", json!(24))).unwrap());
-        state.save(&file).unwrap();
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(
-            text.starts_with("{\n  \"settings\": {\n    \"adminRole\": \"boss\""),
-            "{text}"
-        );
-        let order: Vec<usize> = ["\"u-1\"", "\"u-3\"", "\"u-2\""]
-            .iter()
-            .map(|s| text.find(s).unwrap())
-            .collect();
-        assert!(order[0] < order[1] && order[1] < order[2], "{text}");
-        assert!(!dir.join("auth.json.tmp").exists());
-        let (again, warnings) = State::load(&file);
-        assert!(warnings.is_empty());
-        assert_eq!(again, state);
-        let names: Vec<&str> = again.accounts.iter().map(|(s, _)| s.as_str()).collect();
-        assert_eq!(names, ["u-1", "u-3", "u-2"]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
     #[test]
     fn only_the_newest_accounts_are_kept() {
         let mut state = State::default();
@@ -684,35 +530,41 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_state_file_is_ignored_with_a_warning() {
-        let dir = temporary("invalid");
-        let file = dir.join(STATE_FILE);
-        std::fs::write(&file, "{not json").unwrap();
-        let (state, warnings) = State::load(&file);
-        assert_eq!(state, State::default());
-        assert_eq!(warnings.len(), 1);
-        assert!(warnings[0].contains("ignored"), "{warnings:?}");
-        std::fs::write(&file, r#"{"settings":{"issuer":"ftp://x","clientId":"c","adminRole":"r","sessionHours":8},"accounts":{"u-1":{"name":"ann","admin":true,"last":"t"},"bad":{"admin":true}}}"#).unwrap();
-        let (state, warnings) = State::load(&file);
+    fn the_state_is_read_from_the_database_and_invalid_settings_are_dropped() {
+        let (_schema, db) = crate::review::state::test_db("auth-state");
+        let (empty, warnings) = State::load(&db);
+        assert!(empty == State::default() && warnings.is_empty());
+        let ann = Account {
+            name: "ann".into(),
+            admin: true,
+            last: "t".into(),
+        };
+        accounts::seen(&db, "u-1", &ann, ACCOUNTS_KEPT).unwrap();
+        let chosen = checked(&page("http://x/realms/a", "c", "boss", json!(24))).unwrap();
+        let value = serde_json::to_value(&chosen).unwrap();
+        assert_eq!(
+            value,
+            json!({ "issuer": "http://x/realms/a", "clientId": "c", "adminRole": "boss", "sessionHours": 24 })
+        );
+        accounts::set_settings(&mut *db.conn().unwrap(), &value).unwrap();
+        let (state, warnings) = State::load(&db);
+        assert!(warnings.is_empty());
+        assert_eq!(
+            state,
+            State {
+                settings: Some(chosen),
+                accounts: vec![("u-1".to_string(), ann.clone())],
+            }
+        );
+        let bad =
+            json!({ "issuer": "ftp://x", "clientId": "c", "adminRole": "r", "sessionHours": 8 });
+        accounts::set_settings(&mut *db.conn().unwrap(), &bad).unwrap();
+        let (state, warnings) = State::load(&db);
         assert!(state.settings.is_none());
+        assert_eq!(state.accounts, [("u-1".to_string(), ann)]);
         assert_eq!(
             warnings,
-            [format!(
-                "sign-in settings of {} ignored: the issuer is a plain http or https address",
-                file.display()
-            )]
+            ["sign-in settings of the database ignored: the issuer is a plain http or https address"]
         );
-        assert_eq!(
-            state.accounts,
-            [(
-                "u-1".to_string(),
-                Account {
-                    name: "ann".into(),
-                    admin: true,
-                    last: "t".into()
-                }
-            )]
-        );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

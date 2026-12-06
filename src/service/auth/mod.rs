@@ -1,7 +1,8 @@
 //! Sign-in through an OpenID Connect provider such as Keycloak: the authorization code flow with
 //! PKCE, a signed ID token checked against the provider's keys, and a session cookie.
 //!
-//! - [`settings`]: the settings of the environment and of the page, and the state file;
+//! - [`settings`]: the settings of the environment and of the page, and the state kept in the
+//!   database;
 //! - [`provider`]: the calls to the provider (discovery, keys, the code exchange);
 //! - [`token`]: the check of a signed token and the roles it gives;
 //! - [`sessions`]: the pending sign-ins and the sessions in memory, and the cookies;
@@ -20,14 +21,15 @@ pub mod token;
 #[path = "../../../tests/common/test_key.rs"]
 pub mod test_key;
 
+use crate::hosting::db::Db;
+use crate::review::state::accounts::{self, Account};
 use crate::service::auth::provider::{Call, Endpoints, Fetch};
 use crate::service::auth::sessions::Table;
-use crate::service::auth::settings::{Settings, State};
+use crate::service::auth::settings::{Chosen, Settings, State, ACCOUNTS_KEPT};
 use anyhow::{anyhow, Result};
 use rsa::PublicKey;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -66,7 +68,7 @@ struct Pending {
 struct Live {
     /// The settings in force: the environment's with the page's on top.
     settings: Settings,
-    /// What the state file keeps.
+    /// What the database keeps, as read at start and changed since.
     kept: State,
     sessions: Table<Session>,
     pending: Table<Pending>,
@@ -100,7 +102,7 @@ pub struct Auth {
     /// The address browsers use, `scheme://host[:port]`.
     public_url: String,
     /// Where the state is kept; `None` keeps it in memory only.
-    state_file: Option<PathBuf>,
+    db: Option<Db>,
     fetch: Fetch,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     live: Mutex<Live>,
@@ -127,16 +129,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Auth {
     /// Sign-in with the settings of the environment `env`, for a service browsers reach at
-    /// `public_url`, keeping its state in `state_file`; the provider is called through `curl`.
-    /// The warnings about the state file are printed.
-    pub fn new(env: Settings, public_url: &str, state_file: Option<PathBuf>) -> Auth {
-        Auth::with(
-            env,
-            public_url,
-            state_file,
-            provider::curl(),
-            Box::new(now_ms),
-        )
+    /// `public_url`, keeping its state (the settings of the page, the accounts seen) in `db`;
+    /// the provider is called through `curl`. The warnings about the state are printed.
+    pub fn new(env: Settings, public_url: &str, db: Option<Db>) -> Auth {
+        Auth::with(env, public_url, db, provider::curl(), Box::new(now_ms))
     }
 
     /// Like [`Auth::new`], with the calls to the provider made by `fetch` and the time in
@@ -144,13 +140,13 @@ impl Auth {
     pub fn with(
         env: Settings,
         public_url: &str,
-        state_file: Option<PathBuf>,
+        db: Option<Db>,
         fetch: Fetch,
         clock: Box<dyn Fn() -> u64 + Send + Sync>,
     ) -> Auth {
-        let kept = match &state_file {
-            Some(file) => {
-                let (kept, warnings) = State::load(file);
+        let kept = match &db {
+            Some(db) => {
+                let (kept, warnings) = State::load(db);
                 for warning in warnings {
                     eprintln!("{warning}");
                 }
@@ -162,7 +158,7 @@ impl Auth {
         Auth {
             env,
             public_url: public_url.trim_end_matches('/').to_string(),
-            state_file,
+            db,
             fetch,
             clock,
             live: Mutex::new(Live {
@@ -265,12 +261,28 @@ impl Auth {
         Ok(token.claims)
     }
 
-    /// Writes the state file, if there is one; a failure is printed.
-    fn persist(&self, kept: &State) {
-        if let Some(file) = &self.state_file {
-            if let Err(e) = kept.save(file) {
-                eprintln!("could not write {}: {e}", file.display());
-            }
+    /// Keeps the settings chosen on the page in the database, if there is one; a failure is
+    /// printed.
+    fn keep_settings(&self, chosen: &Chosen) {
+        let Some(db) = &self.db else {
+            return;
+        };
+        let kept = serde_json::to_value(chosen)
+            .map_err(anyhow::Error::from)
+            .and_then(|value| accounts::set_settings(&mut *db.conn()?, &value));
+        if let Err(e) = kept {
+            eprintln!("could not keep the sign-in settings: {e:#}");
+        }
+    }
+
+    /// Notes in the database, if there is one, that `sub` has signed in as `account`; a failure
+    /// is printed.
+    fn keep_account(&self, sub: &str, account: &Account) {
+        let Some(db) = &self.db else {
+            return;
+        };
+        if let Err(e) = accounts::seen(db, sub, account, ACCOUNTS_KEPT) {
+            eprintln!("could not keep the account that signed in: {e:#}");
         }
     }
 
@@ -334,9 +346,9 @@ impl Auth {
         let chosen = settings::checked(v)?;
         let issuer = {
             let mut live = lock(&self.live);
+            self.keep_settings(&chosen);
             live.kept.settings = Some(chosen);
             live.settings = self.env.with_chosen(live.kept.settings.as_ref());
-            self.persist(&live.kept);
             live.settings.issuer.clone()
         };
         *lock(&self.found) = Found::default();

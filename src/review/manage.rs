@@ -363,7 +363,8 @@ fn edit_repo(
     })
 }
 
-/// Stops following a repository; with `purge`, also deletes its mirror and its data folder.
+/// Stops following a repository; with `purge`, also deletes its mirror, its data folder and the
+/// reader's marks of it (`crate::review::state::marks`), which are kept otherwise.
 pub fn remove_repo(db: &Db, home: &Path, name: &str, purge: bool) -> Result<Reply> {
     let mut removed_repo = None;
     let settings = edit(db, |s| {
@@ -372,6 +373,7 @@ pub fn remove_repo(db: &Db, home: &Path, name: &str, purge: bool) -> Result<Repl
     })?;
     let repo = removed_repo.context("just removed")?;
     let removed: Vec<String> = if purge {
+        state::marks::remove_repo(&mut *db.conn()?, name)?;
         sync::purge(home, name)?
             .iter()
             .map(|p| p.display().to_string())

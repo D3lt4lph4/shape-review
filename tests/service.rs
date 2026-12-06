@@ -30,6 +30,19 @@ impl Server {
         self.schema.as_ref().expect("a schema").url()
     }
 
+    /// Every review state the service keeps, as `repo account state`, `<shared>` without an
+    /// account.
+    fn review_states(&self) -> Vec<String> {
+        let mut client = self.schema.as_ref().expect("a schema").client();
+        let query = "SELECT repo || ' ' || coalesce(account, '<shared>') || ' ' || state::text                      FROM review_state ORDER BY repo, account";
+        client
+            .query(query, &[])
+            .expect("reads")
+            .iter()
+            .map(|row| row.get(0))
+            .collect()
+    }
+
     /// Every row of the service's settings tables, as text.
     fn dump(&self) -> String {
         let mut client = self.schema.as_ref().expect("a schema").client();
@@ -657,8 +670,11 @@ fn keeps_the_review_state() {
         get(&server, url).json(),
         serde_json::json!({ "marks": { "a": 1 }, "note": "x" })
     );
-    let on_disk = home.path().join("viewer/data/alpha/review.json");
-    assert!(on_disk.is_file());
+    assert!(!home.path().join("viewer/data/alpha/review.json").exists());
+    assert_eq!(
+        server.review_states(),
+        ["alpha <shared> {\"note\": \"x\", \"marks\": {\"a\": 1}}"]
+    );
 
     // A write must name its origin, even from a program.
     let refused = put(&[json], br#"{"marks":{"z":1}}"#);
@@ -694,8 +710,39 @@ fn keeps_the_review_state() {
     assert_eq!(refused.status, 403);
     let big = format!("{{\"a\":\"{}\"}}", "x".repeat(1 << 20));
     assert_eq!(put(&own, big.as_bytes()).status, 413);
+    // The database cannot store a NUL character: refused.
+    let refused = put(&own, br#"{"note":"a\u0000b"}"#);
+    assert_eq!(
+        (refused.status, error_of(&refused).as_str()),
+        (400, "refused: the body holds a NUL character")
+    );
     // None of the refusals changed the state.
     assert_eq!(get(&server, url).json(), serde_json::json!({ "marks": {} }));
+
+    // Two clients writing together: one state wins whole, never a mix.
+    let state_of = |writer: usize| {
+        let marks: serde_json::Map<String, Value> = (0..300)
+            .map(|k| (format!("mr-{k}"), serde_json::json!({ "by": writer })))
+            .collect();
+        serde_json::json!({ "writer": writer, "marks": marks })
+    };
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|s| {
+        for writer in 0..2 {
+            let (start, host, origin, state_of) = (&start, &host, &origin, &state_of);
+            s.spawn(move || {
+                let body = state_of(writer).to_string();
+                let headers = [json, ("Origin", origin.as_str())];
+                start.wait();
+                let saved = send(port, "PUT", url, host, &headers, body.as_bytes());
+                assert_eq!(saved.status, 204);
+            });
+        }
+    });
+    let kept = get(&server, url).json();
+    let writer = kept["writer"].as_u64().expect("a writer") as usize;
+    assert_eq!(kept, state_of(writer));
+    assert_eq!(server.review_states().len(), 1);
 
     // A repository not synced yet has no state to keep; an unknown one does not exist.
     let beta = send(port, "PUT", "/api/repos/beta/review", &host, &own, b"{}");

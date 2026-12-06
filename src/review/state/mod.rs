@@ -1,9 +1,12 @@
 //! What shape keeps in its database (`crate::hosting::db`), on top of the types of
 //! `crate::hosting::settings`: the settings and the last sync result of each repository
-//! ([`settings`]), the sealed token of each platform ([`tokens`]), and the one-time import of the
-//! files they were kept in before ([`import`]).
+//! ([`settings`]), the sealed token of each platform ([`tokens`]), the reader's marks and notes
+//! ([`marks`]), the accounts that have signed in and the sign-in settings of the page
+//! ([`accounts`]), and the one-time import of the files they were kept in before ([`import`]).
 
+pub mod accounts;
 pub mod import;
+pub mod marks;
 pub mod settings;
 pub mod tokens;
 

@@ -5,10 +5,10 @@
 //!   started; the code is exchanged, the ID token checked, a session opened (`shape_sid`);
 //! - `GET /auth/logout` closes the session, here and at the provider.
 
+use crate::review::state::accounts::Account;
 use crate::review::sync::repos_file;
 use crate::service::auth::provider::Call;
 use crate::service::auth::sessions::{self, challenge, random, same, set_cookie};
-use crate::service::auth::settings::Account;
 use crate::service::auth::{lock, provider, token, Auth, Pending, Session, User};
 use crate::service::http::{Answer, Incoming};
 use anyhow::Result;
@@ -181,9 +181,13 @@ fn finish(auth: &Auth, pending: &Pending, code: &str) -> Result<String> {
     let session = Session { user, id_token };
     live.sessions.insert(&sid, session, now + lasts * 1000, now);
     // Who has signed in, for the settings page.
-    let last = repos_file::now();
-    live.kept.seen(&sub, Account { name, admin, last });
-    auth.persist(&live.kept);
+    let account = Account {
+        name,
+        admin,
+        last: repos_file::now(),
+    };
+    auth.keep_account(&sub, &account);
+    live.kept.seen(&sub, account);
     Ok(set_cookie(SESSION_COOKIE, &sid, lasts, auth.secure()))
 }
 

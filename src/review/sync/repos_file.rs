@@ -110,7 +110,7 @@ pub fn now() -> String {
 }
 
 /// Seconds since 1970 as an ISO 8601 UTC time.
-fn utc(seconds: i64) -> String {
+pub fn utc(seconds: i64) -> String {
     let days = seconds.div_euclid(86_400);
     let rest = seconds.rem_euclid(86_400);
     let (y, m, d) = civil(days);

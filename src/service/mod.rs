@@ -174,9 +174,9 @@ pub fn serve(options: Options) -> Result<()> {
         key,
     )?;
     if let Some(settings) = options.sign_in {
-        let file = ctx.home.join(auth::settings::STATE_FILE);
         let origin = ctx.allowed.public_origin.clone();
-        ctx.auth = Some(Arc::new(auth::Auth::new(settings, &origin, Some(file))));
+        let db = Some(ctx.db.clone());
+        ctx.auth = Some(Arc::new(auth::Auth::new(settings, &origin, db)));
     }
     let ctx = Arc::new(ctx);
     let on = if ctx.auth.is_some() {

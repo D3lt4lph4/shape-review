@@ -510,11 +510,29 @@ mod tests {
         assert!(error(&used).contains("used by a"), "{}", error(&used));
         let listed = send(&ctx, "GET", "/api/platforms", "", true);
         assert_eq!(json_of(&listed)["platforms"][0]["tokenSet"], false);
+        // Removing a repository keeps the reader's marks, and adding it again finds them;
+        // removing it with purge removes them, as it removed its data folder with the files.
+        let marks = |ctx: &Context| {
+            state::marks::read(&mut *ctx.db.conn().unwrap(), "a", Some("u-1")).unwrap()
+        };
+        state::marks::write(
+            &mut *ctx.db.conn().unwrap(),
+            "a",
+            Some("u-1"),
+            &json!({ "m": 1 }),
+        )
+        .unwrap();
+        let kept = send(&ctx, "DELETE", "/api/repos/a", "", true);
+        assert_eq!(kept.status, 200);
+        assert_eq!(marks(&ctx), Some(json!({ "m": 1 })));
+        assert_eq!(send(&ctx, "POST", "/api/repos", &body, true).status, 200);
         let bad_query = send(&ctx, "DELETE", "/api/repos/a?purge=yes", "", true);
         assert_eq!(bad_query.status, 400);
+        assert_eq!(marks(&ctx), Some(json!({ "m": 1 })));
         let removed = send(&ctx, "DELETE", "/api/repos/a?purge=true", "", true);
         assert_eq!(removed.status, 200);
         assert_eq!(json_of(&removed)["removed"], json!([]));
+        assert_eq!(marks(&ctx), None);
         assert_eq!(
             send(&ctx, "DELETE", "/api/platforms/lab", "", true).status,
             200

@@ -346,7 +346,29 @@ struct Server {
     child: Child,
     port: u16,
     stderr: Arc<Mutex<String>>,
-    _schema: TestSchema,
+    schema: TestSchema,
+}
+
+impl Server {
+    /// The first column of every row `query` gives in the service's database, as text.
+    fn rows(&self, query: &str) -> Vec<String> {
+        let mut client = self.schema.client();
+        let rows = client.query(query, &[]).expect("reads");
+        rows.iter().map(|row| row.get(0)).collect()
+    }
+
+    /// Every row of every table of the service's database, as JSON text.
+    fn all_rows(&self) -> String {
+        let tables =
+            self.rows("SELECT tablename::text FROM pg_tables WHERE schemaname = current_schema()");
+        let mut text = String::new();
+        for table in tables {
+            let query = format!("SELECT row_to_json(t)::text FROM \"{table}\" t");
+            text.push_str(&self.rows(&query).join("\n"));
+            text.push('\n');
+        }
+        text
+    }
 }
 
 impl Drop for Server {
@@ -421,7 +443,7 @@ fn start(home: &Home, issuer: &str) -> Server {
         child,
         port: 0,
         stderr,
-        _schema: schema,
+        schema,
     };
     let line = receive
         .recv_timeout(LIMIT)
@@ -776,8 +798,8 @@ fn signs_in_through_the_provider() {
     assert!(listed.json()["repos"][0].get("settings").is_none());
     let put = reader.write("PUT", "/api/repos/demo/review", &json!({ "marks": 1 }));
     assert_eq!(put.status, 204, "{}", put.text());
-    assert!(home.0.join("viewer/data/demo/review.u-2.json").is_file());
-    assert!(!home.0.join("viewer/data/demo/review.json").exists());
+    assert_eq!(server.rows("SELECT repo || ' ' || coalesce(account, '<shared>') || ' ' || state::text FROM review_state"), ["demo u-2 {\"marks\": 1}"]);
+    assert!(!home.0.join("viewer/data/demo/review.u-2.json").exists());
     assert_eq!(admin.get("/api/repos/demo/review").json(), json!({}));
     assert_eq!(
         reader.get("/api/repos/demo/review").json(),
@@ -847,17 +869,18 @@ fn signs_in_through_the_provider() {
     assert_eq!(reader.get("/api/status").status, 401);
     assert_eq!(reader.get("/").status, 302);
 
-    // The client secret is in no answer, no log line and not in the state file.
+    // The client secret is in no answer, no log line and not in the database.
     seen.append(&mut admin.seen);
     seen.append(&mut reader.seen);
     for answer in &seen {
         assert!(!answer.contains(SECRET), "{answer}");
     }
-    let state = std::fs::read_to_string(home.0.join("auth.json")).expect("the state file");
-    assert!(
-        state.contains("\"u-9\"") && !state.contains(SECRET),
-        "{state}"
-    );
+    let state = server
+        .rows("SELECT row_to_json(t)::text FROM account t")
+        .join("\n");
+    assert!(state.contains("\"u-9\""), "{state}");
+    let all = server.all_rows();
+    assert!(all.contains("\"u-9\"") && !all.contains(SECRET));
     let started = Instant::now();
     let log = loop {
         let log = server.stderr.lock().unwrap().clone();
