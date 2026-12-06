@@ -3,9 +3,12 @@
 //! sealing and opening a value with it ([`seal`], [`open`]).
 //!
 //! The cipher is XChaCha20-Poly1305 from the `chacha20poly1305` library, used through its
-//! documented API. A sealed value is a fresh random 24-byte nonce followed by the ciphertext and
-//! its 16-byte tag. What the value is bound to (a platform's name) is the associated data: it is
-//! not stored, and a sealed value opens only with the same one.
+//! documented API. A sealed value is one format byte ([`FORMAT`]), a fresh random 24-byte nonce,
+//! then the ciphertext and its 16-byte tag. The associated data is the format byte followed by
+//! what the value is bound to (a platform's name): the binding is not stored, a sealed value
+//! opens only with the same one, and a changed format byte does not open either. A value of
+//! another format is refused before anything is tried, so that a later change of cipher or key
+//! scheme can be told apart.
 //!
 //! The key file is created the first time it is needed and never replaced: a new key would leave
 //! every stored token unreadable. No `Debug` output and no error of this module shows a key or a
@@ -23,7 +26,15 @@ pub const KEY_FILE: &str = "secret.key";
 /// The length of a key, in bytes.
 pub const KEY_LEN: usize = 32;
 
-/// The length of the nonce stored in front of a sealed value, in bytes.
+/// The format of the values [`seal`] returns, stored as their first byte: XChaCha20-Poly1305
+/// with the key of the home folder.
+pub const FORMAT: u8 = 1;
+
+/// The refusal of a sealed value whose format byte is not [`FORMAT`].
+pub const NEWER_FORMAT: &str =
+    "the value was sealed with a newer format than this program knows: update the program";
+
+/// The length of the nonce stored after the format byte of a sealed value, in bytes.
 pub const NONCE_LEN: usize = 24;
 
 /// The length of the tag at the end of a sealed value, in bytes.
@@ -147,37 +158,56 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// Seals `plaintext` with `key`, bound to `bound_to`: a fresh random nonce, then the ciphertext
-/// and its tag.
+/// The associated data of a sealed value: the format byte, then `bound_to`. The format byte has
+/// a fixed length and comes first, so no other pair of format and binding gives the same bytes.
+fn associated(format: u8, bound_to: &[u8]) -> Vec<u8> {
+    let mut data = Vec::with_capacity(1 + bound_to.len());
+    data.push(format);
+    data.extend_from_slice(bound_to);
+    data
+}
+
+/// Seals `plaintext` with `key`, bound to `bound_to`: the format byte [`FORMAT`], a fresh random
+/// nonce, then the ciphertext and its tag.
 pub fn seal(key: &Key, plaintext: &[u8], bound_to: &[u8]) -> Result<Vec<u8>> {
     let mut nonce = [0u8; NONCE_LEN];
     getrandom::getrandom(&mut nonce)
         .map_err(|e| anyhow!("could not get random bytes for a nonce: {e}"))?;
+    let aad = associated(FORMAT, bound_to);
     let payload = Payload {
         msg: plaintext,
-        aad: bound_to,
+        aad: &aad,
     };
     let sealed = key
         .cipher()
         .encrypt(&XNonce::from(nonce), payload)
         .map_err(|_| anyhow!("the value could not be sealed"))?;
-    let mut stored = Vec::with_capacity(NONCE_LEN + sealed.len());
+    let mut stored = Vec::with_capacity(1 + NONCE_LEN + sealed.len());
+    stored.push(FORMAT);
     stored.extend_from_slice(&nonce);
     stored.extend_from_slice(&sealed);
     Ok(stored)
 }
 
-/// Opens what [`seal`] returned, with the same key and bound to the same value; an error that
-/// says only that it cannot be opened otherwise (another key, another binding, a changed byte).
+/// Opens what [`seal`] returned, with the same key and bound to the same value. A value of
+/// another format is refused with [`NEWER_FORMAT`]; otherwise the error says only that it cannot
+/// be opened (another key, another binding, a changed byte).
 pub fn open(key: &Key, stored: &[u8], bound_to: &[u8]) -> Result<Vec<u8>> {
-    if stored.len() < NONCE_LEN + TAG_LEN {
+    let Some((&format, rest)) = stored.split_first() else {
+        bail!("the sealed value is empty");
+    };
+    if format != FORMAT {
+        bail!(NEWER_FORMAT);
+    }
+    if rest.len() < NONCE_LEN + TAG_LEN {
         bail!("the sealed value is too short");
     }
-    let (nonce, sealed) = stored.split_at(NONCE_LEN);
+    let (nonce, sealed) = rest.split_at(NONCE_LEN);
     let nonce = <[u8; NONCE_LEN]>::try_from(nonce).map_err(|_| anyhow!("no nonce"))?;
+    let aad = associated(format, bound_to);
     let payload = Payload {
         msg: sealed,
-        aad: bound_to,
+        aad: &aad,
     };
     key.cipher()
         .decrypt(&XNonce::from(nonce), payload)
@@ -222,15 +252,16 @@ mod tests {
         let key = Key::generate().unwrap();
         let value = b"made-up-marker-value";
         let sealed = seal(&key, value, b"hub").unwrap();
-        assert_eq!(sealed.len(), NONCE_LEN + value.len() + TAG_LEN);
+        assert_eq!(sealed.len(), 1 + NONCE_LEN + value.len() + TAG_LEN);
+        assert_eq!(sealed[0], FORMAT);
         assert!(!sealed.windows(value.len()).any(|w| w == value));
         assert_eq!(open(&key, &sealed, b"hub").unwrap(), value);
         // A fresh nonce each time.
         let again = seal(&key, value, b"hub").unwrap();
         assert_ne!(again, sealed);
-        assert_ne!(again[..NONCE_LEN], sealed[..NONCE_LEN]);
+        assert_ne!(again[1..1 + NONCE_LEN], sealed[1..1 + NONCE_LEN]);
         // Any changed byte, another key or another binding: refused.
-        for at in [0, NONCE_LEN, sealed.len() - 1] {
+        for at in [1, 1 + NONCE_LEN, sealed.len() - 1] {
             let mut changed = sealed.clone();
             changed[at] ^= 1;
             assert!(open(&key, &changed, b"hub").is_err(), "byte {at}");
@@ -238,7 +269,49 @@ mod tests {
         assert!(open(&Key::generate().unwrap(), &sealed, b"hub").is_err());
         let refused = open(&key, &sealed, b"lab").unwrap_err().to_string();
         assert_eq!(refused, "the sealed value cannot be opened with this key");
-        assert!(open(&key, &sealed[..NONCE_LEN + TAG_LEN - 1], b"hub").is_err());
+        assert!(open(&key, &sealed[..NONCE_LEN + TAG_LEN], b"hub").is_err());
+        assert!(open(&key, &[], b"hub").is_err());
+    }
+
+    #[test]
+    fn a_value_of_another_format_is_refused_as_newer() {
+        let key = Key::generate().unwrap();
+        let sealed = seal(&key, b"made-up-marker-value", b"hub").unwrap();
+        for format in [0u8, 2, 255] {
+            let mut other = sealed.clone();
+            other[0] = format;
+            let refused = open(&key, &other, b"hub").unwrap_err().to_string();
+            assert_eq!(refused, NEWER_FORMAT, "format {format}");
+            assert!(refused.contains("sealed with a newer format"));
+        }
+    }
+
+    #[test]
+    fn the_format_byte_is_authenticated_with_the_binding() {
+        let key = Key::generate().unwrap();
+        let value = b"made-up-marker-value";
+        // Sealed by hand as format 1 bound to "hub", but with only the binding as associated
+        // data: it must not open, as the format byte is part of what is authenticated.
+        let nonce = [7u8; NONCE_LEN];
+        let payload = Payload {
+            msg: &value[..],
+            aad: b"hub",
+        };
+        let body = key.cipher().encrypt(&XNonce::from(nonce), payload).unwrap();
+        let mut stored = vec![FORMAT];
+        stored.extend_from_slice(&nonce);
+        stored.extend_from_slice(&body);
+        assert!(open(&key, &stored, b"hub").is_err());
+        // With the format byte in front of the binding, as `seal` does, it opens.
+        let aad = associated(FORMAT, b"hub");
+        let payload = Payload {
+            msg: &value[..],
+            aad: &aad,
+        };
+        let body = key.cipher().encrypt(&XNonce::from(nonce), payload).unwrap();
+        stored.truncate(1 + NONCE_LEN);
+        stored.extend_from_slice(&body);
+        assert_eq!(open(&key, &stored, b"hub").unwrap(), value);
     }
 
     #[test]

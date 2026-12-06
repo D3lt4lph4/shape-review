@@ -904,7 +904,7 @@ fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
     assert_eq!(list["platforms"][1]["tokenSet"], false);
     assert!(list["platforms"][0].get("tokenEnv").is_none());
 
-    // The row holds the sealed token: nonce, ciphertext and tag, and when it was set.
+    // The row holds the sealed token: format byte, nonce, ciphertext and tag, and when it was set.
     let row = home
         .schema
         .client()
@@ -915,7 +915,8 @@ fn a_platform_token_is_read_from_standard_input_and_kept_sealed() {
         .expect("reads");
     let sealed: Vec<u8> = row.get(0);
     let when: String = row.get(1);
-    assert_eq!(sealed.len(), 24 + marker.len() + 16);
+    assert_eq!(sealed[0], 1, "the format byte");
+    assert_eq!(sealed.len(), 1 + 24 + marker.len() + 16);
     assert!(when.ends_with('Z'), "{when}");
 
     // Refusals, none of which repeats what was given.

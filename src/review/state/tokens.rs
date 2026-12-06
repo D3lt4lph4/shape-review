@@ -234,7 +234,7 @@ mod tests {
         let when: String = row.get(1);
         assert_eq!(
             sealed.len(),
-            secrets::NONCE_LEN + MARKER.len() + secrets::TAG_LEN
+            1 + secrets::NONCE_LEN + MARKER.len() + secrets::TAG_LEN
         );
         assert!(!sealed.windows(MARKER.len()).any(|w| w == MARKER.as_bytes()));
         assert!(when.ends_with('Z'), "{when}");
