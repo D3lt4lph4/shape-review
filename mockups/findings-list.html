@@ -1,0 +1,57 @@
+<title>Findings</title>
+<style>
+  .fd { min-height: 100vh; background: #0b2545; color: #e6f0ff; padding: 6px 14px 40px; box-sizing: border-box;
+        font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.4; }
+  .fd * { box-sizing: border-box; }
+  .fd-wrap { max-width: 760px; margin: 0 auto; }
+  .fd-item { padding: 12px 0 13px; border-bottom: 1px solid #1f426f; }
+  .fd-text { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+  .fd-ev { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .fd-ev li { color: #c6d8f0; font-size: 12.5px; padding-left: 12px; position: relative; overflow-wrap: anywhere; }
+  .fd-ev li::before { content: ""; position: absolute; left: 1px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: #3d6396; }
+  .fd-go { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: baseline; }
+  .fd button { font: inherit; font-size: 11px; color: #9db8d9; background: none; border: 1px solid #1f426f; border-radius: 10px; padding: 1px 8px; cursor: pointer; }
+  .fd .fd-main { margin-top: 8px; display: flex; gap: 8px; }
+  .fd .fd-main button { font-size: 12.5px; color: #e6f0ff; border-color: #3d6396; border-radius: 8px; padding: 4px 11px; }
+  .fd-none { color: #9db8d9; margin: 14px 0; }
+</style>
+<div class="fd"><div class="fd-wrap" id="fd"></div></div>
+<script>
+// The findings of one graph (graph format, "Findings"), worked out by shape: one sentence each, the
+// evidence under it, and a way to the stack step or the map. Started by RV.startFindings(graph).
+(function () {
+  var host = document.getElementById('fd'), RV = window.RV;
+  function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; to.appendChild(e); return e; }
+  // The ways to look at a spot: its call-stack step, and its class on the map.
+  function goes(to, spot) {
+    var b;
+    if (spot.path && spot.path.length) { b = el(to, 'button', '', 'stack'); b.onclick = function () { RV.openPath(spot.path); }; }
+    if (spot['class']) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab('om'); RV.mapFocus(spot['class']); }; }
+    return to;
+  }
+  function start(g) {
+    host.textContent = '';
+    var list = g.findings;
+    if (!list) { el(host, 'p', 'fd-none', 'This graph was written before shape listed findings; build it again to see them.'); return; }
+    if (!list.length) {
+      el(host, 'p', 'fd-none', g.base ? 'Nothing stands out: no new loop between modules, no request left without an endpoint, no call put in a loop, no method made markedly heavier, no entry point added or removed.'
+        : 'Nothing stands out: no loop between modules, no request or repository call inside a loop, no heavy method.');
+      return;
+    }
+    list.forEach(function (f) {
+      var item = el(host, 'div', 'fd-item');
+      el(item, 'p', 'fd-text', f.text);
+      if (f.evidence && f.evidence.length) {
+        var ul = el(item, 'ul', 'fd-ev');
+        f.evidence.forEach(function (e) {
+          var li = el(ul, 'li', '', e.text);
+          var mine = (e.path && e.path.length && e.path.join() !== (f.path || []).join()) || (e['class'] && e['class'] !== f['class']);
+          if (mine) goes(el(li, 'span', 'fd-go'), e);
+        });
+      }
+      if ((f.path && f.path.length) || f['class']) goes(el(item, 'div', 'fd-main'), f);
+    });
+  }
+  if (RV && RV.show) RV.startFindings = start;
+})();
+</script>

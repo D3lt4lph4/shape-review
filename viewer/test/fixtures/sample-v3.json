@@ -1,0 +1,1182 @@
+{
+ "version": 3,
+ "repo": "shop-sample",
+ "base": {
+  "ref": "main",
+  "commit": "a1b2c3d"
+ },
+ "head": {
+  "ref": "retry-payments",
+  "commit": "e4f5a6b"
+ },
+ "nodes": [
+  {
+   "id": "pkg:com.shop.billing.domain",
+   "kind": "package",
+   "name": "domain",
+   "status": "changed",
+   "parent": "pkg:com.shop.billing",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.billing",
+   "kind": "package",
+   "name": "billing",
+   "status": "changed",
+   "parent": "pkg:com.shop",
+   "summary": "Charging customers and retrying failed charges."
+  },
+  {
+   "id": "pkg:com.shop",
+   "kind": "package",
+   "name": "com.shop",
+   "status": "changed",
+   "parent": null,
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.billing.infrastructure.http",
+   "kind": "package",
+   "name": "http",
+   "status": "changed",
+   "parent": "pkg:com.shop.billing.infrastructure",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.billing.infrastructure",
+   "kind": "package",
+   "name": "infrastructure",
+   "status": "changed",
+   "parent": "pkg:com.shop.billing",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.billing.api",
+   "kind": "package",
+   "name": "api",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.orders.application",
+   "kind": "package",
+   "name": "application",
+   "status": "changed",
+   "parent": "pkg:com.shop.orders",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.orders",
+   "kind": "package",
+   "name": "orders",
+   "status": "changed",
+   "parent": "pkg:com.shop",
+   "summary": "Placing and storing orders."
+  },
+  {
+   "id": "pkg:com.shop.orders.domain",
+   "kind": "package",
+   "name": "domain",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.orders",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.notifications",
+   "kind": "package",
+   "name": "notifications",
+   "status": "added",
+   "parent": "pkg:com.shop",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.notifications.templates.render",
+   "kind": "package",
+   "name": "render",
+   "status": "added",
+   "parent": "pkg:com.shop.notifications.templates",
+   "summary": ""
+  },
+  {
+   "id": "pkg:com.shop.notifications.templates",
+   "kind": "package",
+   "name": "templates",
+   "status": "added",
+   "parent": "pkg:com.shop.notifications",
+   "summary": ""
+  },
+  {
+   "id": "cls:com.shop.billing.domain.PaymentGateway",
+   "kind": "class",
+   "name": "PaymentGateway",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing.domain",
+   "file": "src/main/java/com/shop/billing/domain/PaymentGateway.java",
+   "lines": 40,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "interface",
+   "abstract": false,
+   "annotations": [],
+   "role": "Port",
+   "summary": "Charges a customer through a payment provider.",
+   "fields": [],
+   "methods": [
+    {
+     "name": "charge",
+     "signature": "charge(Order order): Receipt",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 12,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": true,
+     "annotations": []
+    },
+    {
+     "name": "refund",
+     "signature": "refund(Receipt receipt): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 22,
+     "lines": 8,
+     "status": "added",
+     "kind": "operation",
+     "abstract": true,
+     "annotations": []
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.billing.domain.ChargeStatus",
+   "kind": "class",
+   "name": "ChargeStatus",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing.domain",
+   "file": "src/main/java/com/shop/billing/domain/ChargeStatus.java",
+   "lines": 30,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "enum",
+   "abstract": false,
+   "annotations": [],
+   "role": "Value",
+   "summary": "The outcome of one charge attempt.",
+   "fields": [
+    {
+     "name": "code",
+     "type": "String",
+     "kind": "state",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "unchanged"
+    }
+   ],
+   "methods": []
+  },
+  {
+   "id": "cls:com.shop.billing.domain.RetryPolicy",
+   "kind": "class",
+   "name": "RetryPolicy",
+   "status": "added",
+   "parent": "pkg:com.shop.billing.domain",
+   "file": "src/main/java/com/shop/billing/domain/RetryPolicy.java",
+   "lines": 35,
+   "linesAdded": 35,
+   "linesRemoved": 0,
+   "type": "record",
+   "abstract": false,
+   "annotations": [],
+   "role": "DTO",
+   "summary": "How many times, and how long to wait between, failed charges are retried.",
+   "fields": [
+    {
+     "name": "attempts",
+     "type": "int",
+     "kind": "component",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "added"
+    },
+    {
+     "name": "delayMs",
+     "type": "long",
+     "kind": "component",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "added"
+    }
+   ],
+   "methods": [
+    {
+     "name": "RetryPolicy",
+     "signature": "RetryPolicy(int attempts, long delayMs)",
+     "visibility": "public",
+     "static": false,
+     "constructor": true,
+     "line": 32,
+     "lines": 8,
+     "status": "added",
+     "kind": "constructor",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "nextDelay",
+     "signature": "nextDelay(int attempt): long",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 42,
+     "lines": 8,
+     "status": "added",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.billing.infrastructure.http.BaseClient",
+   "kind": "class",
+   "name": "BaseClient",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing.infrastructure.http",
+   "file": "src/main/java/com/shop/billing/infrastructure/BaseClient.java",
+   "lines": 150,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": true,
+   "annotations": [
+    "Slf4j"
+   ],
+   "role": "Client",
+   "summary": "Shared HTTP plumbing for payment provider clients.",
+   "fields": [],
+   "methods": [
+    {
+     "name": "send",
+     "signature": "send(Request request): Response",
+     "visibility": "protected",
+     "static": false,
+     "constructor": false,
+     "line": 52,
+     "lines": 8,
+     "status": "unchanged"
+    },
+    {
+     "name": "sign",
+     "signature": "sign(Request request): void",
+     "visibility": "private",
+     "static": false,
+     "constructor": false,
+     "line": 62,
+     "lines": 8,
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "kind": "class",
+   "name": "PaymentClient",
+   "status": "changed",
+   "parent": "pkg:com.shop.billing.infrastructure.http",
+   "file": "src/main/java/com/shop/billing/infrastructure/PaymentClient.java",
+   "lines": 340,
+   "linesAdded": 96,
+   "linesRemoved": 12,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "Service",
+    "RequiredArgsConstructor",
+    "Slf4j"
+   ],
+   "role": "Service",
+   "summary": "Sends charges to the provider and retries the ones that fail.",
+   "fields": [
+    {
+     "name": "gateway",
+     "type": "PaymentGateway",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "unchanged"
+    },
+    {
+     "name": "retry",
+     "type": "RetryPolicy",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "added"
+    },
+    {
+     "name": "ledger",
+     "type": "LegacyLedger",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "removed"
+    },
+    {
+     "name": "MAX_BODY",
+     "type": "int",
+     "kind": "constant",
+     "visibility": "private",
+     "static": true,
+     "final": true,
+     "annotations": [],
+     "status": "unchanged"
+    },
+    {
+     "name": "attempts",
+     "type": "int",
+     "kind": "state",
+     "visibility": "private",
+     "static": false,
+     "final": false,
+     "annotations": [],
+     "status": "changed"
+    },
+    {
+     "name": "lastError",
+     "type": "String",
+     "kind": "state",
+     "visibility": "private",
+     "static": false,
+     "final": false,
+     "annotations": [],
+     "status": "unchanged"
+    }
+   ],
+   "methods": [
+    {
+     "name": "PaymentClient",
+     "signature": "PaymentClient(PaymentGateway gateway, RetryPolicy retry)",
+     "visibility": "public",
+     "static": false,
+     "constructor": true,
+     "line": 72,
+     "lines": 8,
+     "status": "changed",
+     "kind": "constructor",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "charge",
+     "signature": "charge(Order order, RetryPolicy retry): Receipt",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 82,
+     "lines": 34,
+     "status": "changed",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "refund",
+     "signature": "refund(Receipt receipt): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 118,
+     "lines": 8,
+     "status": "added",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "status",
+     "signature": "status(String id): ChargeStatus",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 128,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "cancel",
+     "signature": "cancel(String id): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 138,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "history",
+     "signature": "history(String customer): List<Receipt>",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 148,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "legacyPost",
+     "signature": "legacyPost(Order order): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 158,
+     "lines": 8,
+     "status": "removed",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "backoff",
+     "signature": "backoff(int attempt): long",
+     "visibility": "private",
+     "static": false,
+     "constructor": false,
+     "line": 168,
+     "lines": 8,
+     "status": "added",
+     "kind": "helper",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "parse",
+     "signature": "parse(Response r): Receipt",
+     "visibility": "private",
+     "static": false,
+     "constructor": false,
+     "line": 178,
+     "lines": 8,
+     "status": "changed",
+     "kind": "helper",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "log",
+     "signature": "log(String msg): void",
+     "visibility": "private",
+     "static": false,
+     "constructor": false,
+     "line": 188,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "helper",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "ping",
+     "signature": "ping(): boolean",
+     "visibility": "package",
+     "static": false,
+     "constructor": false,
+     "line": 198,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "sign",
+     "signature": "sign(Request request): void",
+     "visibility": "protected",
+     "static": true,
+     "constructor": false,
+     "line": 208,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "factory",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "toString",
+     "signature": "toString(): String",
+     "kind": "override",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [
+      "Override"
+     ],
+     "line": 260,
+     "lines": 5,
+     "status": "unchanged"
+    },
+    {
+     "name": "getGateway",
+     "signature": "getGateway(): PaymentGateway",
+     "kind": "accessor",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 265,
+     "lines": 5,
+     "status": "unchanged"
+    },
+    {
+     "name": "isReady",
+     "signature": "isReady(): boolean",
+     "kind": "accessor",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 270,
+     "lines": 5,
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.billing.api.PaymentController",
+   "kind": "class",
+   "name": "PaymentController",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing.api",
+   "file": "src/main/java/com/shop/billing/api/PaymentController.java",
+   "lines": 90,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "RestController",
+    "RequestMapping"
+   ],
+   "role": "REST controller",
+   "summary": "",
+   "fields": [
+    {
+     "name": "client",
+     "type": "PaymentClient",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "unchanged"
+    },
+    {
+     "name": "notifier",
+     "type": "NotificationSender",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "added"
+    }
+   ],
+   "methods": [
+    {
+     "name": "create",
+     "signature": "create(@RequestBody Order order): Receipt",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 218,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "endpoint",
+     "annotations": [
+      "PostMapping"
+     ],
+     "abstract": false
+    },
+    {
+     "name": "get",
+     "signature": "get(String id): Receipt",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 228,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "endpoint",
+     "annotations": [
+      "GetMapping"
+     ],
+     "abstract": false
+    },
+    {
+     "name": "validate",
+     "signature": "validate(Order order): void",
+     "kind": "helper",
+     "visibility": "private",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 210,
+     "lines": 5,
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.billing.domain.PaymentException",
+   "kind": "class",
+   "name": "PaymentException",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.billing.domain",
+   "file": "src/main/java/com/shop/billing/domain/PaymentException.java",
+   "lines": 20,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": false,
+   "annotations": [],
+   "role": "Exception",
+   "summary": "Raised when a charge cannot be completed.",
+   "fields": [],
+   "methods": []
+  },
+  {
+   "id": "cls:com.shop.billing.infrastructure.LegacyLedger",
+   "kind": "class",
+   "name": "LegacyLedger",
+   "status": "removed",
+   "parent": "pkg:com.shop.billing.infrastructure",
+   "file": "src/main/java/com/shop/billing/infrastructure/LegacyLedger.java",
+   "lines": 140,
+   "linesAdded": 0,
+   "linesRemoved": 140,
+   "type": "class",
+   "abstract": false,
+   "annotations": [],
+   "role": "Repository",
+   "summary": "Old ledger table access, replaced by the provider receipts.",
+   "fields": [],
+   "methods": [
+    {
+     "name": "post",
+     "signature": "post(Order order): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 238,
+     "lines": 8,
+     "status": "removed"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.orders.application.OrderService",
+   "kind": "class",
+   "name": "OrderService",
+   "status": "changed",
+   "parent": "pkg:com.shop.orders.application",
+   "file": "src/main/java/com/shop/orders/application/OrderService.java",
+   "lines": 260,
+   "linesAdded": 30,
+   "linesRemoved": 4,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "Service"
+   ],
+   "role": "Service",
+   "summary": "Places orders and asks billing to charge them.",
+   "fields": [
+    {
+     "name": "orders",
+     "type": "OrderRepository",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "unchanged"
+    },
+    {
+     "name": "payments",
+     "type": "PaymentClient",
+     "kind": "dependency",
+     "visibility": "private",
+     "static": false,
+     "final": true,
+     "annotations": [],
+     "status": "added"
+    }
+   ],
+   "methods": [
+    {
+     "name": "place",
+     "signature": "place(Cart cart): Order",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 248,
+     "lines": 8,
+     "status": "changed",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    },
+    {
+     "name": "cancel",
+     "signature": "cancel(long id): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 258,
+     "lines": 8,
+     "status": "unchanged",
+     "kind": "operation",
+     "abstract": false,
+     "annotations": []
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.orders.domain.OrderRepository",
+   "kind": "class",
+   "name": "OrderRepository",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.orders.domain",
+   "file": "src/main/java/com/shop/orders/domain/OrderRepository.java",
+   "lines": 25,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "interface",
+   "abstract": false,
+   "annotations": [],
+   "role": "Repository",
+   "summary": "Stores and finds orders.",
+   "fields": [],
+   "methods": [
+    {
+     "name": "findById",
+     "signature": "findById(long id): Optional<Order>",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 268,
+     "lines": 8,
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.orders.domain.Order",
+   "kind": "class",
+   "name": "Order",
+   "status": "unchanged",
+   "parent": "pkg:com.shop.orders.domain",
+   "file": "src/main/java/com/shop/orders/domain/Order.java",
+   "lines": 110,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "Entity",
+    "Table"
+   ],
+   "role": "Entity",
+   "summary": "A customer order with its lines and total.",
+   "fields": [
+    {
+     "name": "id",
+     "type": "long",
+     "kind": "state",
+     "visibility": "private",
+     "static": false,
+     "final": false,
+     "annotations": [],
+     "status": "unchanged"
+    },
+    {
+     "name": "total",
+     "type": "BigDecimal",
+     "kind": "state",
+     "visibility": "private",
+     "static": false,
+     "final": false,
+     "annotations": [],
+     "status": "unchanged"
+    }
+   ],
+   "methods": [
+    {
+     "name": "getId",
+     "signature": "getId(): long",
+     "kind": "accessor",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 200,
+     "lines": 5,
+     "status": "unchanged"
+    },
+    {
+     "name": "getTotal",
+     "signature": "getTotal(): BigDecimal",
+     "kind": "accessor",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 205,
+     "lines": 5,
+     "status": "unchanged"
+    },
+    {
+     "name": "setTotal",
+     "signature": "setTotal(BigDecimal total): void",
+     "kind": "accessor",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "abstract": false,
+     "annotations": [],
+     "line": 210,
+     "lines": 5,
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.notifications.NotificationSender",
+   "kind": "class",
+   "name": "NotificationSender",
+   "status": "added",
+   "parent": "pkg:com.shop.notifications",
+   "file": "src/main/java/com/shop/notifications/NotificationSender.java",
+   "lines": 80,
+   "linesAdded": 80,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "Component"
+   ],
+   "role": "Service",
+   "summary": "Tells a customer that a payment went through.",
+   "fields": [],
+   "methods": [
+    {
+     "name": "send",
+     "signature": "send(Receipt receipt): void",
+     "visibility": "public",
+     "static": false,
+     "constructor": false,
+     "line": 278,
+     "lines": 8,
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "id": "cls:com.shop.notifications.templates.render.PaymentTemplate",
+   "kind": "class",
+   "name": "PaymentTemplate",
+   "status": "added",
+   "parent": "pkg:com.shop.notifications.templates.render",
+   "file": "src/main/java/com/shop/notifications/PaymentTemplate.java",
+   "lines": 15,
+   "linesAdded": 15,
+   "linesRemoved": 0,
+   "type": "annotation",
+   "abstract": false,
+   "annotations": [],
+   "role": "",
+   "summary": "Marks a method that renders a payment message.",
+   "fields": [],
+   "methods": []
+  },
+  {
+   "id": "cls:com.shop.ShopApplication",
+   "kind": "class",
+   "name": "ShopApplication",
+   "status": "unchanged",
+   "parent": "pkg:com.shop",
+   "file": "com/shop/ShopApplication.java",
+   "lines": 24,
+   "linesAdded": 0,
+   "linesRemoved": 0,
+   "type": "class",
+   "abstract": false,
+   "annotations": [
+    "SpringBootApplication"
+   ],
+   "role": "Application entry",
+   "summary": "Starts the shop.",
+   "fields": [],
+   "methods": []
+  },
+  {
+   "id": "lib:org.apache.httpcomponents:httpclient",
+   "kind": "library",
+   "name": "httpclient",
+   "group": "org.apache.httpcomponents",
+   "status": "unchanged"
+  },
+  {
+   "id": "lib:com.squareup.okhttp3:okhttp",
+   "kind": "library",
+   "name": "okhttp",
+   "group": "com.squareup.okhttp3",
+   "status": "added"
+  }
+ ],
+ "links": [
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.infrastructure.http.BaseClient",
+   "kind": "depends",
+   "relations": [
+    "extends"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.domain.PaymentGateway",
+   "kind": "depends",
+   "relations": [
+    "implements",
+    "holds"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.domain.RetryPolicy",
+   "kind": "depends",
+   "relations": [
+    "holds",
+    "takes"
+   ],
+   "status": "added"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.domain.ChargeStatus",
+   "kind": "depends",
+   "relations": [
+    "returns"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.domain.PaymentException",
+   "kind": "depends",
+   "relations": [
+    "throws",
+    "creates"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.billing.infrastructure.LegacyLedger",
+   "kind": "depends",
+   "relations": [
+    "holds",
+    "calls"
+   ],
+   "status": "removed",
+   "calls": [
+    {
+     "method": "post",
+     "status": "removed"
+    }
+   ]
+  },
+  {
+   "from": "cls:com.shop.billing.api.PaymentController",
+   "to": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "kind": "depends",
+   "relations": [
+    "holds",
+    "calls"
+   ],
+   "status": "unchanged",
+   "calls": [
+    {
+     "method": "charge",
+     "status": "unchanged"
+    },
+    {
+     "method": "refund",
+     "status": "added"
+    }
+   ]
+  },
+  {
+   "from": "cls:com.shop.billing.api.PaymentController",
+   "to": "cls:com.shop.billing.domain.PaymentException",
+   "kind": "depends",
+   "relations": [
+    "throws"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.orders.application.OrderService",
+   "to": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "kind": "depends",
+   "relations": [
+    "holds",
+    "calls"
+   ],
+   "status": "added",
+   "calls": [
+    {
+     "method": "charge",
+     "status": "added"
+    },
+    {
+     "method": "status",
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "from": "cls:com.shop.orders.application.OrderService",
+   "to": "cls:com.shop.orders.domain.OrderRepository",
+   "kind": "depends",
+   "relations": [
+    "holds",
+    "calls"
+   ],
+   "status": "unchanged",
+   "calls": [
+    {
+     "method": "findById",
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "from": "cls:com.shop.orders.application.OrderService",
+   "to": "cls:com.shop.orders.domain.Order",
+   "kind": "depends",
+   "relations": [
+    "returns",
+    "creates",
+    "calls"
+   ],
+   "status": "unchanged",
+   "calls": [
+    {
+     "method": "getTotal",
+     "status": "added"
+    },
+    {
+     "method": "getId",
+     "status": "unchanged"
+    }
+   ]
+  },
+  {
+   "from": "cls:com.shop.orders.domain.OrderRepository",
+   "to": "cls:com.shop.orders.domain.Order",
+   "kind": "depends",
+   "relations": [
+    "returns"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.http.PaymentClient",
+   "to": "cls:com.shop.orders.domain.Order",
+   "kind": "depends",
+   "relations": [
+    "takes"
+   ],
+   "status": "unchanged"
+  },
+  {
+   "from": "cls:com.shop.notifications.NotificationSender",
+   "to": "cls:com.shop.billing.domain.PaymentGateway",
+   "kind": "depends",
+   "relations": [
+    "references"
+   ],
+   "status": "added"
+  },
+  {
+   "from": "cls:com.shop.notifications.NotificationSender",
+   "to": "cls:com.shop.notifications.templates.render.PaymentTemplate",
+   "kind": "depends",
+   "relations": [
+    "annotated"
+   ],
+   "status": "added"
+  },
+  {
+   "from": "cls:com.shop.billing.api.PaymentController",
+   "to": "cls:com.shop.notifications.NotificationSender",
+   "kind": "depends",
+   "relations": [
+    "holds"
+   ],
+   "status": "added"
+  },
+  {
+   "from": "cls:com.shop.billing.infrastructure.LegacyLedger",
+   "to": "cls:com.shop.orders.domain.Order",
+   "kind": "depends",
+   "relations": [
+    "takes"
+   ],
+   "status": "removed"
+  }
+ ],
+ "overlaps": [
+  {
+   "role": "HTTP client",
+   "libraries": [
+    "lib:org.apache.httpcomponents:httpclient",
+    "lib:com.squareup.okhttp3:okhttp"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+  "realm": "shape",
+  "displayName": "Shape Review",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      { "name": "shape-admin", "description": "May change Shape Review's settings and start a sync" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "shape-review",
+      "name": "Shape Review",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SHAPE_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${SHAPE_PUBLIC_URL}",
+      "redirectUris": ["${SHAPE_PUBLIC_URL}/auth/callback"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${SHAPE_PUBLIC_URL}/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "${SHAPE_USER}",
+      "firstName": "${SHAPE_USER}",
+      "lastName": "Admin",
+      "email": "${SHAPE_USER}@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${SHAPE_USER_PASSWORD}", "temporary": false }],
+      "realmRoles": ["shape-admin"]
+    }
+  ]
+}

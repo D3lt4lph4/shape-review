@@ -1,0 +1,68 @@
+# Annotations that decide the kind of a class member.
+#
+# endpoint_annotations: a method carrying one of these is an entry point (kind `endpoint`): the
+#   framework calls it, not the application code. Request mappings, listeners, scheduled jobs,
+#   bean factories, lifecycle callbacks and exception handlers.
+# injection_annotations: a field carrying one of these is filled in by the framework (kind
+#   `dependency`), whatever its type.
+#
+# Names are simple names (`GetMapping`, not `org.springframework.web.bind.annotation.GetMapping`).
+# btlr declares its MCP tools in code (McpToolsProvider builds them), not with an annotation, so
+# there is no entry for them.
+
+endpoint_annotations = [
+  # Spring web
+  "RequestMapping",
+  "GetMapping",
+  "PostMapping",
+  "PutMapping",
+  "DeleteMapping",
+  "PatchMapping",
+  "ExceptionHandler",
+  "InitBinder",
+  "ModelAttribute",
+  # JAX-RS
+  "GET",
+  "POST",
+  "PUT",
+  "DELETE",
+  "PATCH",
+  "HEAD",
+  "OPTIONS",
+  "Path",
+  # Messaging and events
+  "MessageMapping",
+  "SubscribeMapping",
+  "EventListener",
+  "TransactionalEventListener",
+  "KafkaListener",
+  "RabbitListener",
+  "JmsListener",
+  "SqsListener",
+  "StreamListener",
+  # Scheduling and async
+  "Scheduled",
+  # Bean factories and lifecycle
+  "Bean",
+  "PostConstruct",
+  "PreDestroy",
+  "EventHandler",
+  # GraphQL
+  "QueryMapping",
+  "MutationMapping",
+  "SubscriptionMapping",
+  "SchemaMapping",
+  "BatchMapping",
+]
+
+injection_annotations = [
+  "Autowired",
+  "Inject",
+  "Value",
+  "Resource",
+  "PersistenceContext",
+  "PersistenceUnit",
+  "EJB",
+  "MockBean",
+  "SpyBean",
+]

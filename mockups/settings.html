@@ -1,0 +1,347 @@
+<title>Settings — proposal</title>
+<style>
+  .st-page { max-width: var(--w, 760px); margin: 0 auto; }
+  .st-narrow { max-width: 560px; }
+  .st-who { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid #1f426f; }
+  .st-who b { font-weight: 600; overflow-wrap: anywhere; min-width: 0; } .st-who span { flex: none; font-size: 12.5px; color: #9db8d9; }
+  .st-link { display: inline-flex; align-items: center; min-height: 40px; margin-top: 10px; padding: 0 14px; border: 1px solid #3d6396; border-radius: 8px; color: #e6f0ff; font-size: 13.5px; text-decoration: none; }
+  .st-page h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .st-head { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+  .st-back { width: 44px; height: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center; color: #9db8d9; font-size: 24px; text-decoration: none; }
+  .st-sec { margin-top: 14px; }
+  .st-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid #1f426f; }
+  .st-h h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9db8d9; }
+  .st-item { padding: 10px 0 10px; border-bottom: 1px solid #1f426f; }
+  .st-top { display: flex; gap: 8px; align-items: baseline; }
+  .st-name { font: 600 15px "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; min-width: 0; }
+  .st-offitem .st-name { color: #9db8d9; font-weight: 500; }
+  .st-tag { font-size: 11px; color: #9db8d9; border: 1px solid #1f426f; border-radius: 10px; padding: 0 7px; }
+  .st-src { font: 12px "IBM Plex Mono", ui-monospace, monospace; color: #9db8d9; overflow-wrap: anywhere; margin-top: 2px; }
+  .st-res { font-size: 12.5px; color: #c6d8f0; margin-top: 2px; overflow-wrap: anywhere; }
+  .st-prog { font-size: 12.5px; margin-top: 4px; overflow-wrap: anywhere; } .st-prog[hidden] { display: none; }
+  .st-run { color: #ffd866; } .st-ok, .st-yes { color: #7ee0c3; } .st-bad, .st-no { color: #ff9d6b; }
+  .st-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .mr-list .st-btn, .mr-list .st-add { min-height: 40px; padding: 0 14px; border: 1px solid #3d6396; border-radius: 8px; color: #e6f0ff; font-size: 13.5px; text-align: center; }
+  .mr-list .st-add { display: block; width: 100%; margin-top: 10px; border-style: dashed; color: #9db8d9; }
+  .mr-list .st-primary { border-color: #7ee0c3; color: #7ee0c3; }
+  .mr-list .st-danger { border-color: #ff9d6b; color: #ff9d6b; }
+  .mr-list .st-btn:disabled, .mr-list .st-add:disabled { opacity: .4; cursor: default; }
+  .st-err { margin: 6px 0 0; font-size: 12.5px; color: #ff9d6b; overflow-wrap: anywhere; } .st-err[hidden] { display: none; }
+  .st-warn { margin: 4px 0 0; font-size: 12.5px; color: #ffd866; }
+  .st-form, .st-confirm { margin-top: 10px; padding: 10px 12px 12px; background: #0d2b50; border: 1px solid #1f426f; border-radius: 8px; }
+  .st-confirm p { margin: 0 0 6px; }
+  .st-field { display: block; margin-top: 8px; } .st-field:first-child { margin-top: 0; }
+  .st-field > span { display: block; font-size: 12px; color: #9db8d9; margin-bottom: 3px; }
+  .st-field input, .st-field select { display: block; width: 100%; min-height: 42px; font: 16px "IBM Plex Sans", system-ui, sans-serif; color: #e6f0ff;
+                                      background: #0b2545; border: 1px solid #1f426f; border-radius: 8px; padding: 6px 9px; }
+  .st-field input::placeholder { color: #6f8db3; }
+  .st-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; margin-top: 4px; }
+  .st-check input { width: 20px; height: 20px; margin: 0; accent-color: #7ee0c3; flex: none; }
+  .st-hint { margin: 4px 0 0; font-size: 12px; color: #9db8d9; }
+  .st-opts { margin-top: 10px; } .st-opts > summary { min-height: 40px; display: flex; align-items: center; color: #9db8d9; font-size: 13.5px; cursor: pointer; }
+  .st-hide { display: none !important; }
+</style>
+<script>
+// The settings screen, shown only when the page is served by serve.mjs (its /api): the repositories
+// and platforms of shape.toml, and `shape sync` with its progress. See docs/repositories.md.
+// Its second tab is the sign-in: the provider's address, client and admin role, and who has signed in.
+// Started by RV.settings.start(status) and drawn by RV.settings.render(container, tab); the shell routes to it.
+(function () {
+  var RV = window.RV; if (!RV) return;
+  var S = RV.settings = {}, host = null, status = null, data = null, form = null, errs = {}, busy = false, tab = '', authInfo = null, authNote = null;
+  var sync = { running: false, watching: false, per: {}, error: null };
+  var NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/, VAR = /^[A-Za-z_][A-Za-z0-9_]*$/, HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$/;
+
+  function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (to) to.appendChild(e); return e; }
+  function shown() { return new URLSearchParams(location.hash.slice(1)).has('settings'); }
+  function call(method, route, body) {
+    return fetch('api/' + route, { method: method, cache: 'no-store', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; }); }, function () { return { ok: false, error: 'the server did not answer' }; });
+  }
+
+  S.start = function (st) { status = st; if (st.sync && st.sync.running) watch(); };
+  S.running = function () { return sync.running; };
+  S.render = function (container, which) { host = container; tab = which === 'signin' ? 'signin' : ''; authNote = null; draw(); reload(); };
+  function reload() {
+    if (tab === 'signin') return call('GET', 'auth').then(function (r) { authInfo = r; if (shown()) draw(); });
+    return Promise.all([call('GET', 'repos'), call('GET', 'platforms')]).then(function (r) { data = { repos: r[0], platforms: r[1] }; if (shown()) draw(); });
+  }
+
+  // ---------- sync: started here, followed through GET /api/sync (also after a reload) ----------
+  function startSync(names) {
+    if (sync.running) return;
+    sync.running = true; sync.per = {}; sync.error = null; paint();
+    call('POST', 'sync', { names: names }).then(function (res) {
+      if (res.ok || /already running/.test(res.error || '')) { if (!res.ok) sync.error = res.error; return watch(); }
+      sync.running = false; sync.error = res.error; paint();
+    });
+  }
+  function watch() {
+    if (sync.watching) return; sync.watching = sync.running = true; sync.per = {};
+    fetch('api/sync', { cache: 'no-store' }).then(function (r) {
+      var reader = r.body.getReader(), dec = new TextDecoder(), rest = '';
+      function pump() {
+        return reader.read().then(function (x) {
+          if (x.done) { take(rest); return; }
+          rest += dec.decode(x.value, { stream: true });
+          var lines = rest.split('\n'); rest = lines.pop(); lines.forEach(take); return pump();
+        });
+      }
+      return pump();
+    }).catch(function () { sync.error = sync.error || 'lost the server while syncing'; }).then(function () {
+      sync.watching = sync.running = false; paint(); RV.refresh();
+      if (shown() && !form) reload();
+    });
+  }
+  function take(line) {
+    var ev; try { ev = JSON.parse(line); } catch (e) { return; }
+    var p = ev.repo ? sync.per[ev.repo] || (sync.per[ev.repo] = {}) : null;
+    if (ev.event === 'start') { sync.error = null; ev.repos.forEach(function (n) { sync.per[n] = { step: 'waiting' }; }); }
+    else if (ev.event === 'step') { p.step = ev.step; if (ev.step === 'build') { p.total = ev.total; p.done = 0; } }
+    else if (ev.event === 'mr') { if (p.step === 'build' && /^(built|reused|failed)$/.test(ev.outcome)) p.done++; }
+    else if (ev.event === 'done') sync.per[ev.name] = { step: 'done', entry: ev };
+    else if (ev.event === 'exit') { if (ev.error) sync.error = ev.error; }
+    else if (ev.ok === false) sync.error = ev.error;
+    paint();
+  }
+  // [kind, text] of a repository in the current (or last) sync, or null.
+  function progress(name) {
+    var p = sync.per[name]; if (!p || !p.step) return null;
+    if (p.step === 'done') {
+      var e = p.entry;
+      if (e.outcome !== 'ok') return ['bad', 'failed: ' + e.error];
+      return ['ok', 'ok · ' + RV.openText(e) + (e.changed ? ', ' + e.changed + ' changed' : '') + (e.failed ? ', ' + e.failed + ' failed' : '') + (e.layout && e.layout !== 'ok' ? ' · layout ' + e.layout : '')];
+    }
+    return ['run', { waiting: 'waiting', fetch: 'fetching…', list: 'listing…', build: 'building ' + p.done + '/' + p.total, project: 'reading the project…', layout: 'layout…' }[p.step] || p.step];
+  }
+  function paint() {
+    if (!host || !shown()) return;
+    [].forEach.call(host.querySelectorAll('[data-prog]'), function (e) {
+      var t = progress(e.dataset.prog); e.hidden = !t; e.textContent = t ? t[1] : ''; e.className = 'st-prog' + (t ? ' st-' + t[0] : '');
+    });
+    [].forEach.call(host.querySelectorAll('.st-w'), function (b) { b.disabled = sync.running || busy; });
+    var se = host.querySelector('.st-syncerr'); if (se) { se.textContent = sync.error || ''; se.hidden = !sync.error; }
+  }
+
+  // ---------- changes: one shape command each; its refusal is shown as it is ----------
+  function write(route, body, key) {
+    busy = true; errs[key] = null; paint();
+    return call('POST', route, body).then(function (res) {
+      busy = false;
+      if (res.ok) { form = null; errs = {}; RV.refresh(); return reload(); }
+      fail(key, res.error || 'refused'); paint();
+    });
+  }
+  function fail(key, text) {
+    errs[key] = text;
+    var e = host.querySelector('[data-err="' + key + '"]'); if (e) { e.textContent = text; e.hidden = false; }
+  }
+  function errLine(to, key) { var e = el(to, 'p', 'st-err', errs[key] || ''); e.dataset.err = key; e.hidden = !errs[key]; e.setAttribute('role', 'alert'); }
+  function to(f) { return function () { form = f; errs = {}; draw(); }; }
+  function btn(to, text, fn, cls) { var b = el(to, 'button', 'st-btn ' + (cls || 'st-w'), text); b.type = 'button'; b.onclick = fn; return b; }
+  function input(to, label, value, hint) {
+    var l = el(to, 'label', 'st-field'); el(l, 'span', '', label);
+    var i = el(l, 'input'); i.type = 'text'; i.value = value || ''; i.placeholder = hint || '';
+    i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('autocapitalize', 'off'); i.setAttribute('autocorrect', 'off');
+    return i;
+  }
+  function select(to, label, options, value) {
+    var l = el(to, 'label', 'st-field'); el(l, 'span', '', label);
+    var s = el(l, 'select'); options.forEach(function (o) { var e = el(s, 'option', '', o[1]); e.value = o[0]; }); s.value = value || '';
+    return s;
+  }
+  function check(to, label, on) { var l = el(to, 'label', 'st-check'), i = el(l, 'input'); i.type = 'checkbox'; i.checked = !!on; el(l, 'span', '', label); return i; }
+  function buttons(f, ok, cls) {
+    var acts = el(f, 'div', 'st-acts'), b = el(acts, 'button', 'st-btn st-w ' + (cls || 'st-primary'), ok); b.type = 'submit';
+    btn(acts, 'Cancel', to(null), ' ');
+  }
+
+  // ---------- the screen ----------
+  function draw() {
+    var c = host; c.textContent = '';
+    var tabs = el(c, 'div', 'ap-tabs');
+    [['', 'Repositories'], ['signin', 'Sign-in']].forEach(function (t) { var a = el(tabs, 'a', t[0] === tab ? 'on' : '', t[1]); a.href = '#settings' + (t[0] ? '=' + t[0] : ''); });
+    var page = el(c, 'div', 'st-page');
+    if (tab === 'signin') return signIn(page);
+    if (status && status.shape === 'cargo') el(page, 'p', 'st-warn', 'shape is not built: every change runs cargo first, which is slow.');
+    var se = el(page, 'p', 'st-err st-syncerr'); se.hidden = true;
+    if (!data) return;
+
+    var sec = el(page, 'section', 'st-sec'), h = el(sec, 'div', 'st-h');
+    el(h, 'h2', '', 'Repositories');
+    btn(h, 'Sync all', function () { startSync([]); });
+    if (!data.repos.ok) el(sec, 'p', 'st-err', data.repos.error);
+    else data.repos.repos.forEach(function (r) { sec.appendChild(repoItem(r)); });
+    if (form === 'add-repo') sec.appendChild(repoForm(null)); else el(sec, 'button', 'st-add st-w', '+ Add a repository').onclick = to('add-repo');
+
+    var ps = el(page, 'section', 'st-sec');
+    el(el(ps, 'div', 'st-h'), 'h2', '', 'Platforms');
+    if (!data.platforms.ok) el(ps, 'p', 'st-err', data.platforms.error);
+    else data.platforms.platforms.forEach(function (p) { ps.appendChild(platformItem(p)); });
+    if (form === 'add-platform') ps.appendChild(platformForm()); else el(ps, 'button', 'st-add st-w', '+ Add a platform').onclick = to('add-platform');
+    paint();
+  }
+
+  // ---------- sign-in: the provider this server trusts, and who came through it ----------
+  function signIn(page) {
+    var a = authInfo; if (!a) return;
+    if (!a.ok) { el(page, 'p', 'st-err', a.error); return; }
+    if (!a.on) { el(page, 'p', 'st-res', 'Sign-in is off: this server answers on this computer only, to anyone on it. It is turned on by starting the server with a provider (see docs/docker.md).'); return; }
+    var p = a.provider, key = 'auth', sec = el(page, 'section', 'st-sec st-narrow'), h = el(sec, 'div', 'st-h');
+    el(h, 'h2', '', 'Provider'); el(h, 'span', a.reachable ? 'st-yes' : 'st-no', a.reachable ? 'connected' : 'not reachable');
+    var f = el(sec, 'form', 'st-form'); f.noValidate = true;
+    var issuer = input(f, 'Issuer: the realm\u2019s address, as your browser reaches it', p.issuer, 'https:' + '//keycloak.example.com/realms/shape');   // split so that the standalone page's check for outside addresses stays strict
+    var client = input(f, 'Client ID', p.clientId, 'shape-review');
+    var line = el(f, 'div', 'st-res'); line.style.marginTop = '10px'; line.appendChild(document.createTextNode('Client secret: set in the server\u2019s environment (OIDC_CLIENT_SECRET), never typed here.'));
+    var role = input(f, 'Role that may change settings and sync', p.adminRole, 'shape-admin');
+    var hours = select(f, 'Stay signed in for', [['8', '8 hours'], ['24', '1 day'], ['168', '1 week']], String(p.sessionHours));
+    var acts = el(f, 'div', 'st-acts');
+    function body() { return { issuer: issuer.value.trim(), clientId: client.value.trim(), adminRole: role.value.trim(), sessionHours: +hours.value }; }
+    function send(route, done) {
+      busy = true; errs[key] = null; authNote = null; paint();
+      call('POST', route, body()).then(function (res) { busy = false; if (!res.ok) { fail(key, res.error || 'refused'); paint(); return; } done(res); });
+    }
+    btn(acts, 'Check the connection', function () { send('auth/check', function (res) { authNote = 'The provider answers at ' + res.issuer + '.'; draw(); }); });
+    var saveBtn = el(acts, 'button', 'st-btn st-w st-primary', 'Save'); saveBtn.type = 'submit';
+    f.onsubmit = function (e) { e.preventDefault(); send('auth', function () { authNote = 'Saved. It applies from the next sign-in; the sessions already open stay open.'; reload(); }); };
+    errLine(f, key);
+    if (authNote) el(f, 'p', 'st-hint', authNote);
+    el(f, 'p', 'st-hint', 'Saving checks the provider first. The client and the role must exist there. If the role named here is one you do not have, you lose the settings at your next sign-in.');
+
+    var who = el(page, 'section', 'st-sec st-narrow');
+    el(el(who, 'div', 'st-h'), 'h2', '', 'Who has signed in');
+    a.accounts.forEach(function (x) {
+      var row = el(who, 'div', 'st-who'), b = el(row, 'b', '', x.name); if (x.you) el(b, 'span', '', ' (you)');
+      el(row, 'span', '', (x.admin ? 'review, settings' : 'review') + ' · ' + RV.since(x.last));
+    });
+    if (p.console) { var k = el(who, 'a', 'st-link', 'Manage accounts in Keycloak'); k.href = p.console; k.target = '_blank'; k.rel = 'noopener'; }
+    el(who, 'p', 'st-hint', 'Accounts, passwords and roles live in the provider; this list is what it said at each sign-in.');
+    paint();
+  }
+
+  function repoItem(r) {
+    var it = el(null, 'div', 'st-item' + (r.enabled ? '' : ' st-offitem'));
+    var top = el(it, 'div', 'st-top'); el(top, 'span', 'st-name', r.name); if (!r.enabled) el(top, 'span', 'st-tag', 'off');
+    el(it, 'div', 'st-src', r.source);
+    el(it, 'div', 'st-res', resolved(r));
+    var pr = el(it, 'div', 'st-prog'); pr.dataset.prog = r.name; pr.hidden = true;
+    if (form === 'edit:' + r.name) { it.appendChild(repoForm(r)); return it; }
+    if (form === 'rm:' + r.name) { it.appendChild(removeBox('Remove ' + r.name + ' from the settings?', 'rm:' + r.name, 'Also delete its mirror and its data folder', function (purge) { return write('repos/remove', { name: r.name, purge: purge }, 'rm:' + r.name); })); return it; }
+    var acts = el(it, 'div', 'st-acts');
+    btn(acts, 'Sync', function () { startSync([r.name]); });
+    btn(acts, 'Edit', to('edit:' + r.name));
+    btn(acts, r.enabled ? 'Disable' : 'Enable', function () { write('repos/' + (r.enabled ? 'disable' : 'enable'), { name: r.name }, 'act:' + r.name); });
+    btn(acts, 'Remove', to('rm:' + r.name));
+    errLine(it, 'act:' + r.name);
+    return it;
+  }
+  // What sync will use: the platform and project (named, or inferred from the source), and any setting left off its default.
+  function resolved(r) {
+    var rs = r.resolved || {}, p = rs.platform, parts = [];
+    var where = p ? p.name + (p.name !== p.host ? ' · ' + p.kind : '') : 'plain git';
+    if (rs.project) where += ' · ' + rs.project;
+    if ((p && rs.platformInferred) || (rs.project && !r.project)) where += ' (inferred)';
+    parts.push(where);
+    if (r.target) parts.push('target ' + r.target);
+    if (r.lang) parts.push(r.lang + ' only');
+    if (!r.branches) parts.push('no branches');
+    return parts.join(' · ');
+  }
+  function lastTarget(r) {
+    var j = RV.repos(), e = null; (j ? j.repos : []).forEach(function (x) { if (x.name === r.name) e = x; });
+    return e && e.target ? e.target + ' (inferred)' : 'the default branch';
+  }
+  function repoForm(r) {
+    var key = r ? 'edit:' + r.name : 'add-repo', rs = r ? r.resolved || {} : {};
+    var f = el(null, 'form', 'st-form'); f.noValidate = true;
+    var name = r ? null : input(f, 'Name', '', 'lower-case: letters, digits, - and _');
+    var src = input(f, 'Source', r ? r.source : '', 'git@host:group/name.git or C:\\path\\to\\clone');
+    var det = el(f, 'details', 'st-opts'); el(det, 'summary', '', 'Options');
+    if (r && (r.platform || r.project || r.target || r.lang || !r.branches)) det.open = true;
+    var plats = data.platforms.ok ? data.platforms.platforms.map(function (p) { return [p.name, p.name + ' (' + p.kind + ')']; }) : [];
+    var plat = select(det, 'Platform', [['', 'from the source' + (r && rs.platformInferred && rs.platform ? ': ' + rs.platform.name : r ? ': plain git' : '')]].concat(plats), r && r.platform);
+    var proj = input(det, 'Project', r && r.project, r && rs.project ? rs.project + ' (inferred)' : 'from the source');
+    var tgt = input(det, 'Target branch', r && r.target, r ? lastTarget(r) : 'the default branch');
+    var lang = select(det, 'Language', [['', 'every language found'], ['java', 'java'], ['rust', 'rust'], ['typescript', 'typescript']], r && r.lang);
+    var br = check(det, 'Also list unmerged branches', r ? r.branches : true);
+    buttons(f, r ? 'Save' : 'Add');
+    errLine(f, key);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      function v(i) { return i.value.trim(); }
+      var b;
+      if (!r) {
+        if (!NAME.test(v(name))) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
+        b = { name: v(name), source: v(src), branches: br.checked };
+        if (v(plat)) b.platform = v(plat); if (v(proj)) b.project = v(proj); if (v(tgt)) b.target = v(tgt); if (v(lang)) b.lang = v(lang);
+        return write('repos/add', b, key);
+      }
+      b = { name: r.name }; var clear = [];
+      if (v(src) && v(src) !== r.source) b.source = v(src);
+      [['platform', plat], ['project', proj], ['target', tgt], ['lang', lang]].forEach(function (x) {
+        var now = v(x[1]), was = r[x[0]] || ''; if (now === was) return; if (now) b[x[0]] = now; else clear.push(x[0]);
+      });
+      if (br.checked !== r.branches) b.branches = br.checked;
+      if (clear.length) b.clear = clear;
+      if (Object.keys(b).length === 1) { form = null; draw(); return; }
+      write('repos/set', b, key);
+    };
+    return f;
+  }
+  // An in-page confirmation (no confirm(): it may be blocked), with an optional second, explicit choice.
+  function removeBox(question, key, also, go) {
+    var b = el(null, 'div', 'st-confirm'); el(b, 'p', '', question);
+    var more = also ? check(b, also, false) : null;
+    var acts = el(b, 'div', 'st-acts');
+    btn(acts, 'Remove', function () { go(more ? more.checked : false); }, 'st-w st-danger');
+    btn(acts, 'Cancel', to(null), ' ');
+    errLine(b, key);
+    return b;
+  }
+
+  function platformItem(p) {
+    var it = el(null, 'div', 'st-item'), top = el(it, 'div', 'st-top');
+    el(top, 'span', 'st-name', p.name); el(top, 'span', 'st-tag', p.kind);
+    if (p.host) el(it, 'div', 'st-src', p.host);
+    if (p.kind !== 'git') {
+      var line = el(it, 'div', 'st-res');
+      if (p.tokenEnv) { line.appendChild(document.createTextNode('token in ' + p.tokenEnv + ' ')); el(line, 'span', p.tokenSet ? 'st-yes' : 'st-no', p.tokenSet ? 'set' : 'not set'); }
+      else line.appendChild(document.createTextNode('no token'));
+      if (p.cli) { var tool = p.kind === 'github' ? 'gh' : 'glab'; line.appendChild(document.createTextNode(' · ' + tool + ' ')); el(line, 'span', p.cliInstalled ? 'st-yes' : 'st-no', p.cliInstalled ? 'installed' : 'not installed'); }
+    }
+    if (form === 'rmp:' + p.name) it.appendChild(removeBox('Remove the platform ' + p.name + '?', 'rmp:' + p.name, null, function () { return write('platforms/remove', { name: p.name }, 'rmp:' + p.name); }));
+    else btn(el(it, 'div', 'st-acts'), 'Remove', to('rmp:' + p.name));
+    return it;
+  }
+  function platformForm() {
+    var key = 'add-platform', f = el(null, 'form', 'st-form'); f.noValidate = true;
+    var name = input(f, 'Name', '', 'e.g. work');
+    var kind = select(f, 'Kind', [['github', 'GitHub'], ['gitlab', 'GitLab'], ['git', 'plain git']], 'github');
+    var host = input(f, 'Host', '', '');
+    var token = input(f, 'Token variable', '', 'e.g. WORK_GITLAB_TOKEN');
+    var hint = el(f, 'p', 'st-hint', 'The token itself is set on this PC as an environment variable.');
+    var cli = check(f, '', true);
+    function kindChanged() {
+      var k = kind.value, git = k === 'git';
+      host.placeholder = k === 'gitlab' ? 'gitlab.com' : 'github.com';
+      cli.nextSibling.textContent = 'Use ' + (k === 'gitlab' ? 'glab' : 'gh') + ' when installed';
+      [host.parentNode, token.parentNode, hint, cli.parentNode].forEach(function (e) { e.classList.toggle('st-hide', git); });
+    }
+    kind.onchange = kindChanged; kindChanged();
+    buttons(f, 'Add');
+    errLine(f, key);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var b = { name: name.value.trim(), kind: kind.value }, h = host.value.trim(), t = token.value.trim();
+      if (!NAME.test(b.name)) return fail(key, 'A name is lower-case letters, digits, - and _, starting with a letter or digit.');
+      if (b.kind !== 'git') {
+        if (h && !HOST.test(h)) return fail(key, 'A host is a name such as gitlab.example.com, with :port if needed.');
+        if (t && !VAR.test(t)) return fail(key, 'The token variable is the name of an environment variable: letters, digits and _, not starting with a digit.');
+        if (h) b.host = h; if (t) b.tokenEnv = t; b.cli = cli.checked;
+      }
+      write('platforms/add', b, key);
+    };
+    return f;
+  }
+})();
+</script>

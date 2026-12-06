@@ -1,0 +1,39 @@
+# What a Rust type does, from the traits it implements or derives and from its name.
+#
+# The same format as class-roles.toml, which is for Java: rules are tried in file order and the
+# first match wins. For a Rust type, `supertype` matches a trait it derives (`#[derive(Parser)]`)
+# or implements in an `impl Trait for Type` block anywhere in the project, by its last name
+# (`Display`, not `std::fmt::Display`); `annotation` matches an attribute name (`serde`).
+# Plain data needs no role: a struct with fields and no methods is already a `record`.
+
+[[rules]]
+supertype = "Parser"
+role = "Command line"
+
+[[rules]]
+supertype = "Subcommand"
+role = "Command line"
+
+[[rules]]
+supertype = "Args"
+role = "Command line"
+
+[[rules]]
+supertype = "Error"
+role = "Error"
+
+[[rules]]
+suffix = "Error"
+role = "Error"
+
+[[rules]]
+supertype = "Iterator"
+role = "Iterator"
+
+[[rules]]
+suffix = "Builder"
+role = "Builder"
+
+[[rules]]
+suffix = "Config"
+role = "Configuration"

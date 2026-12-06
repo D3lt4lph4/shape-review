@@ -1,0 +1,1260 @@
+//! Integration test: `shape serve` started for real on a free port, called over plain TCP.
+
+mod common;
+
+use common::{git, git_available, write, TempDir};
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// How long any read, start or stop may take before the test fails.
+const LIMIT: Duration = Duration::from_secs(20);
+
+/// A running `shape serve`, killed when the test ends, whether it passed or not.
+struct Server {
+    child: Child,
+    port: u16,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `shape` with `args`, its output piped, and no setting of the service from the environment.
+fn shape(args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_shape"));
+    command
+        .args(args)
+        .env_remove("SHAPE_PORT")
+        .env_remove("SHAPE_BIND")
+        .env_remove("SHAPE_PUBLIC_URL")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
+/// Starts `shape serve --port 0 --home <home>` with `extra` options, and reads the port from the
+/// address it prints.
+fn start(home: &TempDir, extra: &[&str]) -> Server {
+    start_with(home, extra, &[])
+}
+
+/// Like [`start`], with these environment variables set. The service runs in the home folder,
+/// so that nothing is looked for in the project's folder (such as the layout script).
+fn start_with(home: &TempDir, extra: &[&str], env: &[(&str, &str)]) -> Server {
+    let folder = home.path();
+    let home = folder.to_str().expect("a UTF-8 path");
+    let mut args = vec!["serve", "--port", "0", "--home", home];
+    args.extend(extra);
+    let mut command = shape(&args);
+    command.current_dir(folder);
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    let mut server = Server {
+        child: command.spawn().expect("shape starts"),
+        port: 0,
+    };
+    let stdout = server.child.stdout.take().expect("piped");
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = send.send(line);
+    });
+    let line = receive
+        .recv_timeout(LIMIT)
+        .expect("shape serve prints its address");
+    let address = line.trim();
+    assert!(
+        address.starts_with("http://localhost:") && address.ends_with('/'),
+        "{address}"
+    );
+    server.port = address["http://localhost:".len()..address.len() - 1]
+        .parse()
+        .expect("a port");
+    assert_ne!(server.port, 0);
+    server
+}
+
+/// An answer: its status, headers (names in lower case) and body.
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).expect("a JSON body")
+    }
+}
+
+/// Sends one request with `Host: <host>` and the `headers` given, and reads the answer.
+fn call(port: u16, method: &str, path: &str, host: &str, headers: &[(&str, &str)]) -> Reply {
+    send(port, method, path, host, headers, b"")
+}
+
+/// Like [`call`], with a body.
+fn send(
+    port: u16,
+    method: &str,
+    path: &str,
+    host: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Reply {
+    let address = ("127.0.0.1", port);
+    let mut stream = TcpStream::connect(address).expect("connects");
+    stream.set_read_timeout(Some(LIMIT)).unwrap();
+    stream.set_write_timeout(Some(LIMIT)).unwrap();
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+    stream.write_all(request.as_bytes()).expect("sends");
+    stream.write_all(body).expect("sends the body");
+
+    let started = Instant::now();
+    let mut data = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        assert!(started.elapsed() < LIMIT, "no full answer in time");
+        if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&data[..end]).into_owned();
+            let mut lines = head.split("\r\n");
+            let status = lines
+                .next()
+                .unwrap()
+                .split(' ')
+                .nth(1)
+                .unwrap()
+                .parse()
+                .unwrap();
+            let headers: Vec<(String, String)> = lines
+                .filter_map(|l| l.split_once(':'))
+                .map(|(n, v)| (n.trim().to_ascii_lowercase(), v.trim().to_string()))
+                .collect();
+            let length: usize = headers
+                .iter()
+                .find(|(n, _)| n == "content-length")
+                .map_or(0, |(_, v)| v.parse().unwrap());
+            if data.len() >= end + 4 + length {
+                let body = data[end + 4..end + 4 + length].to_vec();
+                return Reply {
+                    status,
+                    headers,
+                    body,
+                };
+            }
+        }
+        let read = stream
+            .read(&mut chunk)
+            .expect("reads within the time limit");
+        assert!(read > 0, "the connection closed before the whole answer");
+        data.extend_from_slice(&chunk[..read]);
+    }
+}
+
+fn get(server: &Server, path: &str) -> Reply {
+    call(
+        server.port,
+        "GET",
+        path,
+        &format!("localhost:{}", server.port),
+        &[],
+    )
+}
+
+fn assert_safety_headers(reply: &Reply) {
+    assert_eq!(reply.header("cache-control"), Some("no-store"));
+    assert_eq!(reply.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(reply.header("x-frame-options"), Some("DENY"));
+}
+
+#[test]
+fn serves_the_page_and_the_status() {
+    let home = TempDir::new("serve-page");
+    let server = start(&home, &[]);
+
+    let page = get(&server, "/");
+    assert_eq!(page.status, 200);
+    assert_eq!(
+        page.header("content-type"),
+        Some("text/html; charset=utf-8")
+    );
+    assert_safety_headers(&page);
+    let html = String::from_utf8_lossy(&page.body);
+    assert!(html
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("<!doctype html"));
+
+    let status = get(&server, "/api/status");
+    assert_eq!(status.status, 200);
+    assert_eq!(status.header("content-type"), Some("application/json"));
+    assert_safety_headers(&status);
+    assert_eq!(
+        status.json(),
+        serde_json::json!({ "ok": true, "shape": "serve", "sync": { "running": false } })
+    );
+
+    // Also reached as 127.0.0.1, and from its own page.
+    let origin = format!("http://127.0.0.1:{}", server.port);
+    let host = format!("127.0.0.1:{}", server.port);
+    let own = call(
+        server.port,
+        "GET",
+        "/api/status",
+        &host,
+        &[("Origin", &origin)],
+    );
+    assert_eq!(own.status, 200);
+}
+
+#[test]
+fn reads_the_page_from_a_folder() {
+    let home = TempDir::new("serve-folder");
+    write(
+        home.path(),
+        "page/review-app.html",
+        "<p>from the folder</p>",
+    );
+    let folder = home.path().join("page");
+    let server = start(&home, &["--page", folder.to_str().unwrap()]);
+    assert_eq!(get(&server, "/").body, b"<p>from the folder</p>");
+    write(home.path(), "page/review-app.html", "<p>changed</p>");
+    assert_eq!(get(&server, "/").body, b"<p>changed</p>");
+}
+
+#[test]
+fn refuses_what_is_not_for_it() {
+    let home = TempDir::new("serve-refusals");
+    let server = start(&home, &[]);
+    let port = server.port;
+
+    let wrong_host = call(port, "GET", "/", &format!("evil.example:{port}"), &[]);
+    assert_eq!(
+        (wrong_host.status, &wrong_host.body[..]),
+        (421, &b"wrong host"[..])
+    );
+    assert_safety_headers(&wrong_host);
+
+    let unknown = get(&server, "/api/nothing");
+    assert_eq!(unknown.status, 404);
+    assert_eq!(unknown.header("content-type"), Some("application/json"));
+    assert_eq!(
+        unknown.json(),
+        serde_json::json!({ "ok": false, "error": "no such route" })
+    );
+
+    let host = format!("localhost:{port}");
+    assert_eq!(call(port, "POST", "/", &host, &[]).status, 405);
+    assert_eq!(get(&server, "/nothing").status, 404);
+    assert_eq!(get(&server, "/%zz").status, 400);
+
+    let cross = call(
+        port,
+        "GET",
+        "/api/status",
+        &host,
+        &[("Sec-Fetch-Site", "cross-site")],
+    );
+    assert_eq!(cross.status, 403);
+    assert_eq!(cross.json()["error"], "refused: not from this page");
+
+    // Still answering after all that.
+    assert_eq!(get(&server, "/api/status").status, 200);
+}
+
+#[test]
+fn refuses_a_public_address_without_sign_in() {
+    let home = TempDir::new("serve-public");
+    let home = home.path().to_str().unwrap();
+    let mut server = Server {
+        child: shape(&["serve", "--bind", "0.0.0.0", "--port", "0", "--home", home])
+            .spawn()
+            .expect("shape starts"),
+        port: 0,
+    };
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = server.child.try_wait().expect("waits") {
+            break status;
+        }
+        assert!(started.elapsed() < LIMIT, "shape serve did not stop");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(!status.success());
+    let mut stderr = String::new();
+    let mut pipe = server.child.stderr.take().unwrap();
+    pipe.read_to_string(&mut stderr).unwrap();
+    assert_eq!(stderr.trim().lines().count(), 1, "{stderr}");
+    assert!(stderr.contains("refusing to listen on 0.0.0.0"), "{stderr}");
+    assert!(stderr.contains("sign-in is not available yet"), "{stderr}");
+}
+
+const REPOS: &str = r#"{"version":1,"updated":"2026-12-06T08:00:00Z","repos":[
+  {"name":"alpha","enabled":true,"platform":null,"project":null,"source":"https://example.com/team/alpha.git",
+   "sourceKind":"url","target":"main","folder":"alpha","lastSync":"2026-12-06T08:00:00Z","lastOk":"2026-12-06T08:00:00Z",
+   "outcome":"ok","error":null,"via":"git","note":null,"open":1,"mrs":0,"branches":1,"changed":0,"failed":0,
+   "classes":3,"modules":1,"layout":"ok","seconds":1.5},
+  {"name":"beta","enabled":true,"platform":null,"project":null,"source":"https://example.com/team/beta.git",
+   "sourceKind":"url","target":"develop","folder":"beta","lastSync":null,"lastOk":null,"outcome":null,
+   "error":null,"via":null,"note":null,"open":0,"mrs":0,"branches":0,"changed":0,"failed":0,"layout":null,"seconds":0.0}
+]}"#;
+
+const SETTINGS: &str = r#"[[repo]]
+name = "alpha"
+source = "https://example.com/team/alpha.git"
+lang = "rust"
+target = "main"
+
+[[repo]]
+name = "beta"
+source = "https://example.com/team/beta.git"
+"#;
+
+const INDEX: &str = r#"{"version":4,"repo":"alpha","lang":"rust","graphVersion":4,"source":"changed",
+ "target":{"ref":"main","commit":"aaaaaaaa"},
+ "platform":{"kind":"git","via":"git","note":"no platform"},
+ "mrs":[{"id":"feat-x","branch":"feat/x","graph":"feat-x.json","base":"aaaaaaaa","head":"bbbbbbbb",
+  "subject":"Add x","author":"Ann","date":"2026-12-05T10:00:00+01:00","ahead":1,
+  "summary":{"classes":{"added":1,"changed":0,"removed":0},"links":{"added":0,"removed":0},
+   "entryPoints":{"total":0,"touched":0},"heavier":{"count":0,"largest":null},"heaviest":null,"findings":0},
+  "kind":"branch"}]}"#;
+
+/// A graph file with spacing no serialiser would produce, to see that it is sent as it is.
+const GRAPH: &str = "{ \"version\" :4,\n  \"nodes\": [ ] }";
+
+/// A home with the settings and the data of two repositories: `alpha` synced (index, project
+/// graph, one branch graph, a layout file), `beta` not synced.
+fn make_home(label: &str) -> TempDir {
+    let home = TempDir::new(label);
+    write(home.path(), "shape.toml", SETTINGS);
+    let data = "viewer/data";
+    write(home.path(), &format!("{data}/repos.json"), REPOS);
+    write(home.path(), &format!("{data}/alpha/index.json"), INDEX);
+    write(home.path(), &format!("{data}/alpha/project.json"), GRAPH);
+    write(home.path(), &format!("{data}/alpha/feat-x.json"), GRAPH);
+    write(
+        home.path(),
+        &format!("{data}/alpha/feat-x.layout.json"),
+        "{\"layout\":true}",
+    );
+    write(
+        home.path(),
+        &format!("{data}/alpha/project.layout.json"),
+        "{}",
+    );
+    write(
+        home.path(),
+        &format!("{data}/secret.json"),
+        "{\"secret\":true}",
+    );
+    home
+}
+
+fn error_of(reply: &Reply) -> String {
+    reply.json()["error"]
+        .as_str()
+        .expect("an error")
+        .to_string()
+}
+
+#[test]
+fn lists_the_repositories_with_their_settings() {
+    let home = make_home("serve-repos");
+    let server = start(&home, &[]);
+    let reply = get(&server, "/api/repos");
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.header("content-type"), Some("application/json"));
+    assert_safety_headers(&reply);
+    let list = reply.json();
+    assert_eq!(list["ok"], true);
+    assert_eq!(list["updated"], "2026-12-06T08:00:00Z");
+    let repos = list["repos"].as_array().unwrap();
+    assert_eq!(repos.len(), 2);
+    let alpha = &repos[0];
+    assert_eq!(alpha["name"], "alpha");
+    assert_eq!(alpha["open"], 1);
+    assert_eq!(alpha["classes"], 3);
+    assert_eq!(alpha["source"], "https://example.com/team/alpha.git");
+    assert_eq!(alpha["settings"]["lang"], "rust");
+    assert_eq!(alpha["settings"]["mirror"], "repos/alpha.git");
+    assert_eq!(alpha["settings"]["mirrorExists"], false);
+    assert_eq!(alpha["settings"]["branches"], true);
+    assert!(alpha["settings"]["resolved"].is_object());
+    for repeated in ["name", "enabled", "source", "sourceKind", "folder", "home"] {
+        assert!(alpha["settings"].get(repeated).is_none(), "{repeated}");
+    }
+    assert!(!String::from_utf8_lossy(&reply.body).contains(home.path().to_str().unwrap()));
+    assert!(repos[1]["settings"]["lang"].is_null());
+
+    let empty = TempDir::new("serve-no-repos");
+    let server = start(&empty, &[]);
+    assert_eq!(
+        get(&server, "/api/repos").json(),
+        serde_json::json!({ "ok": true, "repos": [] })
+    );
+}
+
+#[test]
+fn serves_the_branches_and_the_graphs() {
+    let home = make_home("serve-graphs");
+    let server = start(&home, &[]);
+
+    let branches = get(&server, "/api/repos/alpha/branches");
+    assert_eq!(branches.status, 200);
+    let index = branches.json();
+    assert_eq!(index["ok"], true);
+    assert_eq!(index["target"]["ref"], "main");
+    assert_eq!(index["platform"]["kind"], "git");
+    assert_eq!(index["mrs"][0]["id"], "feat-x");
+
+    // Not synced yet: an empty list in the shape of an index.
+    let beta = get(&server, "/api/repos/beta/branches");
+    assert_eq!(beta.status, 200);
+    assert_eq!(
+        beta.json(),
+        serde_json::json!({ "ok": true, "repo": "beta", "target": { "ref": "develop", "commit": "" }, "mrs": [] })
+    );
+
+    // The files go out as they are stored.
+    for path in [
+        "/api/repos/alpha/branches/feat-x/graph",
+        "/api/repos/alpha/project/graph",
+    ] {
+        let graph = get(&server, path);
+        assert_eq!(graph.status, 200, "{path}");
+        assert_eq!(graph.header("content-type"), Some("application/json"));
+        assert_safety_headers(&graph);
+        assert_eq!(graph.body, GRAPH.as_bytes(), "{path}");
+    }
+
+    let not_found = [
+        ("/api/repos/nope/branches", "no such repository"),
+        ("/api/repos/nope/project/graph", "no such repository"),
+        ("/api/repos/nope/review", "no such repository"),
+        ("/api/repos/alpha/branches/nope/graph", "no such branch"),
+        ("/api/repos/beta/branches/feat-x/graph", "no such branch"),
+        ("/api/repos/beta/project/graph", "no such graph"),
+    ];
+    for (path, error) in not_found {
+        let reply = get(&server, path);
+        assert_eq!(
+            (reply.status, error_of(&reply).as_str()),
+            (404, error),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_path_cannot_reach_other_files() {
+    let home = make_home("serve-paths");
+    let server = start(&home, &[]);
+    for path in [
+        "/api/repos/..%2f/branches",
+        "/api/repos/%2e%2e/branches",
+        "/api/repos/%2E%2E/review",
+        "/api/repos/alpha/branches/%2e%2e/graph",
+        "/api/repos/alpha/branches/..%2fsecret/graph",
+        "/api/repos/alpha/branches/..%5csecret/graph",
+        "/api/repos/.alpha/project/graph",
+        "/api/repos/alpha%2f..%2fbeta/project/graph",
+    ] {
+        let reply = get(&server, path);
+        assert!(
+            reply.status == 400 || reply.status == 404,
+            "{path}: {}",
+            reply.status
+        );
+        assert!(!String::from_utf8_lossy(&reply.body).contains("secret\":true"));
+    }
+    assert_eq!(get(&server, "/api/repos/%2e%2e/branches").status, 400);
+    assert_eq!(
+        get(&server, "/api/repos/alpha/branches/..%2fsecret/graph").status,
+        404
+    );
+
+    // The layout files are not reachable by any URL, and nothing is served as a file.
+    for path in [
+        "/api/repos/alpha/branches/feat-x.layout/graph",
+        "/api/repos/alpha/branches/feat-x.layout.json/graph",
+        "/api/repos/alpha/project.layout/graph",
+        "/api/repos/alpha/feat-x.layout.json",
+        "/data/alpha/feat-x.layout.json",
+        "/data/repos.json",
+        "/data/alpha/index.json",
+        "/viewer/data/repos.json",
+        "/shape.toml",
+    ] {
+        let reply = get(&server, path);
+        assert_eq!(reply.status, 404, "{path}");
+        assert!(!String::from_utf8_lossy(&reply.body).contains("layout\":true"));
+    }
+}
+
+#[test]
+fn keeps_the_review_state() {
+    let home = make_home("serve-review");
+    let server = start(&home, &[]);
+    let port = server.port;
+    let host = format!("localhost:{port}");
+    let origin = format!("http://localhost:{port}");
+    let json = ("Content-Type", "application/json");
+    let url = "/api/repos/alpha/review";
+    let put = |headers: &[(&str, &str)], body: &[u8]| send(port, "PUT", url, &host, headers, body);
+
+    let none = get(&server, url);
+    assert_eq!((none.status, none.json()), (200, serde_json::json!({})));
+    assert_eq!(none.header("content-type"), Some("application/json"));
+
+    let saved = put(
+        &[json, ("Origin", &origin)],
+        br#"{"marks":{"a":1},"note":"x"}"#,
+    );
+    assert_eq!(saved.status, 204);
+    assert!(saved.body.is_empty());
+    assert_eq!(
+        get(&server, url).json(),
+        serde_json::json!({ "marks": { "a": 1 }, "note": "x" })
+    );
+    let on_disk = home.path().join("viewer/data/alpha/review.json");
+    assert!(on_disk.is_file());
+
+    // A write must name its origin, even from a program.
+    let refused = put(&[json], br#"{"marks":{"z":1}}"#);
+    assert_eq!(
+        (refused.status, error_of(&refused).as_str()),
+        (403, "refused: not from this page")
+    );
+    let own = [json, ("Origin", origin.as_str())];
+    assert_eq!(put(&own, br#"{"marks":{}}"#).status, 204);
+    assert_eq!(get(&server, url).json(), serde_json::json!({ "marks": {} }));
+
+    let refused = put(
+        &[("Content-Type", "text/plain"), ("Origin", &origin)],
+        b"{}",
+    );
+    assert_eq!(
+        (refused.status, error_of(&refused).as_str()),
+        (415, "refused: the body must be application/json")
+    );
+    let refused = put(&own, b"not json");
+    assert_eq!(
+        (refused.status, error_of(&refused).as_str()),
+        (400, "refused: the body is not JSON")
+    );
+    let refused = put(&own, b"[1]");
+    assert_eq!(refused.status, 400);
+    let refused = put(&[json, ("Origin", "https://evil.example")], b"{}");
+    assert_eq!(
+        (refused.status, error_of(&refused).as_str()),
+        (403, "refused: not from this page")
+    );
+    let refused = put(&[json, ("Sec-Fetch-Site", "cross-site")], b"{}");
+    assert_eq!(refused.status, 403);
+    let big = format!("{{\"a\":\"{}\"}}", "x".repeat(1 << 20));
+    assert_eq!(put(&own, big.as_bytes()).status, 413);
+    // None of the refusals changed the state.
+    assert_eq!(get(&server, url).json(), serde_json::json!({ "marks": {} }));
+
+    // A repository not synced yet has no state to keep; an unknown one does not exist.
+    let beta = send(port, "PUT", "/api/repos/beta/review", &host, &own, b"{}");
+    assert_eq!(beta.status, 404);
+    assert_eq!(
+        get(&server, "/api/repos/beta/review").json(),
+        serde_json::json!({})
+    );
+    let nope = send(port, "PUT", "/api/repos/nope/review", &host, &own, b"{}");
+    assert_eq!(nope.status, 404);
+    assert!(!home.path().join("viewer/data/beta").exists());
+    let left: Vec<_> = std::fs::read_dir(home.path().join("viewer/data/alpha"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(left.iter().all(|n| !n.ends_with(".tmp")), "{left:?}");
+}
+
+#[test]
+fn only_the_right_methods_are_answered() {
+    let home = make_home("serve-methods");
+    let server = start(&home, &[]);
+    let port = server.port;
+    let host = format!("localhost:{port}");
+    let origin = format!("http://localhost:{port}");
+    for (method, path) in [
+        ("DELETE", "/api/repos"),
+        ("PUT", "/api/repos/alpha"),
+        ("POST", "/api/repos/alpha"),
+        ("PATCH", "/api/platforms"),
+        ("GET", "/api/platforms/lab"),
+        ("GET", "/api/sync"),
+        ("POST", "/api/sync/events"),
+        ("PUT", "/api/repos/alpha/branches"),
+        ("POST", "/api/repos/alpha/branches/feat-x/graph"),
+        ("PUT", "/api/repos/alpha/project/graph"),
+        ("DELETE", "/api/repos/alpha/review"),
+        ("POST", "/api/repos/alpha/review"),
+    ] {
+        let reply = call(port, method, path, &host, &[("Origin", &origin)]);
+        assert_eq!(reply.status, 405, "{method} {path}");
+    }
+    // The same-origin rule of /api/ still holds on the new routes.
+    for path in [
+        "/api/repos",
+        "/api/repos/alpha/branches",
+        "/api/repos/alpha/review",
+    ] {
+        let reply = call(
+            port,
+            "GET",
+            path,
+            &host,
+            &[("Sec-Fetch-Site", "cross-site")],
+        );
+        assert_eq!(reply.status, 403, "{path}");
+    }
+}
+
+/// Sends a write from the service's own page with a JSON body.
+fn write_json(server: &Server, method: &str, path: &str, body: &Value) -> Reply {
+    let origin = format!("http://localhost:{}", server.port);
+    send(
+        server.port,
+        method,
+        path,
+        &format!("localhost:{}", server.port),
+        &[("Content-Type", "application/json"), ("Origin", &origin)],
+        body.to_string().as_bytes(),
+    )
+}
+
+/// How long following a whole sync may take.
+const SYNC_LIMIT: Duration = Duration::from_secs(180);
+
+/// Follows `GET /api/sync/events` to its end and returns its lines; fails if it takes longer than
+/// [`SYNC_LIMIT`] or the answer is not a stream of JSON lines.
+fn follow_events(port: u16) -> Vec<String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connects");
+    stream.set_read_timeout(Some(LIMIT)).unwrap();
+    stream.set_write_timeout(Some(LIMIT)).unwrap();
+    let request = format!(
+        "GET /api/sync/events HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).expect("sends");
+    let started = Instant::now();
+    let mut data = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        assert!(
+            started.elapsed() < SYNC_LIMIT,
+            "the sync did not end in time"
+        );
+        if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&data[..end]).to_ascii_lowercase();
+            assert!(head.starts_with("http/1.1 200"), "{head}");
+            assert!(
+                head.contains("content-type: application/x-ndjson"),
+                "{head}"
+            );
+            assert!(head.contains("transfer-encoding: chunked"), "{head}");
+            assert!(head.contains("cache-control: no-store"), "{head}");
+            assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+            if let Some(body) = unchunk(&data[end + 4..]) {
+                let text = String::from_utf8(body).expect("UTF-8");
+                assert!(text.ends_with('\n'), "{text}");
+                return text.lines().map(str::to_string).collect();
+            }
+        }
+        let read = stream
+            .read(&mut chunk)
+            .expect("reads within the time limit");
+        assert!(read > 0, "the connection closed before the last chunk");
+        data.extend_from_slice(&chunk[..read]);
+    }
+}
+
+/// The body of a chunked answer, once its last chunk has come.
+fn unchunk(mut data: &[u8]) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    loop {
+        let line_end = data.windows(2).position(|w| w == b"\r\n")?;
+        let size = usize::from_str_radix(std::str::from_utf8(&data[..line_end]).ok()?, 16)
+            .expect("a chunk size");
+        let rest = &data[line_end + 2..];
+        if size == 0 {
+            return rest.starts_with(b"\r\n").then_some(body);
+        }
+        if rest.len() < size + 2 {
+            return None;
+        }
+        body.extend_from_slice(&rest[..size]);
+        data = &rest[size + 2..];
+    }
+}
+
+fn events_of(lines: &[String]) -> Vec<Value> {
+    lines
+        .iter()
+        .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
+        .collect()
+}
+
+/// The event names and steps of a sync, the part that is the same each time.
+fn outline(events: &[Value]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e["event"] != "mr")
+        .map(|e| match e["step"].as_str() {
+            Some(step) => format!("step {step}"),
+            None => e["event"].as_str().unwrap_or("?").to_string(),
+        })
+        .collect()
+}
+
+const LIB: &str = "//! Tiny.\n\n/// Counts.\npub fn count(x: usize) -> usize {\n    x\n}\n";
+
+const LIB_GUARD: &str = "//! Tiny.\n\n/// Counts.\npub fn count(x: usize) -> usize {\n    if x > 1 {\n        x\n    } else {\n        0\n    }\n}\n";
+
+/// A repository with `main` and one branch `fix`, made the way `tests/repositories.rs` does.
+fn make_source(repo: &std::path::Path) {
+    git(repo, &["init", "-q", "-b", "main"]);
+    write(
+        repo,
+        "Cargo.toml",
+        "[package]\nname = \"tiny\"\nversion = \"0.1.0\"\n",
+    );
+    write(repo, "src/lib.rs", LIB);
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "first"]);
+    git(repo, &["checkout", "-q", "-b", "fix"]);
+    write(repo, "src/lib.rs", LIB_GUARD);
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "Guard"]);
+    git(repo, &["checkout", "-q", "main"]);
+}
+
+#[test]
+fn configures_and_syncs_a_local_repository() {
+    if !git_available() {
+        eprintln!("git is not available; skipping");
+        return;
+    }
+    let sources = TempDir::new("serve-flow-source");
+    let source = sources.path().join("alpha");
+    std::fs::create_dir_all(&source).unwrap();
+    make_source(&source);
+    let source = source.to_str().unwrap().to_string();
+    let home = TempDir::new("serve-flow");
+    let server = start(&home, &[]);
+    use serde_json::json;
+
+    // Before any sync there is nothing to follow.
+    assert_eq!(follow_events(server.port), [r#"{"event":"idle"}"#]);
+
+    let platform = write_json(
+        &server,
+        "POST",
+        "/api/platforms",
+        &json!({ "name": "plain", "kind": "git" }),
+    );
+    assert_eq!(platform.status, 200, "{:?}", platform.json());
+    assert_eq!(platform.json()["platform"]["kind"], "git");
+    let added = write_json(
+        &server,
+        "POST",
+        "/api/repos",
+        &json!({ "name": "alpha", "source": source, "platform": "plain" }),
+    );
+    assert_eq!(added.status, 200, "{:?}", added.json());
+    assert_eq!(added.json()["ok"], true);
+    assert_eq!(added.json()["repo"]["sourceKind"], "path");
+
+    let listed = get(&server, "/api/repos").json();
+    assert_eq!(listed["repos"][0]["name"], "alpha");
+    assert_eq!(listed["repos"][0]["settings"]["platform"], "plain");
+    let platforms = get(&server, "/api/platforms").json();
+    assert_eq!(platforms["platforms"][0]["name"], "plain");
+
+    let edited = write_json(
+        &server,
+        "PATCH",
+        "/api/repos/alpha",
+        &json!({ "target": "main" }),
+    );
+    assert_eq!(edited.json()["repo"]["target"], "main");
+    let disabled = write_json(
+        &server,
+        "PATCH",
+        "/api/repos/alpha",
+        &json!({ "enabled": false }),
+    );
+    assert_eq!(disabled.json()["repo"]["enabled"], false);
+    assert_eq!(
+        get(&server, "/api/repos").json()["repos"][0]["enabled"],
+        false
+    );
+    let enabled = write_json(
+        &server,
+        "PATCH",
+        "/api/repos/alpha",
+        &json!({ "enabled": true }),
+    );
+    assert_eq!(enabled.json()["repo"]["enabled"], true);
+
+    // The refusals change nothing.
+    let refusals = [
+        (
+            "POST",
+            "/api/repos",
+            json!({ "name": "beta", "source": source, "x": 1 }),
+            400,
+            "unknown field: x",
+        ),
+        (
+            "POST",
+            "/api/repos",
+            json!({ "name": "Beta", "source": source }),
+            400,
+            "`Beta` is not a valid name: use lower-case letters, digits, `-` and `_`",
+        ),
+        (
+            "POST",
+            "/api/repos",
+            json!({ "name": "beta" }),
+            400,
+            "source is needed",
+        ),
+        (
+            "POST",
+            "/api/repos",
+            json!({ "name": "alpha", "source": source }),
+            400,
+            "there is already a repository called `alpha`",
+        ),
+        (
+            "PATCH",
+            "/api/repos/alpha",
+            json!({ "target": "dev", "clear": ["target"] }),
+            400,
+            "target is both set and cleared",
+        ),
+        (
+            "POST",
+            "/api/platforms",
+            json!({ "name": "plain", "kind": "git" }),
+            400,
+            "there is already a platform called `plain`",
+        ),
+    ];
+    for (method, path, body, status, error) in refusals {
+        let reply = write_json(&server, method, path, &body);
+        assert_eq!(
+            (reply.status, error_of(&reply).as_str()),
+            (status, error),
+            "{body}"
+        );
+    }
+    let used = call(
+        server.port,
+        "DELETE",
+        "/api/platforms/plain",
+        &format!("localhost:{}", server.port),
+        &[("Origin", &format!("http://localhost:{}", server.port))],
+    );
+    assert_eq!(used.status, 400);
+    assert!(
+        error_of(&used).contains("is used by alpha"),
+        "{}",
+        error_of(&used)
+    );
+    let host = format!("localhost:{}", server.port);
+    let body = json!({ "name": "beta", "source": source }).to_string();
+    let other = send(
+        server.port,
+        "POST",
+        "/api/repos",
+        &host,
+        &[
+            ("Content-Type", "application/json"),
+            ("Origin", "https://evil.example"),
+        ],
+        body.as_bytes(),
+    );
+    assert_eq!(
+        (other.status, error_of(&other).as_str()),
+        (403, "refused: not from this page")
+    );
+    let no_origin = send(
+        server.port,
+        "POST",
+        "/api/sync",
+        &host,
+        &[("Content-Type", "application/json")],
+        b"{}",
+    );
+    assert_eq!(no_origin.status, 403);
+    let origin = format!("http://localhost:{}", server.port);
+    let wrong_type = send(
+        server.port,
+        "POST",
+        "/api/repos",
+        &host,
+        &[("Content-Type", "text/plain"), ("Origin", &origin)],
+        body.as_bytes(),
+    );
+    assert_eq!(wrong_type.status, 415);
+    let listed = get(&server, "/api/repos").json();
+    assert_eq!(listed["repos"].as_array().unwrap().len(), 1);
+
+    // The sync: started at once, followed to its end.
+    let started = write_json(&server, "POST", "/api/sync", &json!({}));
+    assert_eq!(
+        (started.status, started.json()),
+        (202, json!({ "ok": true }))
+    );
+    let lines = follow_events(server.port);
+    let events = events_of(&lines);
+    assert_eq!(events[0], json!({ "event": "start", "repos": ["alpha"] }));
+    assert_eq!(
+        outline(&events),
+        [
+            "start",
+            "step fetch",
+            "step list",
+            "step build",
+            "step project",
+            "note",
+            "step layout",
+            "done",
+            "end",
+            "exit"
+        ],
+        "{lines:#?}"
+    );
+    let done = &events[events.len() - 3];
+    assert_eq!(done["outcome"], "ok", "{done}");
+    assert_eq!(done["open"], 1);
+    assert!(
+        done["layout"].as_str().unwrap().starts_with("skipped"),
+        "{done}"
+    );
+    assert_eq!(
+        events[events.len() - 2],
+        json!({ "event": "end", "ok": 1, "failed": 0 })
+    );
+    assert_eq!(lines.last().unwrap(), r#"{"event":"exit","code":0}"#);
+    assert_eq!(get(&server, "/api/status").json()["sync"]["running"], false);
+
+    // What it built is served.
+    let branches = get(&server, "/api/repos/alpha/branches").json();
+    assert_eq!(branches["target"]["ref"], "main");
+    assert_eq!(branches["mrs"][0]["id"], "fix");
+    let graph = get(&server, "/api/repos/alpha/branches/fix/graph");
+    assert_eq!(graph.status, 200);
+    assert!(!graph.json()["nodes"].as_array().unwrap().is_empty());
+    let project = get(&server, "/api/repos/alpha/project/graph");
+    assert_eq!(project.status, 200);
+    assert_eq!(project.json()["repo"], "alpha");
+
+    let kept_dir = home.path().join("viewer/data/alpha/compare");
+    compares_on_request(&server, &branches, &graph, &kept_dir);
+
+    // Coming back gets the same lines.
+    assert_eq!(follow_events(server.port), lines);
+
+    // The command line prints lines of the same form.
+    let printed = shape(&["--home", home.path().to_str().unwrap(), "sync", "--json"])
+        .current_dir(home.path())
+        .output()
+        .expect("shape sync runs");
+    assert!(printed.status.success());
+    let printed: Vec<String> = String::from_utf8(printed.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let mut served = outline(&events);
+    served.pop();
+    assert_eq!(outline(&events_of(&printed)), served);
+    assert_eq!(printed[0], lines[0]);
+
+    // Removed with its files.
+    let removed = call(
+        server.port,
+        "DELETE",
+        "/api/repos/alpha?purge=true",
+        &host,
+        &[("Origin", &origin)],
+    );
+    assert_eq!(removed.status, 200, "{:?}", removed.json());
+    assert_eq!(
+        removed.json()["removed"],
+        json!(["repos/alpha.git", "viewer/data/alpha"])
+    );
+    assert!(!home.path().join("repos/alpha.git").exists());
+    assert!(!home.path().join("viewer/data/alpha").exists());
+    assert!(!kept_dir.exists());
+    assert!(get(&server, "/api/repos").json()["repos"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let gone = call(
+        server.port,
+        "DELETE",
+        "/api/platforms/plain",
+        &host,
+        &[("Origin", &origin)],
+    );
+    assert_eq!(gone.status, 200);
+}
+
+/// The files of the folder of the kept comparisons, sorted, with their modification times.
+fn kept_files(dir: &std::path::Path) -> Vec<(String, std::time::SystemTime)> {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .expect("the folder of the comparisons")
+        .map(|e| {
+            let e = e.unwrap();
+            let modified = e.metadata().unwrap().modified().unwrap();
+            (e.file_name().to_string_lossy().into_owned(), modified)
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// After the sync of `alpha` (the branch `fix` on `main`), whose index is `branches` and whose
+/// synced graph of `fix` is `synced`: comparisons on request, kept in `kept_dir`.
+fn compares_on_request(
+    server: &Server,
+    branches: &Value,
+    synced: &Reply,
+    kept_dir: &std::path::Path,
+) {
+    let url = |query: &str| format!("/api/repos/alpha/compare?{query}");
+    let by_names = get(server, &url("base=main&head=fix"));
+    assert_eq!(
+        by_names.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&by_names.body)
+    );
+    assert_eq!(by_names.header("content-type"), Some("application/json"));
+    assert_safety_headers(&by_names);
+    let graph = by_names.json();
+    let target = branches["target"]["commit"].as_str().unwrap();
+    let base = branches["mrs"][0]["base"].as_str().unwrap();
+    let head = branches["mrs"][0]["head"].as_str().unwrap();
+    assert!(graph["base"].is_object() && graph["head"].is_object());
+    assert_eq!(graph["base"]["ref"], base);
+    assert_eq!(graph["head"]["ref"], head);
+    assert!(!graph["nodes"].as_array().unwrap().is_empty());
+    // The graph sync wrote for the branch, but for the names of its two sides.
+    let (mut ours, mut theirs) = (graph.clone(), synced.json());
+    for side in ["base", "head"] {
+        ours[side]["ref"] = Value::Null;
+        theirs[side]["ref"] = Value::Null;
+    }
+    assert_eq!(ours, theirs);
+    let kept = kept_files(kept_dir);
+    assert_eq!(
+        kept.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        [format!("{base}-{head}.v{}.rust.json", graph["version"])]
+    );
+
+    // The same two commits, by full or short ids or by name again: the same bytes, read from
+    // the kept file, which is not written again.
+    for query in [
+        format!("base={target}&head={head}"),
+        format!("head={}&base={}", &head[..12], &target[..7]),
+        "base=main&head=fix".to_string(),
+    ] {
+        let again = get(server, &url(&query));
+        assert_eq!(again.status, 200, "{query}");
+        assert_eq!(again.body, by_names.body, "{query}");
+    }
+    assert_eq!(kept_files(kept_dir), kept);
+
+    for (query, side) in [
+        ("base=nope&head=fix", "base"),
+        ("base=main&head=deadbeef", "head"),
+        ("base=main&head=origin%2Ffix", "head"),
+        ("base=main&head=refs%2Fheads%2Ffix", "head"),
+    ] {
+        let reply = get(server, &url(query));
+        assert_eq!(
+            (reply.status, error_of(&reply)),
+            (
+                404,
+                format!("{side} names no branch or commit of this repository")
+            ),
+            "{query}"
+        );
+    }
+    for query in [
+        "base=-x&head=fix",
+        "base=main&head=a..b",
+        "base=HEAD~1&head=fix",
+        "base=x:y&head=fix",
+        "base=main&head=fix%5E",
+        "base=&head=fix",
+        "head=fix",
+        "base=main",
+        "base=main&head=fix&extra=1",
+        "",
+    ] {
+        let reply = get(server, &url(query));
+        assert_eq!(reply.status, 400, "{query}");
+    }
+    assert_eq!(get(server, "/api/repos/alpha/compare").status, 400);
+
+    // The kept file is reached by no other route.
+    let name = kept[0].0.as_str();
+    let stem = name.trim_end_matches(".json");
+    for id in [
+        name.to_string(),
+        stem.to_string(),
+        "compare".to_string(),
+        format!("compare%2F{stem}"),
+        format!("compare%2F{name}"),
+        format!("compare%5C{stem}"),
+        format!("..%2Fcompare%2F{stem}"),
+        "fix%2F..%2Fcompare".to_string(),
+    ] {
+        let reply = get(server, &format!("/api/repos/alpha/branches/{id}/graph"));
+        assert!(
+            reply.status == 400 || reply.status == 404,
+            "{id}: {}",
+            reply.status
+        );
+        assert_ne!(reply.body, by_names.body, "{id}");
+    }
+    assert_eq!(kept_files(kept_dir), kept);
+}
+
+#[test]
+fn a_comparison_needs_a_synced_repository() {
+    let home = make_home("serve-compare");
+    let server = start(&home, &[]);
+    let never = get(&server, "/api/repos/alpha/compare?base=main&head=feat%2Fx");
+    assert_eq!(
+        (never.status, error_of(&never).as_str()),
+        (
+            409,
+            "this repository has not been synced yet: there is nothing to compare"
+        )
+    );
+    let unknown = get(&server, "/api/repos/nope/compare?base=main&head=x");
+    assert_eq!(
+        (unknown.status, error_of(&unknown).as_str()),
+        (404, "no such repository")
+    );
+    let refused = get(&server, "/api/repos/alpha/compare?base=-x&head=main");
+    assert_eq!(refused.status, 400);
+    let host = format!("localhost:{}", server.port);
+    let cross = call(
+        server.port,
+        "GET",
+        "/api/repos/alpha/compare?base=main&head=x",
+        &host,
+        &[("Sec-Fetch-Site", "cross-site")],
+    );
+    assert_eq!(cross.status, 403);
+    let origin = format!("http://localhost:{}", server.port);
+    let post = call(
+        server.port,
+        "POST",
+        "/api/repos/alpha/compare?base=main&head=x",
+        &host,
+        &[("Origin", &origin)],
+    );
+    assert_eq!(post.status, 405);
+    assert!(!home.path().join("viewer/data/alpha/compare").exists());
+}
+
+#[test]
+fn never_answers_with_a_token() {
+    let home = TempDir::new("serve-token");
+    let secret = "token-value-that-must-not-leak";
+    let server = start_with(&home, &[], &[("SHAPE_TEST_SERVE_TOKEN", secret)]);
+    let added = write_json(
+        &server,
+        "POST",
+        "/api/platforms",
+        &serde_json::json!({ "name": "hub", "kind": "github", "tokenEnv": "SHAPE_TEST_SERVE_TOKEN", "cli": false }),
+    );
+    assert_eq!(added.status, 200);
+    let repo = write_json(
+        &server,
+        "POST",
+        "/api/repos",
+        &serde_json::json!({ "name": "r", "source": "https://github.com/o/r.git", "platform": "hub" }),
+    );
+    assert_eq!(repo.status, 200);
+    let listed = get(&server, "/api/platforms");
+    assert_eq!(listed.json()["platforms"][0]["tokenSet"], true);
+    assert_eq!(
+        listed.json()["platforms"][0]["tokenEnv"],
+        "SHAPE_TEST_SERVE_TOKEN"
+    );
+    for reply in [
+        added,
+        repo,
+        listed,
+        get(&server, "/api/repos"),
+        get(&server, "/api/status"),
+    ] {
+        assert!(!String::from_utf8_lossy(&reply.body).contains(secret));
+    }
+    let settings = std::fs::read_to_string(home.path().join("shape.toml")).unwrap();
+    assert!(!settings.contains(secret));
+}
+
+#[test]
+fn changes_sent_together_are_all_kept() {
+    let home = TempDir::new("serve-together");
+    let server = start(&home, &[]);
+    let port = server.port;
+    let threads: Vec<_> = (0..8)
+        .map(|i| {
+            std::thread::spawn(move || {
+                let body = serde_json::json!({ "name": format!("r{i}"), "source": format!("https://example.com/o/r{i}.git") });
+                let origin = format!("http://localhost:{port}");
+                send(
+                    port,
+                    "POST",
+                    "/api/repos",
+                    &format!("localhost:{port}"),
+                    &[("Content-Type", "application/json"), ("Origin", &origin)],
+                    body.to_string().as_bytes(),
+                )
+                .status
+            })
+        })
+        .collect();
+    for thread in threads {
+        assert_eq!(thread.join().unwrap(), 200);
+    }
+    let listed = get(&server, "/api/repos").json();
+    assert_eq!(listed["repos"].as_array().unwrap().len(), 8);
+    let settings = std::fs::read_to_string(home.path().join("shape.toml")).unwrap();
+    assert_eq!(settings.matches("[[repo]]").count(), 8);
+}

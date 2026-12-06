@@ -1,0 +1,30 @@
+[package]
+name = "shape"
+version = "0.1.0"
+edition = "2021"
+description = "Reads a Java or Rust repository at two git commits and writes a JSON graph of its shape and what changed."
+
+[lib]
+name = "shape"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shape"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.23.1"
+# clap is kept on 4.5.x so that Cargo.lock uses windows-sys 0.59: newer versions need `dlltool`,
+# which this machine does not have (no C toolchain). `cargo update` may undo this; see Cargo.lock.
+clap = { version = "~4.5", features = ["derive"] }
+# getrandom is kept on 0.2.x, and rsa has its default `getrandom` feature off (it pulls getrandom 0.4):
+# 0.4 needs `dlltool` on this machine (raw-dylib). Signature checking needs no random numbers.
+getrandom = "~0.2"
+roxmltree = "0.20"
+rsa = { version = "0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.3"
+tiny_http = { version = "0.12.0", default-features = false }
+toml = "0.8"

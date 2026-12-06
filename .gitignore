@@ -1,0 +1,20 @@
+# Rust build output
+/target/
+
+# Graph files generated from other repositories
+/viewer/data/
+
+# Build-time tools for the mock-up pages
+node_modules/
+
+# `shape` settings, and the mirrors `shape sync` keeps (see docs/repositories.md)
+/shape.toml
+/shape.toml.tmp
+/repos/
+
+# Docker: secrets, platform tokens, and the default folders for keys and local clones
+/.env
+/tokens.env
+/docker/ssh/
+/docker/sources/
+/docker/ca/*.crt

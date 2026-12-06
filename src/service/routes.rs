@@ -1,0 +1,579 @@
+//! The endpoints: which function answers which method and path. A route reads what it needs
+//! from the shared [`Context`] and returns an [`Answer`]; the checks every request goes through
+//! are already done by [`crate::service::http::Incoming::accept`].
+
+mod compare;
+mod fields;
+mod repos;
+mod review;
+mod settings;
+mod sync;
+
+use crate::service::http::{plain_name, Answer, Incoming};
+use crate::service::Context;
+use serde_json::json;
+
+/// The refusal of a route kept for admins, to an account that is not one.
+pub const NOT_ADMIN: &str = "refused: your account may not change the settings";
+
+/// An endpoint under `/api/`, with the names its path holds.
+#[derive(Debug, PartialEq, Eq)]
+enum Route<'a> {
+    Status,
+    Repos,
+    Repo(&'a str),
+    Branches(&'a str),
+    BranchGraph(&'a str, &'a str),
+    ProjectGraph(&'a str),
+    Compare(&'a str),
+    Review(&'a str),
+    Platforms,
+    Platform(&'a str),
+    Sync,
+    SyncEvents,
+}
+
+impl Route<'_> {
+    /// Whether the route, with this method, is kept for admins: every change of the settings,
+    /// the platforms, and the sync.
+    fn admin_only(&self, method: &str) -> bool {
+        match self {
+            Route::Repos => method != "GET",
+            Route::Repo(_)
+            | Route::Platforms
+            | Route::Platform(_)
+            | Route::Sync
+            | Route::SyncEvents => true,
+            Route::Status
+            | Route::Branches(_)
+            | Route::BranchGraph(..)
+            | Route::ProjectGraph(_)
+            | Route::Compare(_)
+            | Route::Review(_) => false,
+        }
+    }
+}
+
+/// What a path under `/api/` is.
+#[derive(Debug, PartialEq, Eq)]
+enum Parsed<'a> {
+    Route(Route<'a>),
+    /// It has the shape of an endpoint, but a name in it is not a plain name.
+    BadName,
+    Unknown,
+}
+
+/// Matches a path under `/api/` (the part after it) to an endpoint. Every name taken from the
+/// path must be a plain name.
+fn parse(route: &str) -> Parsed<'_> {
+    let segments: Vec<&str> = route.split('/').collect();
+    let found = match segments.as_slice() {
+        ["status"] => Route::Status,
+        ["repos"] => Route::Repos,
+        ["repos", name] => Route::Repo(name),
+        ["repos", name, "branches"] => Route::Branches(name),
+        ["repos", name, "branches", id, "graph"] => Route::BranchGraph(name, id),
+        ["repos", name, "project", "graph"] => Route::ProjectGraph(name),
+        ["repos", name, "compare"] => Route::Compare(name),
+        ["repos", name, "review"] => Route::Review(name),
+        ["platforms"] => Route::Platforms,
+        ["platforms", name] => Route::Platform(name),
+        ["sync"] => Route::Sync,
+        ["sync", "events"] => Route::SyncEvents,
+        _ => return Parsed::Unknown,
+    };
+    let names: &[&str] = match &found {
+        Route::Repo(n)
+        | Route::Branches(n)
+        | Route::ProjectGraph(n)
+        | Route::Compare(n)
+        | Route::Review(n)
+        | Route::Platform(n) => &[n],
+        Route::BranchGraph(n, i) => &[n, i],
+        Route::Status | Route::Repos | Route::Platforms | Route::Sync | Route::SyncEvents => &[],
+    };
+    if names.iter().all(|n| plain_name(n)) {
+        Parsed::Route(found)
+    } else {
+        Parsed::BadName
+    }
+}
+
+/// Answers one accepted request.
+pub fn handle(ctx: &Context, request: &mut Incoming) -> Answer {
+    if let Some(route) = request.path.strip_prefix("/api/") {
+        let route = route.to_string();
+        return api(ctx, request, &route);
+    }
+    if request.method != "GET" {
+        return Answer::text(405, "method not allowed");
+    }
+    match request.path.as_str() {
+        "/" => match ctx.page.html() {
+            Some(html) => Answer::html(html),
+            None => Answer::text(404, "no page"),
+        },
+        _ => Answer::text(404, "not found"),
+    }
+}
+
+/// The endpoints under `/api/`: called only from the service's own page or by a program, and a
+/// write always from the page.
+fn api(ctx: &Context, request: &mut Incoming, route: &str) -> Answer {
+    if !ctx.allowed.same_origin(request, request.method != "GET") {
+        return Answer::error(403, "refused: not from this page");
+    }
+    let found = match parse(route) {
+        Parsed::Route(found) => found,
+        Parsed::BadName => return Answer::error(400, "bad name in the path"),
+        Parsed::Unknown => return Answer::error(404, "no such route"),
+    };
+    // Until sign-in exists there is no user: nobody is held back from the settings, and the
+    // review state is the shared one. With sign-in, the user's account id and role come here.
+    let (admin, account): (bool, Option<&str>) = (true, None);
+    dispatch(ctx, request, found, admin, account)
+}
+
+/// The one check of the routes kept for admins: refused unless `admin`.
+fn admin_check(admin: bool) -> Result<(), Answer> {
+    if admin {
+        Ok(())
+    } else {
+        Err(Answer::error(403, NOT_ADMIN))
+    }
+}
+
+/// Calls the function of the route for the request's method, for an account that is `admin` or
+/// not, called `account` (none without sign-in).
+fn dispatch(
+    ctx: &Context,
+    request: &mut Incoming,
+    found: Route,
+    admin: bool,
+    account: Option<&str>,
+) -> Answer {
+    let method = request.method.clone();
+    if found.admin_only(&method) {
+        if let Err(refused) = admin_check(admin) {
+            return refused;
+        }
+    }
+    match (method.as_str(), found) {
+        (_, Route::Review(name)) => review::review(ctx, request, name, account),
+        ("GET", Route::Status) => status(ctx),
+        ("GET", Route::Repos) => repos::list(ctx, admin),
+        ("POST", Route::Repos) => settings::add_repo(ctx, request),
+        ("PATCH", Route::Repo(name)) => settings::set_repo(ctx, request, name),
+        ("DELETE", Route::Repo(name)) => settings::remove_repo(ctx, request, name),
+        ("GET", Route::Branches(name)) => repos::branches(ctx, name),
+        ("GET", Route::BranchGraph(name, id)) => repos::branch_graph(ctx, name, id),
+        ("GET", Route::ProjectGraph(name)) => repos::project_graph(ctx, name),
+        ("GET", Route::Compare(name)) => compare::compare(ctx, request, name),
+        ("GET", Route::Platforms) => settings::list_platforms(ctx),
+        ("POST", Route::Platforms) => settings::add_platform(ctx, request),
+        ("DELETE", Route::Platform(name)) => settings::remove_platform(ctx, name),
+        ("POST", Route::Sync) => sync::start(ctx, request),
+        ("GET", Route::SyncEvents) => sync::events(ctx),
+        _ => Answer::error(405, "method not allowed"),
+    }
+}
+
+/// `GET /api/status`: the service answers, and whether a sync runs. `shape` names what runs the
+/// settings and the sync: the service itself (the page warns only when it is `cargo`).
+fn status(ctx: &Context) -> Answer {
+    let running = ctx.jobs.running();
+    Answer::json(
+        200,
+        &json!({ "ok": true, "shape": "serve", "sync": { "running": running } }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::page::Page;
+    use crate::service::store::TestDir;
+    use serde_json::Value;
+    use std::io::Read;
+
+    fn ask(method: &str, url: &str, headers: &[(&str, &str)]) -> Answer {
+        let ctx = Context::new(".".into(), 8777, None, Page::Built).unwrap();
+        let mut all = vec![("Host".to_string(), "127.0.0.1:8777".to_string())];
+        all.extend(headers.iter().map(|(n, v)| (n.to_string(), v.to_string())));
+        let mut body: &[u8] = b"";
+        let mut request = Incoming::accept(&ctx.allowed, method, url, all, &mut body).unwrap();
+        handle(&ctx, &mut request)
+    }
+
+    fn error(answer: &Answer) -> String {
+        let v: Value = serde_json::from_slice(&answer.body).unwrap();
+        v["error"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn the_page_and_the_status() {
+        let page = ask("GET", "/", &[]);
+        assert_eq!(
+            (page.status, page.content_type),
+            (200, "text/html; charset=utf-8")
+        );
+        let status = ask("GET", "/api/status", &[]);
+        let v: Value = serde_json::from_slice(&status.body).unwrap();
+        assert_eq!(
+            v,
+            json!({ "ok": true, "shape": "serve", "sync": { "running": false } })
+        );
+    }
+
+    #[test]
+    fn paths_are_matched_to_endpoints() {
+        use Parsed::{BadName, Route as R, Unknown};
+        assert_eq!(parse("status"), R(Route::Status));
+        assert_eq!(parse("repos"), R(Route::Repos));
+        assert_eq!(parse("repos/a/branches"), R(Route::Branches("a")));
+        assert_eq!(
+            parse("repos/a/branches/b-1/graph"),
+            R(Route::BranchGraph("a", "b-1"))
+        );
+        assert_eq!(parse("repos/a/project/graph"), R(Route::ProjectGraph("a")));
+        assert_eq!(parse("repos/a/compare"), R(Route::Compare("a")));
+        assert_eq!(parse("repos/../compare"), BadName);
+        assert_eq!(parse("repos/a.b/review"), R(Route::Review("a.b")));
+        assert_eq!(parse("repos/a"), R(Route::Repo("a")));
+        assert_eq!(parse("platforms"), R(Route::Platforms));
+        assert_eq!(parse("platforms/lab"), R(Route::Platform("lab")));
+        assert_eq!(parse("sync"), R(Route::Sync));
+        assert_eq!(parse("sync/events"), R(Route::SyncEvents));
+        for unknown in [
+            "",
+            "repos/a/",
+            "platforms/a/b",
+            "sync/x",
+            "sync/events/x",
+            "repos/a/branches/",
+            "repos/a/branches/b",
+            "repos/a/project",
+            "repos/a/review/x",
+            "repos/a/compare/x",
+            "nothing",
+            "status/x",
+            "repos//review",
+        ] {
+            let expected = if unknown == "repos//review" {
+                BadName
+            } else {
+                Unknown
+            };
+            assert_eq!(parse(unknown), expected, "{unknown}");
+        }
+        for bad in [
+            "repos/../branches",
+            "repos/.hidden/review",
+            "repos/a/branches/../graph",
+            "repos/a/branches/.x/graph",
+            "repos/a b/project/graph",
+            r"repos/a\b/review",
+            "repos/./review",
+            "repos/",
+            "repos/..",
+            "platforms/.x",
+            "platforms/",
+        ] {
+            assert_eq!(parse(bad), BadName, "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_is_not_a_route() {
+        let unknown = ask("GET", "/api/nothing", &[]);
+        assert_eq!(
+            (unknown.status, error(&unknown).as_str()),
+            (404, "no such route")
+        );
+        assert_eq!(ask("GET", "/data/repos.json", &[]).status, 404);
+        assert_eq!(ask("POST", "/", &[]).status, 405);
+        let origin = ("Origin", "http://localhost:8777");
+        assert_eq!(ask("POST", "/api/status", &[origin]).status, 405);
+        assert_eq!(ask("POST", "/api/nothing", &[origin]).status, 404);
+    }
+
+    #[test]
+    fn the_api_answers_only_its_own_page() {
+        let cross = ask("GET", "/api/status", &[("Sec-Fetch-Site", "cross-site")]);
+        assert_eq!(
+            (cross.status, error(&cross).as_str()),
+            (403, "refused: not from this page")
+        );
+        assert_eq!(
+            ask("GET", "/api/status", &[("Origin", "https://evil.example")]).status,
+            403
+        );
+        // A write must name its origin.
+        assert_eq!(ask("POST", "/api/status", &[]).status, 403);
+    }
+
+    /// A context on a temporary home.
+    fn on(home: &TestDir) -> Context {
+        Context::new(home.0.clone(), 8777, None, Page::Built).unwrap()
+    }
+
+    /// Sends a request from the service's own page, with a JSON body, as an admin or not.
+    fn send(ctx: &Context, method: &str, url: &str, body: &str, admin: bool) -> Answer {
+        let headers = vec![
+            ("Host".to_string(), "127.0.0.1:8777".to_string()),
+            ("Origin".to_string(), "http://127.0.0.1:8777".to_string()),
+            ("Content-Type".to_string(), "application/json".to_string()),
+        ];
+        let mut bytes = body.as_bytes();
+        let mut request = Incoming::accept(&ctx.allowed, method, url, headers, &mut bytes).unwrap();
+        let route = request.path.strip_prefix("/api/").unwrap().to_string();
+        let Parsed::Route(found) = parse(&route) else {
+            panic!("not a route: {url}");
+        };
+        dispatch(ctx, &mut request, found, admin, None)
+    }
+
+    fn json_of(answer: &Answer) -> Value {
+        serde_json::from_slice(&answer.body).unwrap()
+    }
+
+    /// The whole body of a streamed answer.
+    fn streamed(answer: Answer) -> String {
+        let mut text = String::new();
+        answer.stream.unwrap().0.read_to_string(&mut text).unwrap();
+        text
+    }
+
+    const ADMIN_ROUTES: [(&str, &str); 9] = [
+        ("POST", "/api/repos"),
+        ("PATCH", "/api/repos/a"),
+        ("DELETE", "/api/repos/a"),
+        ("GET", "/api/platforms"),
+        ("POST", "/api/platforms"),
+        ("DELETE", "/api/platforms/a"),
+        ("POST", "/api/sync"),
+        ("GET", "/api/sync/events"),
+        ("PUT", "/api/platforms"),
+    ];
+
+    #[test]
+    fn only_an_admin_changes_the_settings_and_syncs() {
+        let home = TestDir::new("routes-admin");
+        let ctx = on(&home);
+        for (method, url) in ADMIN_ROUTES {
+            let refused = send(&ctx, method, url, "{}", false);
+            assert_eq!(
+                (refused.status, error(&refused).as_str()),
+                (403, NOT_ADMIN),
+                "{method} {url}"
+            );
+        }
+        assert!(!home.0.join("shape.toml").exists());
+        // The reading routes stay open.
+        for url in [
+            "/api/status",
+            "/api/repos",
+            "/api/repos/a/branches",
+            "/api/repos/a/compare?base=main&head=x",
+        ] {
+            assert_ne!(send(&ctx, "GET", url, "", false).status, 403, "{url}");
+        }
+        // And an admin gets past the check.
+        assert_eq!(send(&ctx, "GET", "/api/platforms", "", true).status, 200);
+    }
+
+    #[test]
+    fn repositories_and_platforms_are_changed_through_the_routes() {
+        let home = TestDir::new("routes-settings");
+        let ctx = on(&home);
+        let added = send(
+            &ctx,
+            "POST",
+            "/api/platforms",
+            r#"{"name":"lab","kind":"gitlab","host":"gitlab.example.com","tokenEnv":"SHAPE_TEST_ROUTES_TOKEN"}"#,
+            true,
+        );
+        assert_eq!(added.status, 200);
+        assert_eq!(
+            json_of(&added)["platform"]["tokenEnv"],
+            "SHAPE_TEST_ROUTES_TOKEN"
+        );
+        let source = "https://gitlab.example.com/team/a.git";
+        let body = format!(r#"{{"name":"a","source":"{source}","platform":"lab"}}"#);
+        let repo = send(&ctx, "POST", "/api/repos", &body, true);
+        assert_eq!(repo.status, 200, "{:?}", json_of(&repo));
+        assert_eq!(json_of(&repo)["ok"], true);
+        assert_eq!(json_of(&repo)["repo"]["resolved"]["project"], "team/a");
+        let again = send(&ctx, "POST", "/api/repos", &body, true);
+        assert_eq!(
+            (again.status, error(&again).as_str()),
+            (400, "there is already a repository called `a`")
+        );
+        let unknown = send(
+            &ctx,
+            "POST",
+            "/api/repos",
+            &format!(r#"{{"name":"b","source":"{source}","platform":"nope"}}"#),
+            true,
+        );
+        assert_eq!(
+            (unknown.status, error(&unknown).as_str()),
+            (400, "there is no platform called `nope`")
+        );
+        let changed = send(
+            &ctx,
+            "PATCH",
+            "/api/repos/a",
+            r#"{"target":"dev","enabled":false}"#,
+            true,
+        );
+        assert_eq!(changed.status, 200);
+        assert_eq!(json_of(&changed)["repo"]["target"], "dev");
+        assert_eq!(json_of(&changed)["repo"]["enabled"], false);
+        let cleared = send(
+            &ctx,
+            "PATCH",
+            "/api/repos/a",
+            r#"{"clear":["target"]}"#,
+            true,
+        );
+        assert!(json_of(&cleared)["repo"]["target"].is_null());
+        let missing = send(&ctx, "PATCH", "/api/repos/zz", "{}", true);
+        assert_eq!(
+            (missing.status, error(&missing).as_str()),
+            (400, "there is no repository called `zz`")
+        );
+        let used = send(&ctx, "DELETE", "/api/platforms/lab", "", true);
+        assert_eq!(used.status, 400);
+        assert!(error(&used).contains("used by a"), "{}", error(&used));
+        let listed = send(&ctx, "GET", "/api/platforms", "", true);
+        assert_eq!(json_of(&listed)["platforms"][0]["tokenSet"], false);
+        let bad_query = send(&ctx, "DELETE", "/api/repos/a?purge=yes", "", true);
+        assert_eq!(bad_query.status, 400);
+        let removed = send(&ctx, "DELETE", "/api/repos/a?purge=true", "", true);
+        assert_eq!(removed.status, 200);
+        assert_eq!(json_of(&removed)["removed"], json!([]));
+        assert_eq!(
+            send(&ctx, "DELETE", "/api/platforms/lab", "", true).status,
+            200
+        );
+        let bad_name = send(&ctx, "DELETE", "/api/platforms/con", "", true);
+        assert_eq!(bad_name.status, 400);
+        // No refusal names an option of the command line.
+        for answer in [again, unknown, missing, used, bad_query, bad_name] {
+            let message = error(&answer);
+            assert!(
+                !message.contains("--") && !message.contains("`shape "),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn nothing_changes_while_a_sync_runs() {
+        let home = TestDir::new("routes-busy");
+        let ctx = on(&home);
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        assert!(ctx
+            .jobs
+            .start(Box::new(move |line| {
+                line("{\"event\":\"start\",\"repos\":[]}".to_string());
+                let _ = wait.recv_timeout(std::time::Duration::from_secs(10));
+                0
+            }))
+            .unwrap());
+        assert_eq!(
+            json_of(&send(&ctx, "GET", "/api/status", "", true))["sync"]["running"],
+            true
+        );
+        let writes = [
+            (
+                "POST",
+                "/api/repos",
+                r#"{"name":"a","source":"https://example.com/o/a.git"}"#,
+            ),
+            ("PATCH", "/api/repos/a", "{}"),
+            ("DELETE", "/api/repos/a", ""),
+            ("POST", "/api/platforms", r#"{"name":"g","kind":"git"}"#),
+            ("DELETE", "/api/platforms/g", ""),
+        ];
+        for (method, url, body) in writes {
+            let refused = send(&ctx, method, url, body, true);
+            assert_eq!(
+                (refused.status, error(&refused).as_str()),
+                (409, "a sync is running: change the settings once it ends"),
+                "{method} {url}"
+            );
+        }
+        let second = send(&ctx, "POST", "/api/sync", "{}", true);
+        assert_eq!(
+            (second.status, error(&second).as_str()),
+            (409, "a sync is already running")
+        );
+        assert!(!home.0.join("shape.toml").exists());
+        go.send(()).unwrap();
+        let events = send(&ctx, "GET", "/api/sync/events", "", true);
+        assert_eq!(events.content_type, "application/x-ndjson");
+        assert_eq!(
+            streamed(events),
+            "{\"event\":\"start\",\"repos\":[]}\n{\"event\":\"exit\",\"code\":0}\n"
+        );
+        assert_eq!(
+            json_of(&send(&ctx, "GET", "/api/status", "", true))["sync"]["running"],
+            false
+        );
+    }
+
+    #[test]
+    fn a_sync_of_an_unknown_repository_is_refused_in_its_events() {
+        let home = TestDir::new("routes-sync");
+        let ctx = on(&home);
+        let idle = send(&ctx, "GET", "/api/sync/events", "", true);
+        assert_eq!(streamed(idle), "{\"event\":\"idle\"}\n");
+        for (body, expected) in [
+            (r#"{"names":"a"}"#, "names is a list of repository names"),
+            (
+                r#"{"names":["A"]}"#,
+                "`A` is not a valid name: use lower-case letters, digits, `-` and `_`",
+            ),
+            (r#"{"repos":[]}"#, "unknown field: repos"),
+        ] {
+            let refused = send(&ctx, "POST", "/api/sync", body, true);
+            assert_eq!((refused.status, error(&refused).as_str()), (400, expected));
+        }
+        let started = send(&ctx, "POST", "/api/sync", r#"{"names":["nope"]}"#, true);
+        assert_eq!(
+            (started.status, json_of(&started)),
+            (202, json!({ "ok": true }))
+        );
+        let lines = streamed(send(&ctx, "GET", "/api/sync/events", "", true));
+        assert_eq!(
+            lines,
+            "{\"error\":\"there is no repository called `nope`\",\"ok\":false}\n{\"event\":\"exit\",\"code\":1}\n"
+        );
+    }
+
+    #[test]
+    fn changes_made_together_are_all_kept() {
+        let home = TestDir::new("routes-together");
+        let ctx = std::sync::Arc::new(on(&home));
+        let threads: Vec<_> = (0..12)
+            .map(|i| {
+                let ctx = std::sync::Arc::clone(&ctx);
+                std::thread::spawn(move || {
+                    let body =
+                        format!(r#"{{"name":"r{i}","source":"https://example.com/o/r{i}.git"}}"#);
+                    send(&ctx, "POST", "/api/repos", &body, true).status
+                })
+            })
+            .collect();
+        for thread in threads {
+            assert_eq!(thread.join().unwrap(), 200);
+        }
+        let settings = crate::hosting::settings::Settings::load(&home.0).unwrap();
+        assert_eq!(settings.repos.len(), 12);
+        let listed =
+            crate::review::sync::repos_file::read(&crate::review::sync::data_dir(&home.0)).unwrap();
+        assert_eq!(listed.repos.len(), 12);
+    }
+}

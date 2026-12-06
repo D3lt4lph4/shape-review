@@ -1,0 +1,578 @@
+<title>Placed map</title>
+<style>
+  /* One screen: a map you pan and zoom; what a box shows depends on how close you are. */
+  .pm { --ground: #0b2545; --panel: #0d2b50; --line: #1f426f; --pale: #8fb4de; --text: #e6f0ff; --muted: #9db8d9;
+        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866;
+        --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+        position: relative; height: 100vh; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+        background: var(--ground); color: var(--text); font: 15px/1.4 var(--sans); }
+  .pm * { box-sizing: border-box; }
+  .pm-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; --k: 1; }
+  .pm-world svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .pm-msg { position: absolute; left: 16px; right: 16px; top: 60px; color: var(--muted); font-size: 14px; }
+
+  /* languages and modules */
+  .pm-region { position: absolute; border: max(2px, calc(1px / var(--k))) dashed var(--line); border-radius: max(10px, calc(6px / var(--k))); pointer-events: none; }
+  .pm-region b { position: absolute; left: calc(12px / var(--k)); top: calc(-24px / var(--k)); font: 500 calc(13px / var(--k)) var(--mono); color: var(--muted); white-space: nowrap; }
+  /* the parts of one module that was split, framed together */
+  .pm-region.pm-family { border-style: solid; border-color: #3d6396; } .pm-region.pm-family b { color: var(--text); font-weight: 600; }
+  .pm-mod { position: absolute; background: color-mix(in srgb, var(--panel) 70%, var(--ground)); border: max(2px, calc(1.2px / var(--k))) solid var(--pale); border-radius: max(8px, calc(5px / var(--k))); }
+  .pm-mod.ch { border-color: color-mix(in srgb, var(--changed) 60%, var(--pale)); }
+  .pm-big { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: calc(4px / var(--k)); padding: calc(8px / var(--k)); pointer-events: none; }
+  .pm-big b { font: 600 calc(17px / var(--k)) / 1.2 var(--sans); text-shadow: 0 0 calc(5px / var(--k)) var(--ground), 0 0 calc(2px / var(--k)) var(--ground); }
+  .pm-big small { font: calc(11px / var(--k)) var(--mono); text-shadow: 0 0 calc(4px / var(--k)) var(--ground); }
+  .pm-big span { font-size: calc(11.5px / var(--k)); line-height: 1.35; color: var(--muted); max-width: calc(250px / var(--k)); display: none; }
+  .pm-mod.room .pm-big span { display: block; } .pm-mod.tiny .pm-big { display: none; }
+  .pm-head { position: absolute; left: 24px; right: 24px; top: 0; display: flex; align-items: baseline; gap: calc(9px / var(--k)); white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .pm-head b { font: 600 max(30px, calc(15px / var(--k))) / 1 var(--sans); }
+  .pm-head span { font-size: max(15px, calc(10.5px / var(--k))); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .pm-a { color: var(--added); } .pm-c { color: var(--changed); } .pm-r { color: var(--removed); }
+  .l0 .pm-head, .l1 .pm-big, .l2 .pm-big { display: none; }
+
+  /* groups of support classes */
+  .pm-g { position: absolute; border: max(1.5px, calc(1px / var(--k))) dashed var(--line); border-radius: 8px; }
+  .pm-g > b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 500 calc(12.5px / var(--k)) var(--mono); color: var(--pale); pointer-events: none; }
+  .pm-g > small { position: absolute; left: 10px; top: 8px; font: 500 14px var(--mono); color: var(--pale); display: none; }
+  .l0 .pm-g > b, .l2 .pm-g > b { display: none; } .l2 .pm-g > small { display: block; }
+
+  /* classes: the colour says what the branch did to it */
+  .pm-c0, .pm-s { position: absolute; border-radius: 6px; border: max(1.5px, calc(1px / var(--k))) solid var(--rc); overflow: hidden; display: flex; cursor: pointer; }
+  .pm-c0 { --rc: var(--pale); background: color-mix(in srgb, var(--rc) 12%, var(--ground)); padding: 9px 11px; flex-direction: column; gap: 3px; }
+  .pm-c0 i { font: normal 500 max(11px, calc(7.5px / var(--k))) var(--sans); color: var(--rc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pm-c0 b { font: 600 max(19px, calc(8.8px / var(--k))) / 1.15 var(--sans); overflow-wrap: anywhere; }
+  .pm-c0 span { font-size: max(13.5px, calc(8.6px / var(--k))); line-height: 1.3; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .pm-c0 u { font: normal 500 max(11.5px, calc(8px / var(--k))) var(--mono); color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .l1 .pm-c0 u { display: none; }
+  .pm-c0 em { font: normal max(11.5px, calc(8px / var(--k))) var(--mono); color: var(--muted); display: none; }
+  .pm-s { --rc: var(--line); background: var(--ground); padding: 0 9px; align-items: center; border-radius: 4px; }
+  .pm-s.t1 { border-style: dashed; } .pm-s.t1:not(.st) { --rc: var(--muted); } .pm-s.between:not(.st) { --rc: var(--pale); }
+  .pm-s b { font: 500 max(13px, calc(8.8px / var(--k)))/1.1 var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pm-s.t2 b { font-weight: 400; }
+  .pm-s.st b { color: var(--rc); }
+  .pm-c0.removed, .pm-s.removed { border-style: dashed; } .pm-c0.removed b, .pm-s.removed b { text-decoration: line-through; }
+  .pm-gl { position: absolute; font: 500 11px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--pale); pointer-events: none; white-space: nowrap; }
+  .l0 .pm-gl, .l1 .pm-gl { display: none; }
+  .l0 .pm-c0, .l0 .pm-s.st { border-color: transparent; background: color-mix(in srgb, var(--rc) 30%, transparent); }
+  .l0 .pm-c0:not(.st) { background: color-mix(in srgb, var(--rc) 18%, transparent); }
+  .l0 .pm-c0 > *, .l1 .pm-c0 span, .l1 .pm-s > * { display: none; }
+  .l0 .pm-s:not(.st) { display: none; } .l0 .pm-s > * { display: none; }
+  .l1 .pm-c0 em { display: block; }
+  .l1 .pm-s { border-color: transparent; background: color-mix(in srgb, var(--rc) 22%, transparent); } .l1 .pm-s:not(.st) { --rc: var(--pale); background: color-mix(in srgb, var(--pale) 12%, transparent); }
+  .pm-c0.sel, .pm-s.sel { box-shadow: 0 0 0 max(3px, calc(2.5px / var(--k))) var(--text); }
+  .has-sel .pm-c0:not(.rel), .has-sel .pm-s:not(.rel) { opacity: .3; }
+
+  /* links */
+  .pm-w { fill: none; stroke: var(--pale); stroke-width: max(1.4px, calc(1px / var(--k))); opacity: .75; }
+  .pm-w.added { stroke: var(--added); opacity: 1; } .pm-w.removed { stroke: var(--removed); stroke-dasharray: 6 5; opacity: 1; }
+  .l0 .pm-w { display: none; }
+  .has-sel .pm-w { opacity: .15; } .has-sel .pm-w.on { opacity: 1; stroke-width: max(2.2px, calc(1.6px / var(--k))); } .has-sel .pm-w.on:not(.added):not(.removed) { stroke: var(--text); }
+  .pm-mw { fill: none; stroke: var(--pale); stroke-width: calc(1.6px / var(--k)); opacity: .7; }
+  .pm-diff .pm-mw { opacity: .3; }
+  /* inheritance between two modules: a class of one implements or extends one of the other */
+  .pm-mw.inh { stroke: var(--text); opacity: .95; stroke-dasharray: calc(10px / var(--k)) calc(3px / var(--k)); }
+  .pm-diff .pm-mw.inh { opacity: .6; }
+  .pm-mw.rq { stroke-dasharray: calc(2px / var(--k)) calc(4px / var(--k)); }
+  .pm-mw.added { stroke: var(--added); opacity: 1; stroke-width: calc(2.2px / var(--k)); }
+  .pm-mw.removed { stroke: var(--removed); stroke-dasharray: calc(6px / var(--k)) calc(4px / var(--k)); opacity: 1; }
+  .pm-mw.on { stroke-width: calc(3.2px / var(--k)); opacity: 1; }
+  .pm-hit { fill: none; stroke: transparent; stroke-width: calc(22px / var(--k)); pointer-events: stroke; cursor: pointer; }
+  .pm-x { fill: none; stroke: var(--text); stroke-width: calc(1.8px / var(--k)); }
+  .pm-x.added { stroke: var(--added); } .pm-x.removed { stroke: var(--removed); stroke-dasharray: calc(6px / var(--k)) calc(4px / var(--k)); }
+  .pm-rail { fill: none; stroke: var(--pale); opacity: .55; stroke-width: max(1.2px, calc(0.9px / var(--k))); }
+  .l0 .pm-rail { display: none; } .has-sel .pm-rail { opacity: .2; }
+  .pm-w.share { stroke: var(--muted); stroke-dasharray: 6 5; opacity: .6; }
+  .pm-xl { font: 500 calc(10.5px / var(--k)) var(--mono); fill: var(--text); paint-order: stroke; stroke: var(--ground); stroke-width: calc(4px / var(--k)); stroke-linejoin: round; }
+
+  /* a call stack laid out on its own */
+  .pm-t .pm-c0 { padding: 7px 10px; } .pm-t .pm-c0 b { font-size: max(15px, calc(8.8px / var(--k))); } .pm-t .pm-c0 span { -webkit-line-clamp: 2; }
+  .pm-t .pm-c0.grp { border-style: dashed; }
+  .pm-trace { position: absolute; left: 10px; right: 64px; top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; cursor: auto;
+              background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .pm-trace span { flex: 1 1 140px; font: 600 12px var(--mono); overflow-wrap: anywhere; }
+  .pm-trace button, .pm-sheet .pm-btn { font: 500 12.5px var(--sans); color: var(--text); background: none; border: 1px solid #3d6396; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+
+  /* controls and the details sheet */
+  .pm-tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .pm-tools button { width: 42px; height: 42px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--text); font: 500 19px var(--sans); cursor: pointer; }
+  .pm-tools button.all { font-size: 12px; }
+  .pm-where { position: absolute; left: 12px; top: 12px; max-width: calc(100% - 80px); font: 12px var(--mono); color: var(--muted); background: color-mix(in srgb, var(--ground) 80%, transparent); padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pm-where b { color: var(--text); font-weight: 600; }
+  .pm-key { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); pointer-events: none; }
+  .pm-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  .pm-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 50%; overflow-y: auto; background: color-mix(in srgb, var(--panel) 97%, transparent); border-top: 1px solid var(--pale); cursor: auto; user-select: text; -webkit-user-select: text;
+              padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; touch-action: pan-y; }
+  .pm-sheet[hidden] { display: none; }
+  .pm-sheet h2 { margin: 0; font: 600 17px/1.3 var(--sans); padding-right: 40px; overflow-wrap: anywhere; }
+  .pm-sheet h2 small { font: 400 12px var(--mono); color: var(--pale); margin-left: 6px; }
+  .pm-sheet p { margin: 0; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+  .pm-sheet h3 { margin: 4px 0 0; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
+  .pm-sheet .close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; }
+  .pm-sheet ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+  .pm-sheet li button { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); padding: 8px 0; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+  .pm-sheet li b { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; } .pm-sheet li b small { font: 400 11.5px var(--mono); color: var(--pale); margin-left: 6px; }
+  .pm-sheet li code { font: 12px var(--mono); color: var(--changed); overflow-wrap: anywhere; }
+  .pm-sheet li span { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .pm-sheet .by { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pm-sheet .by button { font: 500 12.5px var(--sans); color: var(--text); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+  .pm-sheet .by button.pm-a { color: var(--added); } .pm-sheet .by button.pm-r { color: var(--removed); text-decoration: line-through; }
+  .pm-sheet .reach button { font-family: var(--mono); font-size: 12px; }
+</style>
+<div class="pm" id="pm">
+  <div class="pm-world" id="pm-world"></div>
+  <div class="pm-where" id="pm-where"></div>
+  <div class="pm-key" id="pm-key"><span><i style="background:var(--added)"></i>new</span><span><i style="background:var(--changed)"></i>changed</span><span><i style="background:var(--removed)"></i>removed</span></div>
+  <div class="pm-tools"><button data-z="1.6" aria-label="Zoom in">+</button><button data-z="0.625" aria-label="Zoom out">−</button><button data-z="0" class="all" aria-label="Show everything">All</button></div>
+  <div class="pm-sheet" id="pm-sheet" hidden></div>
+</div>
+<script>
+// The placed map of one graph (docs/graph-format.md), drawn from a layout made at build time by
+// mockups/build-layouts.mjs (mockups/placed-layout.mjs): main classes with the classes they use
+// around them, modules packed toward 5:4, one block per language. In the review page it is started
+// by RV.startMap(graph, layout); alone, it reads ?data=<graph file> and the layout beside it.
+(function () {
+  var NS = 'http://www.w3.org/2000/svg', RV = window.RV;
+  var SLOT = { in: 'takes', out: 'returns', throws: 'throws', uses: 'uses', shows: 'shows', behind: 'behind it' };
+  var view = document.getElementById('pm'), world = document.getElementById('pm-world'), sheet = document.getElementById('pm-sheet');
+  var where = document.getElementById('pm-where'), key = document.getElementById('pm-key');
+  var G = null, L = null, by = {}, links = [], libUses = [], libs = {}, out = {}, into = {};
+  var S = { k: 1, x: 0, y: 0 }, sel = null, boxes = {}, wires = [], mwires = [], over = null, anim = 0, D = null, rust = false;
+  var trace = null, mapS = null, tbar = null;
+
+  function el(to, tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; to.appendChild(e); return e; }
+  function sv(to, tag, at, text) { var e = document.createElementNS(NS, tag); for (var k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; to.appendChild(e); return e; }
+  function put(e, r) { e.style.left = r.x + 'px'; e.style.top = r.y + 'px'; e.style.width = r.w + 'px'; e.style.height = r.h + 'px'; }
+  function route(pts) {
+    var d = 'M' + pts[0][0] + ' ' + pts[0][1], R = 10;
+    for (var i = 1; i < pts.length - 1; i++) {
+      var a = pts[i - 1], b = pts[i], c = pts[i + 1], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), r = Math.min(R, l1 / 2, l2 / 2);
+      if (!r) continue;
+      d += ' L' + (b[0] - (b[0] - a[0]) / l1 * r) + ' ' + (b[1] - (b[1] - a[1]) / l1 * r) + ' Q' + b[0] + ' ' + b[1] + ' ' + (b[0] + (c[0] - b[0]) / l2 * r) + ' ' + (b[1] + (c[1] - b[1]) / l2 * r);
+    }
+    var z = pts[pts.length - 1]; return d + ' L' + z[0] + ' ' + z[1];
+  }
+  function sep() { return rust ? '::' : '.'; }
+  function words(s) { return s.replace(/([a-z0-9])([A-Z])/g, '$1​$2'); }
+  var STATUS = { added: 'new', changed: 'changed', removed: 'removed' };
+
+  // ---- start on one graph and its layout -------------------------------------------------
+  function start(graph, layout) {
+    G = graph; L = layout; by = {}; links = []; libUses = []; libs = {}; out = {}; into = {}; boxes = {}; wires = []; mwires = [];
+    sel = null; trace = null; mapS = null; sheet.hidden = true; world.textContent = ''; if (tbar) { tbar.remove(); tbar = null; }
+    [].forEach.call(view.querySelectorAll('.pm-msg'), function (e) { e.remove(); });
+    G.nodes.forEach(function (n) { by[n.id] = n; if (n.kind === 'library') libs[n.id] = n; });
+    rust = G.nodes.some(function (n) { return n.kind === 'class' && n.lang === 'rust'; });
+    key.style.display = G.base ? '' : 'none';
+    if (!L || !L.packings || !L.graph || L.graph.head !== G.head.commit) {
+      el(view, 'p', 'No map for this graph yet: run node mockups/build-layouts.mjs after shape.', 'pm-msg'); D = null; return;
+    }
+    pack = packing(); D = placed(pack);
+    G.links.forEach(function (l) {
+      if (l.kind === 'uses' && by[l.from] && libs[l.to]) { libUses.push(l); return; }
+      if (l.kind !== 'depends' || !by[l.from] || !by[l.to] || l.from === l.to || !D.nodes[l.from] || !D.nodes[l.to]) return;
+      links.push(l); (out[l.from] = out[l.from] || []).push(l); (into[l.to] = into[l.to] || []).push(l);
+    });
+    build();
+    all(false);
+  }
+
+  // The layout holds everything within its module, and two packings of the modules (wide and tall):
+  // the one closest to the shape of the screen is drawn.
+  var pack = 0;
+  function packing() {
+    var r = view.clientWidth / Math.max(1, view.clientHeight), best = 0;
+    L.packings.forEach(function (p, i) { if (Math.abs(Math.log(p.w / p.h / r)) < Math.abs(Math.log(L.packings[best].w / L.packings[best].h / r))) best = i; });
+    return best;
+  }
+  function placed(i) {
+    var p = L.packings[i], at = p.at, d = { w: p.w, h: p.h, head: L.head, regions: p.regions, modEdges: p.modEdges, modules: [], nodes: {}, rails: [], labels: [] };
+    var shift = function (o) { return function (q) { return [q[0] + o[0], q[1] + o[1]]; }; };
+    L.modules.forEach(function (m, k) {
+      var o = at[k];
+      d.modules.push({ id: m.id, n: m.n, lang: m.lang, x: o[0], y: o[1], w: m.w, h: m.h,
+        groups: m.groups.map(function (g) { return { kind: g.kind, n: g.n, x: g.x + o[0], y: g.y + o[1], w: g.w, h: g.h }; }),
+        edges: m.edges.map(function (e) { return { a: e.a, b: e.b, k: e.k, pts: e.pts.map(shift(o)) }; }) });
+    });
+    Object.keys(L.nodes).forEach(function (id) { var n = L.nodes[id], o = at[n.m], c = {}; for (var k in n) c[k] = n[k]; c.x = n.x + o[0]; c.y = n.y + o[1]; d.nodes[id] = c; });
+    L.rails.forEach(function (r) { d.rails.push({ pts: r.pts.map(shift(at[r.m])), end: r.end }); });
+    L.labels.forEach(function (l) { d.labels.push({ x: l.x + at[l.m][0], y: l.y + at[l.m][1], t: l.t }); });
+    return d;
+  }
+  // Turning the phone: the other packing, drawn again.
+  function resized() {
+    if (!D || !L) { apply(); return; }
+    var p = packing(); if (p === pack) { apply(); return; }
+    var keep = sel, inTrace = trace && trace.t; if (trace) leaveTrace();
+    pack = p; D = placed(p); boxes = {}; wires = []; mwires = []; sel = null; sheet.hidden = true; world.textContent = '';
+    build(); all(false); if (keep && !inTrace) select(keep, true); if (inTrace) showTrace(inTrace);
+  }
+  function modChanges(m) {
+    var c = { added: 0, changed: 0, removed: 0 };
+    Object.keys(D.nodes).forEach(function (id) { if (D.nodes[id].m === m && by[id] && c[by[id].status] != null) c[by[id].status]++; });
+    return c;
+  }
+  function build() {
+    world.style.width = D.w + 'px'; world.style.height = D.h + 'px';
+    D.regions.forEach(function (r) { var e = el(world, 'div', null, 'pm-region' + (r.kind ? ' pm-' + r.kind : '')); put(e, r); el(e, 'b', r.n); });
+    D.modules.forEach(function (m, i) {
+      var e = el(world, 'div', null, 'pm-mod'); put(e, m); m.e = e; e.dataset.mod = i;
+      var p = by[m.id], summary = p && p.summary || '', ch = modChanges(i), big = el(e, 'div', null, 'pm-big');
+      el(big, 'b', m.n);
+      if (ch.added || ch.changed || ch.removed) {
+        e.classList.add('ch'); var sm = el(big, 'small');
+        [['+', ch.added, 'pm-a'], ['~', ch.changed, 'pm-c'], ['−', ch.removed, 'pm-r']].forEach(function (q) { if (q[1]) el(sm, 'span', (sm.childNodes.length ? ' ' : '') + q[0] + q[1], q[2]).style.display = 'inline'; });
+      }
+      if (summary) el(big, 'span', summary);
+      var head = el(e, 'div', null, 'pm-head'); head.style.height = D.head + 'px'; head.style.lineHeight = D.head + 'px'; el(head, 'b', m.n); if (summary) el(head, 'span', summary);
+    });
+    var svg = sv(world, 'svg', { width: D.w, height: D.h }), defs = sv(svg, 'defs', {});
+    [['p', 'var(--pale)'], ['t', 'var(--text)'], ['a', 'var(--added)'], ['r', 'var(--removed)']].forEach(function (s) { var mk = sv(defs, 'marker', { id: 'pm-' + s[0], viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }); sv(mk, 'path', { d: 'M0 .8 L7.2 4 L0 7.2 z', fill: s[1] }); });
+    // A hollow arrow head for inheritance, as in class diagrams.
+    var hollow = sv(defs, 'marker', { id: 'pm-i', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, orient: 'auto-start-reverse' });
+    sv(hollow, 'path', { d: 'M1 1 L9 5 L1 9 z', fill: 'var(--ground)', stroke: 'var(--text)', 'stroke-width': 1.2 });
+    var mark = function (st) { return 'url(#pm-' + (st === 'added' ? 'a' : st === 'removed' ? 'r' : 'p') + ')'; };
+    D.modEdges.forEach(function (e, i) {
+      var d = route(e.pts), p = sv(svg, 'path', { d: d, 'class': 'pm-mw ' + e.st + (e.k === 'requests' ? ' rq' : '') + (e.inh ? ' inh' : ''), 'marker-end': e.inh && e.st === 'unchanged' ? 'url(#pm-i)' : mark(e.st) });
+      sv(svg, 'path', { d: d, 'class': 'pm-hit', 'data-edge': i }); mwires.push(p);
+    });
+    var status = {}; links.forEach(function (l) { status[l.from + '>' + l.to] = l.status; });
+    D.modules.forEach(function (m) {
+      m.edges.forEach(function (e) { var st = status[e.a + '>' + e.b] || 'unchanged'; wires.push({ a: e.a, b: e.b, st: st, p: sv(svg, 'path', { d: route(e.pts), 'class': 'pm-w ' + (e.k === 'share' ? 'share' : st), 'marker-end': mark(st) }) }); });
+      m.groups.forEach(function (g) { var e = el(world, 'div', null, 'pm-g'); put(e, g); e._r = g; var t = (g.kind === 'shared' ? 'Shared types' : 'Wiring') + ' · ' + g.n; el(e, 'b', t); el(e, 'small', t); });
+    });
+    D.rails.forEach(function (r) { var at = { d: 'M' + r.pts[0][0] + ' ' + r.pts[0][1] + ' L' + r.pts[1][0] + ' ' + r.pts[1][1], 'class': 'pm-rail' }; if (r.end) at['marker-end'] = 'url(#pm-p)'; sv(svg, 'path', at); });
+    D.labels.forEach(function (l) { var e = el(world, 'div', l.t, 'pm-gl'); e.style.left = l.x + 'px'; e.style.top = (l.y + 2) + 'px'; });
+    var ids = Object.keys(D.nodes).filter(function (id) { return by[id]; });
+    ids.filter(function (id) { return D.nodes[id].t === 0; }).concat(ids.filter(function (id) { return D.nodes[id].t > 0; })).forEach(function (id) { box(world, id, D.nodes[id], D.nodes[id].t); });
+    over = sv(world, 'svg', { width: D.w, height: D.h });
+  }
+  // A main class shows what it is, its name and its purpose; a satellite only its name.
+  function box(into, id, r, t, grp) {
+    var n = by[id] || grp, st = n.status !== 'unchanged', e = el(into, 'div', null, (t ? 'pm-s t' + t : 'pm-c0') + (st ? ' st ' + n.status : '') + (D.nodes[id] && D.nodes[id].slot === 'between' ? ' between' : '') + (grp ? ' grp' : ''));
+    put(e, r); e.dataset.id = id; (boxes[id] = boxes[id] || []).push(e);
+    if (st) e.style.setProperty('--rc', 'var(--' + n.status + ')');
+    if (t) { el(e, 'b', n.name); return e; }
+    var what = grp ? grp.role : (n.role || n.type) + (st ? ' · ' + STATUS[n.status] : '');
+    el(e, 'i', what.toLowerCase()); el(e, 'b', words(n.name));
+    // What it inherits from, and for a contract how many implement it.
+    var isUp = function (l) { return l.relations.indexOf('implements') >= 0 || l.relations.indexOf('extends') >= 0; };
+    var ups = grp ? [] : (out[id] || []).filter(isUp).map(function (l) { return by[l.to].name; }), downs = grp ? 0 : (into[id] || []).filter(isUp).length;
+    if (ups.length) el(e, 'u', 'implements ' + ups.join(', ')); else if (downs) el(e, 'u', 'implemented by ' + downs);
+    if (n.summary) el(e, 'span', n.summary);
+    var sats = (r.sats || []).reduce(function (a, s) { var k = D.nodes[s].slot; a[k] = (a[k] || 0) + 1; return a; }, {});
+    var count = Object.keys(SLOT).filter(function (k) { return sats[k]; }).map(function (k) { return SLOT[k] + ' ' + sats[k]; }).join(' · ');
+    if (count) el(e, 'em', count);
+    return e;
+  }
+  function markBox(id, a, b) { (boxes[id] || []).forEach(function (e) { e.classList.add(a); if (b) e.classList.add(b); }); }
+
+  // ---- pan and zoom ----------------------------------------------------------------------
+  function size() { return { w: view.clientWidth, h: view.clientHeight - (sheet.hidden ? 0 : sheet.offsetHeight) }; }
+  function lod() { return trace ? 2 : S.k < 0.36 ? 0 : S.k < 0.5 ? 1 : 2; }
+  function apply() {
+    var w = trace ? trace.world : world;
+    w.style.transform = 'translate(' + S.x + 'px,' + S.y + 'px) scale(' + S.k + ')'; w.style.setProperty('--k', S.k);
+    w.className = 'pm-world l' + lod() + (sel ? ' has-sel' : '') + (trace ? ' pm-t' : '') + (G && G.base ? ' pm-diff' : '');
+    if (trace || !D) { where.style.display = 'none'; return; }
+    where.style.display = '';
+    var vw = view.clientWidth, vh = view.clientHeight, cx = (vw / 2 - S.x) / S.k, cy = (vh / 2 - S.y) / S.k, here = null;
+    D.modules.forEach(function (m) { m.e.classList.toggle('room', m.w * S.k > 190 && m.h * S.k > 120); m.e.classList.toggle('tiny', m.h * S.k < 24 || m.w * S.k < 34); if (cx > m.x && cx < m.x + m.w && cy > m.y && cy < m.y + m.h) here = m; });
+    where.textContent = ''; var l = lod(); el(where, 'b', l && here ? here.n : G.repo);
+    where.appendChild(document.createTextNode(l === 0 ? '  modules' : l === 1 ? '  main classes' : '  classes and what they use'));
+  }
+  function to(k, x, y, smooth) {
+    cancelAnimationFrame(anim);
+    if (!smooth) { S.k = k; S.x = x; S.y = y; apply(); return; }
+    var a = { k: S.k, x: S.x, y: S.y }, t0 = performance.now();
+    (function step(now) { var t = Math.min(1, (now - t0) / 320), q = t * (2 - t); S.k = a.k + (k - a.k) * q; S.x = a.x + (x - a.x) * q; S.y = a.y + (y - a.y) * q; apply(); if (t < 1) anim = requestAnimationFrame(step); })(t0);
+  }
+  var TOP = 44;
+  // Shows the rectangle r, centred (or from the top, for the whole map on a tall screen).
+  function fit(r, pad, smooth, maxK, minK, fromTop) {
+    var s = size(), top = trace ? (tbar ? tbar.offsetHeight + 20 : 60) : TOP, h = s.h - top, k = Math.min(s.w / (r.w + 2 * pad), h / (r.h + 2 * pad), maxK || 1.6);
+    if (minK && k < minK) { to(minK, 10 - r.x * minK, top + 6 - r.y * minK, smooth); return; }
+    to(k, (s.w - r.w * k) / 2 - r.x * k, top + (fromTop ? 8 : (h - r.h * k) / 2) - r.y * k, smooth);
+  }
+  function extent() { return trace ? trace.ext : { x: 0, y: 0, w: D.w, h: D.h }; }
+  function zoomAt(f, px, py, smooth) { var e = extent(), min = Math.min(view.clientWidth / e.w, view.clientHeight / e.h) * 0.7, k = Math.max(min, Math.min(2.6, S.k * f)); to(k, px - (px - S.x) * k / S.k, py - (py - S.y) * k / S.k, smooth); }
+  function all(smooth) { if (D) fit(extent(), trace ? 10 : 0, smooth, trace ? 1.2 : 1.6, 0, true); }
+
+  // ---- selection and the sheet -----------------------------------------------------------
+  function clear() {
+    sel = null; sheet.hidden = true; if (over) over.textContent = '';
+    Object.keys(boxes).forEach(function (k) { boxes[k].forEach(function (e) { e.classList.remove('sel', 'rel'); }); });
+    if (trace) Object.keys(trace.boxes).forEach(function (k) { trace.boxes[k].classList.remove('sel', 'rel'); });
+    wires.forEach(function (w) { w.p.classList.remove('on'); }); mwires.forEach(function (p) { p.classList.remove('on'); }); apply();
+  }
+  function open(title, small) { sheet.textContent = ''; sheet.hidden = false; var x = el(sheet, 'button', '×', 'close'); x.setAttribute('aria-label', 'Close'); x.addEventListener('click', clear); var h = el(sheet, 'h2', title); if (small) el(h, 'small', small); sheet.scrollTop = 0; }
+  function item(ul, name, small, code, doc, go) { var b = el(el(ul, 'li'), 'button'), t = el(b, 'b', name); if (small) el(t, 'small', small); if (code) el(b, 'code', code); if (doc) el(b, 'span', doc); b.addEventListener('click', go); }
+  function edgePoint(n, o) { var cx = n.x + n.w / 2, cy = n.y + n.h / 2, dx = o.x + o.w / 2 - cx, dy = o.y + o.h / 2 - cy, t = Math.min(dx ? n.w / 2 / Math.abs(dx) : 9, dy ? n.h / 2 / Math.abs(dy) : 9); return [cx + dx * t, cy + dy * t]; }
+  function curve(into, a, b, st, label) {
+    var p = edgePoint(a, b), q = edgePoint(b, a), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, bow = Math.min(120, len * 0.12), cx = mx - (q[1] - p[1]) / len * bow, cy = my + (q[0] - p[0]) / len * bow;
+    sv(into, 'path', { d: 'M' + p[0] + ' ' + p[1] + ' Q' + cx + ' ' + cy + ' ' + q[0] + ' ' + q[1], 'class': 'pm-x ' + (st || ''), 'marker-end': 'url(#pm-' + (st === 'added' ? 'a' : st === 'removed' ? 'r' : 't') + ')' });
+    if (label) sv(into, 'text', { x: (mx + cx) / 2, y: (my + cy) / 2, 'text-anchor': 'middle', 'class': 'pm-xl' }, label);
+  }
+  function modName(id) { var n = D.nodes[id]; return n && D.modules[n.m] ? D.modules[n.m].n : ''; }
+  // Why one class needs another, in a few words, from the relation and the methods it calls.
+  function why(l) {
+    var to = by[l.to], calls = (l.calls || []).filter(function (c) { return c.status !== 'removed' || l.status === 'removed'; });
+    if (calls.length) {
+      var doc = ''; calls.some(function (c) { var m = to.methods.filter(function (x) { return x.name === c.method && x.summary; })[0]; return (doc = m ? m.summary : ''); });
+      return { verb: (l.relations.indexOf('requests') >= 0 ? 'requests ' : 'calls ') + calls.slice(0, 3).map(function (c) { return c.method + '()'; }).join(', ') + (calls.length > 3 ? ' and ' + (calls.length - 3) + ' more' : ''), doc: doc };
+    }
+    var r = l.relations;
+    return { verb: r.indexOf('implements') >= 0 ? 'implements it' : r.indexOf('extends') >= 0 ? 'extends it' : r.indexOf('renders') >= 0 ? 'shows it' : r.indexOf('holds') >= 0 ? 'keeps one'
+      : r.indexOf('creates') >= 0 ? 'creates it' : r.indexOf('takes') >= 0 || r.indexOf('returns') >= 0 ? 'receives or returns it' : r.indexOf('throws') >= 0 ? 'throws it' : 'mentions it', doc: '' };
+  }
+  // How class u uses class c: as a parameter, a return value, a field...
+  function usage(u, c, l) {
+    var re = new RegExp('(^|[^A-Za-z0-9_])' + c.name.replace(/\$/g, '\\$') + '([^A-Za-z0-9_]|$)'), ins = [], outs = [];
+    u.methods.forEach(function (m) { var s = m.signature || '', cut = Math.max(s.lastIndexOf('): '), s.lastIndexOf(') -> ')), p = cut < 0 ? s : s.slice(0, cut + 1), ret = cut < 0 ? '' : s.slice(cut + 2); if (re.test(p.slice(p.indexOf('(')))) ins.push(m.name); if (re.test(ret)) outs.push(m.name); });
+    var names = function (a) { a = a.filter(function (x, i) { return a.indexOf(x) === i; }); return a.slice(0, 3).map(function (x) { return x + '()'; }).join(', ') + (a.length > 3 ? ' and more' : ''); };
+    var parts = []; if (ins.length) parts.push('parameter of ' + names(ins)); if (outs.length) parts.push('returned by ' + names(outs));
+    if (!parts.length) { var f = u.fields.filter(function (x) { return re.test(x.type || ''); })[0]; parts.push(l.relations.indexOf('calls') >= 0 || l.relations.indexOf('requests') >= 0 ? why(l).verb : f ? 'kept in the field ' + f.name : why(l).verb); }
+    return parts.join('; ');
+  }
+  // The libraries a class uses; tapping one says which packages use it.
+  function libsOf(n, into) {
+    var mine = libUses.filter(function (l) { return l.from === n.id; }); if (!mine.length) return;
+    var box = el(into, 'div', null, 'by'), who = el(into, 'p');
+    mine.forEach(function (l) {
+      var lib = libs[l.to], b = el(box, 'button', lib.name, l.status === 'added' ? 'pm-a' : l.status === 'removed' ? 'pm-r' : '');
+      b.onclick = function () {
+        var at = {}; libUses.forEach(function (u) { var c = by[u.from], p = c && by[c.parent]; if (u.to === lib.id && u.status !== 'removed' && p) at[p.id.replace(/^pkg:/, '')] = 1; });
+        var names = Object.keys(at).sort(); who.textContent = lib.name + ' is used in ' + (names.length === 1 ? names[0] : names.length + ' packages: ' + names.slice(0, 8).join(', ') + (names.length > 8 ? ', …' : ''));
+      };
+    });
+  }
+  // The package of a class below its language's root: `components.epic`, `action.application.service`.
+  function pkgName(n) {
+    var p = by[n.parent], root = p;
+    while (root && root.parent && by[root.parent] && by[root.parent].lang) root = by[root.parent];
+    if (!p || !root || p === root) return root ? root.name : '';
+    return p.id.slice(root.id.length + 1);
+  }
+  function details(id) {
+    var n = by[id], p = D.nodes[id] || {};
+    var bits = [pkgName(n), (n.role || n.type).toLowerCase(), n.lines + ' lines'].filter(Boolean);
+    if (n.status !== 'unchanged') bits.push(STATUS[n.status] + (n.linesAdded || n.linesRemoved ? ' +' + n.linesAdded + ' −' + n.linesRemoved : ''));
+    open(n.name, bits.join(' · '));
+    if (n.summary) el(sheet, 'p', n.summary);
+    if (trace) { var b = el(sheet, 'button', 'Show on the map', 'pm-btn'); b.style.alignSelf = 'flex-start'; b.onclick = function () { focusClass(id); }; }
+    var spot = p.slot === 'behind' && by[p.host] ? 'Drawn beside ' + by[p.host].name + ', which it implements.'
+      : p.host && by[p.host] ? 'Drawn beside ' + by[p.host].name + ', the only main class that uses it.'
+      : p.hosts ? 'Drawn between the main classes that use it: ' + p.hosts.filter(function (h) { return by[h]; }).map(function (h) { return by[h].name; }).join(', ') + '.'
+      : p.slot === 'shared' ? 'In the shared types of ' + modName(id) + ': it is used in many places.'
+      : p.slot === 'wiring' ? 'In the wiring box: nothing in the code refers to it.' : '';
+    if (spot && !trace) el(sheet, 'p', spot);
+    libsOf(n, sheet);
+    var r = RV && RV.reaching ? RV.reaching(id) : [];
+    if (r.length) {
+      el(sheet, 'h3', 'Reached from'); var rb = el(sheet, 'div', null, 'by reach');
+      r.slice(0, 4).forEach(function (x) { el(rb, 'button', x.label).onclick = x.open; });
+      if (r.length > 4) el(rb, 'span', '+ ' + (r.length - 4) + ' more').style.cssText = 'color:var(--muted);font-size:12px;align-self:center';
+    }
+    var used = (out[id] || []).filter(function (l) { return l.status !== 'removed' || n.status === 'removed'; });
+    var main = used.filter(function (l) { return D.nodes[l.to].t < 2; }), data = used.length - main.length;
+    if (main.length || data) {
+      el(sheet, 'h3', 'Uses' + (data ? (main.length ? ' · and ' : ' ') + data + ' data classes' : ''));
+      var ul = el(sheet, 'ul');
+      main.forEach(function (l) { var o = by[l.to], w = why(l); item(ul, o.name, modName(l.to) === modName(id) ? '' : modName(l.to), (l.status !== 'unchanged' ? STATUS[l.status] + ': ' : '') + w.verb, w.doc, function () { pick(l.to, true); }); });
+    }
+    var users = (into[id] || []).filter(function (l) { return l.status !== 'removed' || n.status === 'removed'; });
+    if (users.length && p.t) { el(sheet, 'h3', 'Used by'); var ub = el(sheet, 'ul'); users.forEach(function (l) { var o = by[l.from]; item(ub, o.name, modName(l.from) === modName(id) ? '' : modName(l.from), usage(o, n, l), '', function () { pick(l.from, true); }); }); }
+    else if (users.length) { el(sheet, 'h3', 'Used by'); var w = el(sheet, 'div', null, 'by'); users.forEach(function (l) { var o = by[l.from]; el(w, 'button', (modName(l.from) === modName(id) ? '' : modName(l.from) + sep()) + o.name, l.status === 'added' ? 'pm-a' : '').addEventListener('click', function () { pick(l.from, true); }); }); }
+  }
+  function select(id, move) {
+    clear(); sel = id; var n = D.nodes[id], drawn = {};
+    markBox(id, 'sel', 'rel'); if (n.host) markBox(n.host, 'rel'); (n.hosts || []).forEach(function (h) { markBox(h, 'rel'); }); (n.sats || []).forEach(function (x) { markBox(x, 'rel'); });
+    wires.forEach(function (w) { if (w.a === id || w.b === id) { w.p.classList.add('on'); drawn[w.a === id ? w.b : w.a] = 1; } });
+    var near = function (f) { return f === n.host || (n.hosts && n.hosts.indexOf(f) >= 0); };
+    var far = function (o) { return o.t === 0 || (o.t === 1 && o.m !== n.m); };
+    (out[id] || []).forEach(function (l) { var o = D.nodes[l.to]; markBox(l.to, 'rel'); if (!drawn[l.to] && n.t === 0 && far(o)) { curve(over, n, o, l.status, o.m !== n.m ? why(l).verb.replace(/^calls /, '') : ''); drawn[l.to] = 1; } });
+    (into[id] || []).forEach(function (l) { var o = D.nodes[l.from]; markBox(l.from, 'rel'); if (!drawn[l.from] && !near(l.from) && far(o)) curve(over, o, n, l.status, ''); });
+    details(id); apply();
+    if (move) focus(n, true);
+  }
+  // Bring a class into view with what surrounds it: a main class with its satellites, a satellite with its main class.
+  function focus(n, smooth) {
+    var main = n.host ? D.nodes[n.host] : n, around = [n, main].concat((main.sats || []).map(function (x) { return D.nodes[x]; }));
+    if (n.t && !n.host) { fit({ x: n.x - 90, y: n.y - 190, w: n.w + 180, h: n.h + 420 }, 0, smooth, 1, 0.55); return; }
+    var x0 = Math.min.apply(null, around.map(function (o) { return o.x; })), x1 = Math.max.apply(null, around.map(function (o) { return o.x + o.w; }));
+    var y0 = n.host ? Math.max(main.y, n.y - 200) : main.y;
+    fit({ x: x0, y: y0 - 16, w: x1 - x0, h: 380 }, 12, smooth, 1, 0.52);
+  }
+  function showEdge(i) {
+    clear(); var e = D.modEdges[i]; mwires[i].classList.add('on');
+    var A = D.modules.filter(function (m) { return m.id === e.a; })[0], B = D.modules.filter(function (m) { return m.id === e.b; })[0];
+    open(A.n + ' → ' + B.n, e.st !== 'unchanged' ? STATUS[e.st] : e.k === 'requests' ? 'requests' : e.inh ? 'implements ' + e.inh : '');
+    var behind = links.filter(function (l) { return D.modules[D.nodes[l.from].m] === A && D.modules[D.nodes[l.to].m] === B; });
+    var ul = el(sheet, 'ul'); behind.forEach(function (l) { var w = why(l); item(ul, by[l.from].name + ' → ' + by[l.to].name, l.status !== 'unchanged' ? STATUS[l.status] : '', w.verb, w.doc, function () { pick(l.from, true); }); });
+  }
+  // A class picked from a list: in a stack, it is selected there when the stack shows it.
+  function pick(id, move) { if (trace && trace.boxes[id]) { tselect(id); return; } if (trace) leaveTrace(); select(id, move); }
+  function focusClass(id) { if (trace) leaveTrace(); if (D && D.nodes[id]) select(id, true); }
+
+  // ---- a call stack on its own ------------------------------------------------------------
+  // Only its classes, top to bottom by how deep in the stack they are called. Three or more classes
+  // behind one interface are folded into one box until it is tapped.
+  function showTrace(t) {
+    if (!D) return;
+    if (!trace) mapS = { k: S.k, x: S.x, y: S.y };
+    clear(); if (trace) trace.world.remove();
+    var members = {}, fold = {}, grp = {}; t.open = t.open || {};
+    t.list.forEach(function (e) { if (e.via) { var g = members[e.via] || (members[e.via] = []); if (g.indexOf(e.to) < 0) g.push(e.to); } });
+    Object.keys(members).forEach(function (via) {
+      var g = members[via]; if (g.indexOf(t.focus) >= 0) t.open[via] = 1;
+      if (g.length < 3 || t.open[via] || g.indexOf(t.root) >= 0) return;
+      var st = g.every(function (id) { return by[id].status === 'added'; }) ? 'added' : g.some(function (id) { return by[id].status !== 'unchanged'; }) ? 'changed' : 'unchanged';
+      grp['grp:' + via] = { name: via + ' × ' + g.length, role: g.length + ' implementations, tap to open', status: st, via: via };
+      g.forEach(function (m) { fold[m] = 'grp:' + via; });
+    });
+    var shown = t.list.map(function (e) { return { from: fold[e.from] || e.from, to: fold[e.to] || e.to, m: e.m, st: e.st }; });
+    var kids = {}, depth = {}, on = {}, order = [], rows = [];
+    shown.forEach(function (e) { if (e.from !== e.to) (kids[e.from] || (kids[e.from] = [])).push(e.to); });
+    (function walk(id, d) { if (on[id] || (depth[id] != null && depth[id] >= d)) return; depth[id] = d; on[id] = 1; (kids[id] || []).forEach(function (k) { walk(k, d + 1); }); on[id] = 0; })(t.root, 0);
+    [t.root].concat(shown.map(function (e) { return e.to; })).forEach(function (id) { if ((by[id] || grp[id]) && depth[id] != null && order.indexOf(id) < 0) order.push(id); });
+    order.forEach(function (id) { (rows[depth[id]] || (rows[depth[id]] = [])).push(id); });
+    var per = Math.max(2, Math.min(4, Math.floor(view.clientWidth / 150))), BW = 230, BH = 84, GX = 30, y = 0, wide = 0, at = {};
+    rows.forEach(function (row) {
+      for (var i = 0; i < row.length; i += per) {
+        var line = row.slice(i, i + per), lw = line.length * BW + (line.length - 1) * GX; wide = Math.max(wide, lw);
+        line.forEach(function (id, j) { at[id] = { x: -lw / 2 + j * (BW + GX), y: y, w: BW, h: BH }; });
+        y += BH + (i + per < row.length ? 24 : 70);
+      }
+    });
+    var tw = el(view, 'div', null, 'pm-world pm-t'); view.insertBefore(tw, world.nextSibling); world.style.display = 'none';
+    var svg = sv(tw, 'svg', { width: 10, height: 10 }), defs = sv(svg, 'defs', {});
+    [['t', 'var(--pale)'], ['a', 'var(--added)'], ['r', 'var(--removed)']].forEach(function (s) { var mk = sv(defs, 'marker', { id: 'pm-' + s[0], viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }); sv(mk, 'path', { d: 'M0 .8 L7.2 4 L0 7.2 z', fill: s[1] }); });
+    var agg = {};
+    shown.forEach(function (e) { if (e.from === e.to || !at[e.from] || !at[e.to]) return; var k = e.from + '>' + e.to, a = agg[k] || (agg[k] = { a: e.from, b: e.to, m: [], add: 0, rem: 0, n: 0 }); a.n++; if (e.st === 'added') a.add++; if (e.st === 'removed') a.rem++; if (a.m.indexOf(e.m) < 0) a.m.push(e.m); });
+    Object.keys(agg).forEach(function (k) { var a = agg[k], st = a.add === a.n ? 'added' : a.rem === a.n ? 'removed' : ''; curve(svg, at[a.a], at[a.b], st, a.m.slice(0, 2).join(', ') + (a.m.length > 2 ? ' +' + (a.m.length - 2) : '')); });
+    trace = { t: t, world: tw, boxes: {}, ext: { x: -wide / 2, y: 0, w: wide, h: Math.max(BH, y - 70) } };
+    var keep = boxes; boxes = {};
+    order.forEach(function (id) { var e = box(tw, id, at[id], 0, grp[id]); trace.boxes[id] = e; e._grp = grp[id]; });
+    trace.allBoxes = boxes; boxes = keep;
+    if (!tbar) {
+      tbar = el(view, 'div', null, 'pm-trace'); view.insertBefore(tbar, sheet);
+    }
+    tbar.textContent = ''; el(tbar, 'span', t.title);
+    if (RV && RV.tab) el(tbar, 'button', 'Stack').onclick = function () { RV.tab('cs'); };
+    el(tbar, 'button', 'Map').onclick = function () { leaveTrace(); };
+    apply(); all(false);
+    if (t.focus && trace.boxes[t.focus]) tselect(t.focus);
+  }
+  function tselect(id) {
+    clear(); sel = id;
+    Object.keys(trace.boxes).forEach(function (k) { trace.boxes[k].classList.toggle('sel', k === id); trace.boxes[k].classList.add('rel'); });
+    details(id); apply();
+  }
+  function leaveTrace() {
+    if (!trace) return; clear(); trace.world.remove(); trace = null; world.style.display = ''; if (tbar) { tbar.remove(); tbar = null; }
+    if (mapS) { S = mapS; mapS = null; } apply();
+  }
+
+  // ---- input -----------------------------------------------------------------------------
+  var ptrs = {}, startP = null, moved = false, pinch = null;
+  function tap(t) {
+    if (!D) return;
+    var c = t.closest && t.closest('.pm-c0, .pm-s'), g = t.closest && t.closest('.pm-g'), m = t.closest && t.closest('.pm-mod'), h = t.classList && t.classList.contains('pm-hit');
+    if (trace) {
+      if (c && c._grp) { trace.t.open[c._grp.via] = 1; showTrace(trace.t); return; }
+      if (c) { if (sel === c.dataset.id) { clear(); } else tselect(c.dataset.id); return; }
+      clear(); return;
+    }
+    if (h) { showEdge(+t.dataset.edge); return; }
+    var l = lod();
+    if (c && (l === 2 || (l === 1 && c.classList.contains('pm-c0')))) { if (sel === c.dataset.id) clear(); else select(c.dataset.id, false); return; }
+    if (c) { var n = D.nodes[c.dataset.id]; if (l === 0) { clear(); fit(D.modules[n.m], 14, true, 1.6, 0.38); } else select(c.dataset.id, true); return; }
+    if (g && l < 2) { clear(); fit(g._r, 14, true, 1.6, 0.86); return; }
+    if (m && l === 0) { clear(); fit(D.modules[+m.dataset.mod], 14, true, 1.6, 0.38); return; }
+    clear();
+  }
+  view.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('.pm-sheet, .pm-tools, .pm-trace')) return;
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); cancelAnimationFrame(anim);
+    if (ids.length === 1) { startP = { x: e.clientX, y: e.clientY, sx: S.x, sy: S.y, t: e.target }; moved = false; }
+    if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: S.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sx: S.x, sy: S.y }; moved = true; }
+    try { view.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ }
+  });
+  view.addEventListener('pointermove', function (e) {
+    if (!ptrs[e.pointerId]) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs), r = view.getBoundingClientRect();
+    if (ids.length >= 2 && pinch) {
+      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, k = Math.max(0.02, Math.min(2.6, pinch.k * d / pinch.d));
+      S.x = mx - r.left - (pinch.mx - r.left - pinch.sx) * k / pinch.k; S.y = my - r.top - (pinch.my - r.top - pinch.sy) * k / pinch.k; S.k = k; apply();
+    } else if (startP) {
+      var dx = e.clientX - startP.x, dy = e.clientY - startP.y; if (!moved && Math.hypot(dx, dy) < 7) return; moved = true; S.x = startP.sx + dx; S.y = startP.sy + dy; apply();
+    }
+  });
+  function up(e) {
+    if (!ptrs[e.pointerId]) return; delete ptrs[e.pointerId]; var left = Object.keys(ptrs);
+    if (!left.length) { if (!moved && startP) tap(startP.t); startP = null; pinch = null; }
+    else if (left.length === 1) { var p = ptrs[left[0]]; startP = { x: p.x, y: p.y, sx: S.x, sy: S.y, t: view }; pinch = null; }
+  }
+  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+  view.addEventListener('wheel', function (e) { if (e.target.closest('.pm-sheet')) return; e.preventDefault(); var r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, false); }, { passive: false });
+  view.querySelector('.pm-tools').addEventListener('click', function (e) {
+    var z = e.target.dataset.z; if (z === undefined || !D) return; var s = size();
+    if (+z) zoomAt(+z, s.w / 2, s.h / 2, true); else { clear(); all(true); }
+  });
+
+  // ---- the map as a picture (export): everything at once, without zoom levels ----------------
+  function svgText() {
+    if (!D) return null;
+    var C = { ground: '#0b2545', panel: '#0d2b50', line: '#1f426f', pale: '#8fb4de', text: '#e6f0ff', muted: '#9db8d9', added: '#7ee0c3', removed: '#ff9d6b', changed: '#ffd866' };
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function col(st) { return C[st] || C.pale; }
+    function path(d, st, extra) { return '<path d="' + d + '" fill="none" stroke="' + col(st) + '"' + (st === 'removed' ? ' stroke-dasharray="6 5"' : '') + (extra || '') + '/>'; }
+    var pad = 40, W = D.w + 2 * pad, H = D.h + 2 * pad, o = [];
+    o.push('<svg xmlns="' + NS + '" viewBox="' + -pad + ' ' + -pad + ' ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="system-ui, -apple-system, Segoe UI, sans-serif">');
+    o.push('<rect x="' + -pad + '" y="' + -pad + '" width="' + W + '" height="' + H + '" fill="' + C.ground + '"/>');
+    D.regions.forEach(function (r) {
+      o.push('<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="10" fill="none" stroke="' + (r.kind === 'family' ? '#3d6396' : C.line) + '" stroke-width="2"' + (r.kind === 'family' ? '' : ' stroke-dasharray="8 6"') + '/>');
+      o.push('<text x="' + (r.x + 12) + '" y="' + (r.y - 10) + '" font-size="13" fill="' + C.muted + '">' + esc(r.n) + '</text>');
+    });
+    D.modules.forEach(function (m, i) {
+      var ch = modChanges(i), st = ch.added || ch.changed || ch.removed;
+      o.push('<rect x="' + m.x + '" y="' + m.y + '" width="' + m.w + '" height="' + m.h + '" rx="8" fill="' + C.panel + '" stroke="' + (st ? C.changed : C.pale) + '" stroke-width="2"/>');
+      o.push('<text x="' + (m.x + 24) + '" y="' + (m.y + D.head * 0.68) + '" font-size="28" font-weight="600" fill="' + C.text + '">' + esc(m.n) + '</text>');
+      m.groups.forEach(function (g) { o.push('<rect x="' + g.x + '" y="' + g.y + '" width="' + g.w + '" height="' + g.h + '" rx="8" fill="none" stroke="' + C.line + '" stroke-width="1.5" stroke-dasharray="6 5"/>'); });
+    });
+    D.modEdges.forEach(function (e) { o.push(path(route(e.pts), e.inh && e.st === 'unchanged' ? 'text' : e.st, ' stroke-width="2" opacity="' + (e.st === 'unchanged' && G.base && !e.inh ? '.35' : '.8') + '"' + (e.inh ? ' stroke-dasharray="10 3"' : ''))); });
+    wires.forEach(function (w) { o.push(path(w.p.getAttribute('d'), w.st, ' stroke-width="1.4" opacity=".8"')); });
+    D.rails.forEach(function (r) { o.push(path('M' + r.pts[0][0] + ' ' + r.pts[0][1] + ' L' + r.pts[1][0] + ' ' + r.pts[1][1], '', ' stroke-width="1.2" opacity=".55"')); });
+    D.labels.forEach(function (l) { o.push('<text x="' + l.x + '" y="' + (l.y + 12) + '" font-size="11" letter-spacing=".8" fill="' + C.pale + '">' + esc(l.t.toUpperCase()) + '</text>'); });
+    Object.keys(D.nodes).forEach(function (id) {
+      var n = by[id], r = D.nodes[id]; if (!n) return;
+      var st = n.status !== 'unchanged', c = st ? col(n.status) : r.t ? C.line : C.pale;
+      // A nested svg clips a long name to its box.
+      o.push('<svg x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '">');
+      o.push('<rect x=".75" y=".75" width="' + (r.w - 1.5) + '" height="' + (r.h - 1.5) + '" rx="' + (r.t ? 4 : 6) + '" fill="' + (r.t ? C.ground : '#12305a') + '" stroke="' + c + '" stroke-width="1.5"' + (n.status === 'removed' ? ' stroke-dasharray="5 4"' : '') + '/>');
+      if (r.t) o.push('<text x="9" y="' + (r.h / 2 + 4.5) + '" font-size="13" fill="' + (st ? c : C.text) + '">' + esc(n.name) + '</text>');
+      else {
+        o.push('<text x="11" y="20" font-size="11" fill="' + c + '">' + esc(((n.role || n.type) + (st ? ' · ' + STATUS[n.status] : '')).toLowerCase()) + '</text>');
+        o.push('<text x="11" y="43" font-size="19" font-weight="600" fill="' + C.text + '">' + esc(n.name) + '</text>');
+      }
+      o.push('</svg>');
+    });
+    o.push('</svg>');
+    return { text: o.join(''), w: W, h: H };
+  }
+
+  // ---- hand-overs with the rest of the review page -----------------------------------------
+  if (RV && RV.show) {
+    RV.startMap = start;
+    RV.mapSvg = svgText;
+    RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
+    RV.mapFocus = focusClass;
+    RV.mapShown = resized;
+    RV.omResize = resized;
+    return;
+  }
+  window.addEventListener('resize', resized);
+  // Alone: the data inlined by build-placed.mjs, or ?data=<graph file> and the layout beside it.
+  if (window.PM_DATA) { start(window.PM_DATA.graph, window.PM_DATA.layout); return; }
+  var file = new URLSearchParams(location.search).get('data') || 'data/btlr.json';
+  Promise.all([file, file.replace(/\.json$/, '.layout.json')].map(function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); }))
+    .then(function (got) { start(got[0], got[1]); });
+})();
+</script>

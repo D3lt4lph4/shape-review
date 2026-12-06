@@ -1,0 +1,289 @@
+<title>Call stacks — proposal</title>
+<style>
+  .cs { min-height: 100vh; background: #0b2545; color: #e6f0ff; padding: 14px 14px 40px; box-sizing: border-box;
+        font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.35; }
+  .cs * { box-sizing: border-box; }
+  .cs-wrap { max-width: 760px; margin: 0 auto; }
+  .cs h2 { font-size: 13px; font-weight: 600; color: #9db8d9; margin: 22px 0 6px; display: flex; gap: 8px; align-items: baseline; }
+  .cs h2 b { color: #e6f0ff; font-size: 15px; }
+  .cs button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  .cs-ep { display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 10px; border: 1px solid #1f426f;
+           border-radius: 8px; margin-top: 6px; background: #0d2b50; }
+  .cs-verb { font: 600 10px "IBM Plex Mono", ui-monospace, monospace; width: 46px; color: #9db8d9; letter-spacing: .04em; }
+  .cs-name { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; flex: 1; overflow-wrap: anywhere; }
+  .cs-touch { font-size: 12px; color: #ffd866; white-space: nowrap; }
+  .cs-back { color: #9db8d9; padding: 6px 0; }
+  .cs-title { font: 600 17px "IBM Plex Mono", ui-monospace, monospace; margin: 8px 0 2px; overflow-wrap: anywhere; }
+  .cs-sub { color: #9db8d9; margin-bottom: 14px; }
+  .cs-node { margin-left: 5px; padding-left: 9px; border-left: 1px solid #1f426f; }
+  @media (min-width: 700px) { .cs-node { margin-left: 13px; padding-left: 13px; } }
+  .cs-tree > .cs-node { margin-left: 0; padding-left: 0; border-left: 0; }
+  .cs-row { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 6px 0; width: 100%; }
+  .cs-tw { width: 12px; color: #9db8d9; flex: none; font-size: 11px; }
+  .cs-what { flex: 1 1 60%; overflow-wrap: anywhere; }
+  .cs-cls { color: #9db8d9; } .cs-m { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; }
+  .cs-role { font-size: 11px; color: #9db8d9; border: 1px solid #1f426f; border-radius: 10px; padding: 0 7px; white-space: nowrap; }
+  .cs-tag { font-size: 11px; white-space: nowrap; }
+  .cs-added { color: #7ee0c3; } .cs-changed { color: #ffd866; } .cs-removed { color: #ff9d6b; text-decoration: line-through; }
+  .cs-reads { color: #9db8d9; font-size: 12px; padding: 3px 0 5px 20px; overflow-wrap: anywhere; }
+  .cs-own > .cs-row .cs-m::before { content: "this."; color: #9db8d9; }
+  .cs-rust .cs-own > .cs-row .cs-m::before { content: "self."; } .cs-rust .cs-ep .cs-doc, .cs-rust .cs-ep .cs-hint { padding-left: 0; } .cs-rust .cs-own.cs-static > .cs-row .cs-m::before { content: none; }
+  .cs-doc { color: #c6d8f0; font-size: 12.5px; padding: 0 0 6px 20px; overflow-wrap: anywhere; }
+  .cs-nodoc { color: #9db8d9; font-style: italic; }
+  .cs-ep { flex-wrap: wrap; } .cs-ep .cs-doc { flex: 1 1 100%; padding: 0 0 0 56px; }
+  .cs details summary { color: #9db8d9; margin-top: 22px; cursor: pointer; }
+  .cs-cx { font-size: 11px; color: #9db8d9; white-space: nowrap; } .cs-cx.cs-worse { color: #ffd866; } .cs-cx.cs-better { color: #7ee0c3; }
+  .cs-loop { font-size: 11px; color: #9db8d9; white-space: nowrap; }
+  .cs-heavy { font-size: 11px; color: #0b2545; background: #ffd866; border-radius: 10px; padding: 0 7px; white-space: nowrap; }
+  .cs-order { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; color: #9db8d9; font-size: 12px; margin: 4px 0 2px; }
+  .cs-order button { color: #9db8d9; border-bottom: 1px solid transparent; } .cs-order button.on { color: #e6f0ff; border-bottom-color: #7ee0c3; }
+  .cs-ep .cs-hint { flex: 1 1 100%; padding: 0 0 0 56px; font-size: 12px; color: #9db8d9; overflow-wrap: anywhere; }
+  .cs-verb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+  .cs-ts.cs-own > .cs-row .cs-m::before { content: none; }
+  .cs-req { font: 11px "IBM Plex Mono", ui-monospace, monospace; color: #9db8d9; overflow-wrap: anywhere; }
+  .cs-code { padding: 0 0 6px 20px; min-width: 0; }
+  .cs .cs-codebtn { font-size: 11px; color: #9db8d9; border: 1px solid #1f426f; border-radius: 10px; padding: 1px 8px; }
+  .cs .cs-codebtn.on { color: #e6f0ff; border-color: #3d6396; }
+  .cs-src { margin: 6px 0 0; max-width: 100%; overflow-x: auto; background: #08203d; border: 1px solid #1f426f; border-radius: 6px;
+            font: 12px/1.45 "IBM Plex Mono", ui-monospace, monospace; color: #c6d8f0; tab-size: 4; padding: 6px 0; }
+  .cs-src > div { display: inline-block; min-width: 100%; }
+  .cs-src span { display: block; white-space: pre; padding: 0 10px 0 6px; }
+  .cs-here > .cs-row, .cs-here > .cs-line { background: rgba(255, 216, 102, .1); box-shadow: 0 0 0 1px #ffd866; border-radius: 6px; }
+  .cs-src .cs-l-add { color: #7ee0c3; background: rgba(126, 224, 195, .08); } .cs-src .cs-l-del { color: #ff9d6b; background: rgba(255, 157, 107, .08); }
+</style>
+<div class="cs"><div class="cs-wrap" id="cs"></div></div>
+<script>
+(function () {
+  var host = document.getElementById('cs'), byId = {}, classes = [], out = {}, impls = {};
+  // Rust code (read from .rs files) names a function Type::name and its doc is a doc comment, not Javadoc.
+  var RUST = false, SEP = '.';
+  var VERB = { GetMapping: 'GET', PostMapping: 'POST', PutMapping: 'PUT', DeleteMapping: 'DELETE', PatchMapping: 'PATCH', RequestMapping: 'ANY',
+               Bean: 'bean', ExceptionHandler: 'error', PostConstruct: 'start', Scheduled: 'timer', EventListener: 'event' };
+  // A front-end entry point says what sets it off (graph format, "TypeScript and Vue"): a route opens a page and an event
+  // is the user acting; a child's emit follows an action already listed under the child, so it goes with hooks, watchers
+  // and the start, beside the start-up of the back end.
+  var TRIGGER = { route: 'page', hook: 'hook', watch: 'watch', start: 'start' };
+  var params = new URLSearchParams(location.search);
+  fetch(params.get('data') || 'data/btlr.json').then(function (r) { return r.json(); }).then(function (g) {
+    g.nodes.forEach(function (n) { if (n.kind === 'class') { byId[n.id] = n; classes.push(n); n.data = n.role === 'DTO' || n.role === 'Entity' || n.type === 'record' || n.type === 'enum'; } });
+    RUST = classes.some(function (c) { return /\.rs$/.test(c.file || ''); }); SEP = RUST ? '::' : '.'; host.classList.toggle('cs-rust', RUST);
+    g.links.forEach(function (l) {
+      if (!byId[l.from] || !byId[l.to]) return;
+      (out[l.from] || (out[l.from] = [])).push(l);
+      if (/extends|implements/.test(l.relations.join()) && l.status !== 'removed') (impls[l.to] || (impls[l.to] = [])).push(byId[l.from]);
+    });
+    classes.forEach(function (c) { c.methods.forEach(function (m) { if (m.summary) return; (out[c.id] || []).forEach(function (l) {
+      if (m.summary || !/extends|implements/.test(l.relations.join())) return; var pm = method(byId[l.to], m.name); if (pm && pm.summary) m.summary = pm.summary; }); }); });
+    var ep = params.get('ep');
+    if (ep) { var p = ep.split(SEP), c = classes.filter(function (x) { return x.name === p[0] && method(x, p[1]); })[0]; if (c) return stack(c, method(c, p[1])); }
+    list();
+  });
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function method(c, name) { var all = c.methods.filter(function (m) { return m.name === name; }); return all.filter(function (m) { return m.status !== 'removed'; })[0] || all[0] || null; }
+  function verb(m) {
+    if (m.http) return m.http.verb;
+    if (m.trigger) return TRIGGER[m.trigger.kind] || m.trigger.name.split(' ')[0];
+    for (var i = 0; i < m.annotations.length; i++) if (VERB[m.annotations[i]]) return VERB[m.annotations[i]]; return '';
+  }
+  // What a user or a client does: a REST request, opening a page, acting in the page. The rest is start-up and the like.
+  function isRequest(m) { return /^[A-Z]+$/.test(verb(m)) || (!!m.trigger && /^(route|event)$/.test(m.trigger.kind)); }
+  function epName(c, m, flat) { return m.http ? m.http.path : m.trigger && m.trigger.kind === 'route' ? m.trigger.name : flat ? c.name + SEP + m.name : m.name; }
+
+  // What a method does next, to draw a stack: its own helpers, then the methods it calls on other classes.
+  // The numbers about a stack come from the graph file (src/stacks.rs), whose walk draws the same steps: change both.
+  function steps(c, m) {
+    var res = [], reads = [];
+    if (!m) return { steps: res, reads: reads };
+    var who = m.constructor === true ? c.name : m.name;
+    (m.callsSelf || []).forEach(function (name) { var t = method(c, name); if (t) res.push({ cls: c, m: t, name: name, own: true, call: 'unchanged', loop: (m.callsSelfInLoop || []).indexOf(name) >= 0 }); });
+    (out[c.id] || []).forEach(function (l) {
+      (l.calls || []).forEach(function (call) {
+        if ((call.from || []).indexOf(who) < 0) return;
+        var t = byId[l.to], tm = method(t, call.method), loop = (call.inLoop || []).indexOf(who) >= 0;
+        if (t.data || (tm && tm.kind === 'accessor') || (!t.role && /^(get|is|has)[A-Z]/.test(call.method))) { if (reads.indexOf(t.name) < 0) reads.push(t.name); return; }
+        var real = (impls[t.id] || []).filter(function (i) { return method(i, call.method); });
+        var http = l.relations.indexOf('requests') >= 0;
+        if (t.type === 'interface' && real.length) real.forEach(function (i) { res.push({ cls: i, m: method(i, call.method), name: call.method, via: t.name, call: call.status, loop: loop }); });
+        else res.push({ cls: t, m: tm, name: call.method, call: call.status, loop: loop, http: http });
+      });
+    });
+    return { steps: res, reads: reads };
+  }
+  // How many steps below (and including) this one the branch touches: worked out once, by shape, and read from the graph file.
+  function touched(c, m) { return (m && m.touched) || 0; }
+
+  // How complex a method is, at head and at base (graph format 4; older files have no numbers).
+  var ZERO = { branches: 0, nesting: 0, loopDepth: 0 }, KEYS = ['branches', 'nesting', 'loopDepth'];
+  function cx(m) { return (m && m.complexity) || ZERO; }
+  function cxBefore(m) { return !m || m.status === 'added' ? ZERO : m.complexityBefore || cx(m); }
+  function heavier(a, b) { for (var i = 0; i < KEYS.length; i++) if (a[KEYS[i]] !== b[KEYS[i]]) return a[KEYS[i]] > b[KEYS[i]]; return false; }
+  // An entry point's stack from the graph file: its heaviest step (most branches, then deepest nesting, then deepest loops)
+  // with the path that reaches it, how much heavier the branch made it, and the step it made heaviest.
+  function weigh(c, m) {
+    var s = m.stack || { steps: 0, heaviest: null, rise: 0, mostRisen: null };
+    function at(r) { var k = r && byId[r['class']], t = k && method(k, r.method); return t ? { cls: k, m: t, key: k.id + '#' + t.name } : null; }
+    var heavy = at(s.heaviest); if (heavy) heavy.path = s.heaviest.path;
+    return { heavy: heavy, added: s.rise, most: at(s.mostRisen), mostBy: s.mostRisen ? s.mostRisen.by : 0, steps: s.steps };
+  }
+  // The numbers of one step, only where they say something: nothing for a simple method that the branch left alone.
+  function cxTag(m) {
+    var a = cx(m), b = cxBefore(m), moved = m.status === 'changed', parts = [], up = false, down = false;
+    function part(k, show, text) {
+      var ch = moved && a[k] !== b[k]; if (ch) { if (a[k] > b[k]) up = true; else down = true; }
+      if (show || ch) parts.push(text(ch ? b[k] + ' → ' + a[k] : String(a[k]), ch));
+    }
+    part('branches', a.branches >= 3, function (v) { return v + ' branches'; });
+    part('nesting', a.nesting >= 3, function (v) { return 'nested ' + v; });
+    part('loopDepth', a.loopDepth >= 2, function (v, ch) { return ch ? 'loop depth ' + v : a.loopDepth === 2 ? 'loop in loop' : 'loops ' + v + ' deep'; });
+    if (!parts.length) return null;
+    return el('span', 'cs-cx' + (up ? ' cs-worse' : down ? ' cs-better' : ''), parts.join(' · '));
+  }
+
+  var order = params.get('order') || 'changes';
+  // A component lists its page first, then what the user does in it, then what its children tell it.
+  var RANK = { route: 0, event: 1, emit: 2 };
+  function rank(m) { var r = m.trigger && RANK[m.trigger.kind]; return r == null ? 3 : r; }
+  function entryPoints() {
+    return classes.map(function (c) {
+      var eps = c.methods.filter(function (m) { return m.kind === 'endpoint' && !(m.status === 'removed' && c.methods.some(function (o) { return o !== m && o.name === m.name && o.status !== 'removed'; })); });
+      if (c.lang === 'typescript') eps = eps.map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { return rank(a.m) - rank(b.m) || a.i - b.i; }).map(function (e) { return e.m; });
+      return { c: c, eps: eps };
+    }).filter(function (g) { return g.eps.length; });
+  }
+  function epButton(c, m, flat) {
+    var b = el('button', 'cs-ep'), t = touched(c, m, {}), w = flat ? weigh(c, m) : null;
+    if (!RUST) b.appendChild(el('span', 'cs-verb', verb(m)));
+    b.appendChild(el('span', 'cs-name' + (m.status !== 'unchanged' ? ' cs-' + m.status : ''), epName(c, m, flat)));
+    if (order === 'heavy' && w.heavy) b.appendChild(el('span', 'cs-touch cs-cls', cx(w.heavy.m).branches + ' branches'));
+    else if (order === 'worse' && w.added) b.appendChild(el('span', 'cs-touch' + (w.added < 0 ? ' cs-added' : ''), (w.added > 0 ? '+' : '−') + Math.abs(w.added) + ' branches'));
+    else if (!flat && t) b.appendChild(el('span', 'cs-touch', t + ' changed'));
+    if (m.summary) b.appendChild(el('span', 'cs-doc', m.summary));
+    var hint = order === 'heavy' && w.heavy ? w.heavy : order === 'worse' && w.most ? w.most : null;
+    if (hint) b.appendChild(el('span', 'cs-hint', (order === 'heavy' ? 'heaviest: ' : 'most: ') + hint.cls.name + SEP + hint.m.name + '()' + (order !== 'worse' ? '' : hint.m.status === 'added' ? ' new, ' + cx(hint.m).branches + ' branches' : ' ' + cxBefore(hint.m).branches + ' → ' + cx(hint.m).branches)));
+    b.onclick = function () { stack(c, m); window.scrollTo(0, 0); };
+    return b;
+  }
+  function orderBar() {
+    var bar = el('div', 'cs-order'); bar.appendChild(el('span', '', 'Order by'));
+    [['changes', 'changes'], ['heavy', 'heaviest step'], ['worse', 'made heavier']].forEach(function (o) {
+      var b = el('button', o[0] === order ? 'on' : '', o[1]); b.onclick = function () { order = o[0]; list(); }; bar.appendChild(b);
+    });
+    return bar;
+  }
+  // Every entry point in one list, heaviest first or most made heavier by the branch first.
+  function flatList(groups, other) {
+    var all = [];
+    groups.forEach(function (g) { g.eps.forEach(function (m) { all.push({ c: g.c, m: m, req: isRequest(m), w: weigh(g.c, m) }); }); });
+    var score = order === 'heavy' ? function (e) { return e.w.heavy ? cx(e.w.heavy.m) : ZERO; } : null;
+    all.sort(order === 'heavy' ? function (a, b) { var x = score(a), y = score(b); return heavier(x, y) ? -1 : heavier(y, x) ? 1 : 0; }
+                               : function (a, b) { return b.w.added - a.w.added; });
+    var anyReq = all.some(function (e) { return e.req; });
+    all.forEach(function (e) { (e.req || !anyReq ? host : other).appendChild(epButton(e.c, e.m, true)); });
+  }
+
+  function list() {
+    host.textContent = '';
+    host.appendChild(orderBar());
+    var groups = entryPoints();
+    var front = classes.some(function (c) { return c.lang === 'typescript'; });
+    var other = el('details'); other.appendChild(el('summary', '', front ? 'Start-up, hooks, watchers, child events and configuration' : 'Start-up, configuration and error handling'));
+    if (order !== 'changes') { flatList(groups, other); if (other.children.length > 1) host.appendChild(other); return; }
+    groups.forEach(function (g) { g.req = g.eps.some(isRequest); g.t = g.eps.reduce(function (a, m) { return a + touched(g.c, m, {}); }, 0); });
+    groups.sort(function (a, b) { return (b.t > 0) - (a.t > 0) || b.eps.length - a.eps.length; });
+    var anyReq = groups.some(function (g) { return g.req; });
+    groups.forEach(function (g) {
+      // A component's page and its handlers sit in the main list; its hooks and watchers go with the start-up.
+      var split = g.c.lang === 'typescript' && g.req && anyReq;
+      var main = split ? g.eps.filter(isRequest) : g.eps, rest = split ? g.eps.filter(function (m) { return !isRequest(m); }) : [];
+      [[main, g.req || !anyReq ? host : other], [rest, other]].forEach(function (part) {
+        if (!part[0].length) return;
+        var into = part[1], h = el('h2'); h.appendChild(el('b', '', g.c.name)); if (g.c.summary) h.appendChild(el('span', '', g.c.summary)); into.appendChild(h);
+        part[0].forEach(function (m) { into.appendChild(epButton(g.c, m, false)); });
+      });
+    });
+    if (other.children.length > 1) host.appendChild(other);
+  }
+
+  // A stack, opened down to the step `aim` names when given (a path of `<class id>#<method>`
+  // from the entry point, as in the graph file's findings), which is then marked and scrolled to.
+  function stack(c, m, aim) {
+    host.textContent = '';
+    var back = el('button', 'cs-back', '‹ Entry points'); back.onclick = list; host.appendChild(back);
+    host.appendChild(el('div', 'cs-title', (verb(m) ? verb(m) + ' ' : '') + epName(c, m, false)));
+    var t = touched(c, m, {}), w = weigh(c, m);
+    heavy = w.heavy && w.steps > 1 ? w.heavy : null; toHeavy = {}; (heavy ? heavy.path : []).forEach(function (k) { toHeavy[k] = 1; });
+    host.appendChild(el('div', 'cs-sub', c.name + ' · ' + (t ? 'this branch changes ' + t + (t === 1 ? ' step' : ' steps') + ' of this stack' : 'this branch does not change this stack')));
+    var tree = el('div', 'cs-tree'); host.appendChild(tree);
+    target = aim || null; deepest = null;
+    tree.appendChild(node({ cls: c, m: m, name: m.name, call: 'unchanged' }, {}, 0, true, !!target && target[0] === c.id + '#' + m.name));
+    if (deepest) { deepest.classList.add('cs-here'); deepest.scrollIntoView({ block: 'center' }); }
+  }
+  var heavy = null, toHeavy = {}, target = null, deepest = null;
+  function node(s, path, depth, open, aimed) {
+    var box = el('div', 'cs-node' + (s.own ? ' cs-own' + (s.m && s.m['static'] ? ' cs-static' : '') : '') + (s.cls.lang === 'typescript' ? ' cs-ts' : '')), key = s.cls.id + '#' + s.name, loop = path[key];
+    var next = s.m && !loop ? steps(s.cls, s.m) : { steps: [], reads: [] }, kids = el('div');
+    if (aimed) deepest = box;
+    var row = el(next.steps.length ? 'button' : 'div', 'cs-row'), tw = el('span', 'cs-tw', next.steps.length ? (open ? '▾' : '▸') : '');
+    row.appendChild(tw);
+    var what = el('span', 'cs-what'); if (!s.own) what.appendChild(el('span', 'cs-cls', s.cls.name + SEP));
+    var st = s.call === 'removed' ? 'removed' : s.m && s.m.status !== 'unchanged' ? s.m.status : '';
+    what.appendChild(el('span', 'cs-m' + (st ? ' cs-' + st : ''), s.name + '()')); row.appendChild(what);
+    if (s.http) row.appendChild(el('span', 'cs-tag cs-cls', 'over HTTP'));
+    if (s.m && s.m.request) row.appendChild(el('span', 'cs-req', s.m.request.verb + ' ' + s.m.request.path));
+    if (s.call === 'added') row.appendChild(el('span', 'cs-tag cs-added', 'new call'));
+    else if (s.call === 'removed') row.appendChild(el('span', 'cs-tag cs-removed', 'call removed'));
+    else if (st) row.appendChild(el('span', 'cs-tag cs-' + st, st === 'added' ? 'new' : 'changed'));
+    if (loop) row.appendChild(el('span', 'cs-tag cs-cls', 'already above'));
+    if (s.loop) row.appendChild(el('span', 'cs-loop', '↻ in a loop'));
+    var tag = s.m && s.call !== 'removed' ? cxTag(s.m) : null; if (tag) row.appendChild(tag);
+    if (heavy && heavy.key === key) row.appendChild(el('span', 'cs-heavy', 'heaviest'));
+    if (!s.own && s.cls.role) row.appendChild(el('span', 'cs-role', s.cls.role));
+    box.appendChild(row);
+    if (s.m && s.m.summary) box.appendChild(el('div', 'cs-doc', s.m.summary));
+    else if (s.m && s.m.status !== 'unchanged' && s.call !== 'removed') box.appendChild(el('div', 'cs-doc cs-nodoc', RUST || s.cls.lang === 'typescript' ? 'no doc comment' : 'no Javadoc'));
+    if (s.m && s.m.source != null) box.appendChild(codeToggle(s.m));
+    if (next.reads.length && open) box.appendChild(el('div', 'cs-reads', 'reads ' + next.reads.join(', ')));
+    box.appendChild(kids);
+    var filled = false;
+    function fill() {
+      if (filled) return; filled = true; var p = Object.assign({}, path); p[key] = 1;
+      var onAim = aimed && target[depth + 1], hit = false;
+      next.steps.forEach(function (k) {
+        var mine = !hit && onAim === k.cls.id + '#' + k.name; hit = hit || mine;
+        kids.appendChild(node(k, p, depth + 1, mine || depth < 1 || touched(k.cls, k.m, {}) > 0 || k.call !== 'unchanged' || toHeavy[k.cls.id + '#' + k.name], mine));
+      });
+    }
+    if (open || aimed) fill(); else kids.style.display = 'none';
+    if (next.steps.length) row.onclick = function () { fill(); var show = kids.style.display === 'none'; kids.style.display = show ? '' : 'none'; tw.textContent = show ? '▾' : '▸'; };
+    return box;
+  }
+
+  // The lines of one method, opened in place on demand: a line diff for a changed method, its plain lines otherwise.
+  function codeToggle(m) {
+    var wrap = el('div', 'cs-code'), b = el('button', 'cs-codebtn', 'code'), pre = null; wrap.appendChild(b);
+    b.onclick = function () { if (!pre) wrap.appendChild(pre = codeBlock(m)); else pre.hidden = !pre.hidden; b.classList.toggle('on', !pre.hidden); };
+    return wrap;
+  }
+  function codeBlock(m) {
+    var rows = m.sourceBefore != null ? lineDiff(m.sourceBefore.split('\n'), m.source.split('\n')) : m.source.split('\n').map(function (t) { return [' ', t]; });
+    // The indentation every line shares says nothing at phone width: it is taken off.
+    var cut = Infinity; rows.forEach(function (r) { if (r[1].trim()) cut = Math.min(cut, /^[ \t]*/.exec(r[1])[0].length); });
+    var pre = el('pre', 'cs-src'), inner = el('div'), diff = m.sourceBefore != null; pre.appendChild(inner);
+    rows.forEach(function (r) { inner.appendChild(el('span', r[0] === '+' ? 'cs-l-add' : r[0] === '-' ? 'cs-l-del' : '', (diff ? (r[0] === '-' ? '−' : r[0]) + ' ' : '') + r[1].slice(cut === Infinity ? 0 : cut))); });
+    return pre;
+  }
+  // A unified line diff of a and b from their longest common subsequence: [' ' | '-' | '+', line] in order.
+  function lineDiff(a, b) {
+    var n = a.length, m = b.length, out = [], i, j;
+    if (n * m > 4e6) return a.map(function (t) { return ['-', t]; }).concat(b.map(function (t) { return ['+', t]; }));
+    var w = m + 1, L = new Uint32Array((n + 1) * w);
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) L[i * w + j] = a[i] === b[j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+    for (i = 0, j = 0; i < n || j < m;) {
+      if (i < n && j < m && a[i] === b[j]) { out.push([' ', a[i]]); i++; j++; }
+      else if (i < n && (j === m || L[(i + 1) * w + j] >= L[i * w + j + 1])) out.push(['-', a[i++]]);
+      else out.push(['+', b[j++]]);
+    }
+    return out;
+  }
+})();
+</script>

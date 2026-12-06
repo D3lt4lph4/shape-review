@@ -1,0 +1,277 @@
+# What a class does in the application, from its annotations, supertypes and name.
+#
+# Rules are tried in file order and the first match wins, so put the specific rules first and the
+# name-ending rules (a guess) last. A rule has one condition (`annotation`, `supertype` or
+# `suffix`) and the `role` label to give. Annotation and supertype names are simple names
+# (`Service`, not `org.springframework.stereotype.Service`). A class that matches no rule gets an
+# empty role.
+
+# --- Explicit architecture marks (com.btlr.architecture). They win over everything below. ---
+
+[[rules]]
+annotation = "EntryPoint"
+role = "Entry point"
+
+[[rules]]
+annotation = "UseCase"
+role = "Use case"
+
+[[rules]]
+annotation = "Rule"
+role = "Rule"
+
+[[rules]]
+annotation = "Port"
+role = "Port"
+
+[[rules]]
+annotation = "DomainObject"
+role = "Domain object"
+
+[[rules]]
+annotation = "Adapter"
+role = "Adapter"
+
+[[rules]]
+annotation = "Carrier"
+role = "Carrier"
+
+# --- Annotations: web layer ---
+
+[[rules]]
+annotation = "RestController"
+role = "REST controller"
+
+[[rules]]
+annotation = "Controller"
+role = "Controller"
+
+[[rules]]
+annotation = "RestControllerAdvice"
+role = "Error handler"
+
+[[rules]]
+annotation = "ControllerAdvice"
+role = "Error handler"
+
+[[rules]]
+annotation = "FeignClient"
+role = "HTTP client"
+
+[[rules]]
+annotation = "WebFilter"
+role = "Web filter"
+
+# --- Annotations: application layers ---
+
+[[rules]]
+annotation = "SpringBootApplication"
+role = "Application entry"
+
+[[rules]]
+annotation = "Service"
+role = "Service"
+
+[[rules]]
+annotation = "Repository"
+role = "Repository"
+
+[[rules]]
+annotation = "Mapper"
+role = "Mapper"
+
+[[rules]]
+annotation = "Configuration"
+role = "Configuration"
+
+[[rules]]
+annotation = "ConfigurationProperties"
+role = "Configuration"
+
+[[rules]]
+annotation = "EnableWebSecurity"
+role = "Configuration"
+
+[[rules]]
+annotation = "TestConfiguration"
+role = "Configuration"
+
+[[rules]]
+annotation = "Aspect"
+role = "Aspect"
+
+[[rules]]
+annotation = "Scheduled"
+role = "Scheduled job"
+
+# --- Annotations: persistence ---
+
+[[rules]]
+annotation = "Entity"
+role = "Entity"
+
+[[rules]]
+annotation = "MappedSuperclass"
+role = "Entity"
+
+[[rules]]
+annotation = "Embeddable"
+role = "Entity"
+
+[[rules]]
+annotation = "Document"
+role = "Entity"
+
+[[rules]]
+annotation = "Table"
+role = "Entity"
+
+# --- Annotations: plain Spring beans (after the more specific ones) ---
+
+[[rules]]
+annotation = "Component"
+role = "Component"
+
+# --- Supertypes ---
+
+[[rules]]
+supertype = "JpaRepository"
+role = "Repository"
+
+[[rules]]
+supertype = "CrudRepository"
+role = "Repository"
+
+[[rules]]
+supertype = "PagingAndSortingRepository"
+role = "Repository"
+
+[[rules]]
+supertype = "ListCrudRepository"
+role = "Repository"
+
+[[rules]]
+supertype = "MongoRepository"
+role = "Repository"
+
+[[rules]]
+supertype = "JpaSpecificationExecutor"
+role = "Repository"
+
+[[rules]]
+supertype = "Exception"
+role = "Exception"
+
+[[rules]]
+supertype = "RuntimeException"
+role = "Exception"
+
+[[rules]]
+supertype = "Throwable"
+role = "Exception"
+
+[[rules]]
+supertype = "Error"
+role = "Exception"
+
+[[rules]]
+supertype = "OncePerRequestFilter"
+role = "Web filter"
+
+[[rules]]
+supertype = "Filter"
+role = "Web filter"
+
+[[rules]]
+supertype = "HandlerInterceptor"
+role = "Web filter"
+
+[[rules]]
+supertype = "WebMvcConfigurer"
+role = "Configuration"
+
+[[rules]]
+supertype = "ApplicationRunner"
+role = "Startup task"
+
+[[rules]]
+supertype = "CommandLineRunner"
+role = "Startup task"
+
+[[rules]]
+supertype = "Converter"
+role = "Mapper"
+
+[[rules]]
+supertype = "Validator"
+role = "Validator"
+
+[[rules]]
+supertype = "ConstraintValidator"
+role = "Validator"
+
+# --- Name endings (a guess, so they come last) ---
+
+[[rules]]
+suffix = "Dto"
+role = "DTO"
+
+[[rules]]
+suffix = "DTO"
+role = "DTO"
+
+[[rules]]
+suffix = "Request"
+role = "DTO"
+
+[[rules]]
+suffix = "Response"
+role = "DTO"
+
+[[rules]]
+suffix = "Payload"
+role = "DTO"
+
+[[rules]]
+suffix = "Exception"
+role = "Exception"
+
+[[rules]]
+suffix = "Config"
+role = "Configuration"
+
+[[rules]]
+suffix = "Configuration"
+role = "Configuration"
+
+[[rules]]
+suffix = "Properties"
+role = "Configuration"
+
+[[rules]]
+suffix = "Repository"
+role = "Repository"
+
+[[rules]]
+suffix = "Controller"
+role = "Controller"
+
+[[rules]]
+suffix = "Service"
+role = "Service"
+
+[[rules]]
+suffix = "Mapper"
+role = "Mapper"
+
+[[rules]]
+suffix = "Validator"
+role = "Validator"
+
+[[rules]]
+suffix = "Filter"
+role = "Web filter"
+
+[[rules]]
+suffix = "Client"
+role = "HTTP client"

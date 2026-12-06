@@ -1,0 +1,23 @@
+# What a TypeScript class does, from what it extends and from its name.
+#
+# The same format as class-roles.toml, which is for Java: rules are tried in file order and the
+# first match wins. `supertype` matches a class or interface a TypeScript class extends or
+# implements, by its last name. The reader itself gives a routed component the role `Page` and a
+# module that sends HTTP requests the role `API client` when no rule here matches; the type
+# (component, store, composable, module) already says the rest.
+
+[[rules]]
+supertype = "Error"
+role = "Error"
+
+[[rules]]
+suffix = "Error"
+role = "Error"
+
+[[rules]]
+suffix = "Service"
+role = "Service"
+
+[[rules]]
+suffix = "Client"
+role = "API client"

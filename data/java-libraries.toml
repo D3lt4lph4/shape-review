@@ -1,0 +1,89 @@
+# Which Maven library a Java import comes from, by package prefix (see docs/graph-format.md,
+# "Libraries used"). The longest prefix an import starts with wins; its list names the libraries
+# that bring the package, the one that holds it first, then the starters that pull it in. The
+# first one the pom files declare is the library the class uses. An import that matches no
+# prefix, or whose libraries are all undeclared, is linked to nothing.
+# Hand-written and incomplete on purpose: add a prefix here when you meet one that is missing.
+
+[prefixes]
+# Spring MVC and the web layer.
+"org.springframework.web" = ["org.springframework:spring-web", "org.springframework.boot:spring-boot-starter-web"]
+"org.springframework.http" = ["org.springframework:spring-web", "org.springframework.boot:spring-boot-starter-web", "org.springframework.boot:spring-boot-starter-webflux"]
+"org.springframework.web.servlet" = ["org.springframework:spring-webmvc", "org.springframework.boot:spring-boot-starter-web"]
+"org.springframework.web.reactive" = ["org.springframework:spring-webflux", "org.springframework.boot:spring-boot-starter-webflux"]
+"jakarta.servlet" = ["jakarta.servlet:jakarta.servlet-api", "org.springframework.boot:spring-boot-starter-web", "org.springframework.boot:spring-boot-starter-tomcat"]
+"javax.servlet" = ["javax.servlet:javax.servlet-api", "org.springframework.boot:spring-boot-starter-web"]
+
+# The core of Spring: only linked when the pom names it, since every starter pulls it in.
+"org.springframework.context" = ["org.springframework:spring-context", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.stereotype" = ["org.springframework:spring-context", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.scheduling" = ["org.springframework:spring-context", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.beans" = ["org.springframework:spring-beans", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.core" = ["org.springframework:spring-core", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.boot" = ["org.springframework.boot:spring-boot", "org.springframework.boot:spring-boot-autoconfigure", "org.springframework.boot:spring-boot-starter"]
+"org.springframework.boot.actuate" = ["org.springframework.boot:spring-boot-actuator", "org.springframework.boot:spring-boot-starter-actuator"]
+"org.springframework.transaction" = ["org.springframework:spring-tx", "org.springframework.boot:spring-boot-starter-data-jpa", "org.springframework.boot:spring-boot-starter-jdbc"]
+
+# Data access.
+"org.springframework.data.jpa" = ["org.springframework.data:spring-data-jpa", "org.springframework.boot:spring-boot-starter-data-jpa"]
+"org.springframework.data.domain" = ["org.springframework.data:spring-data-commons", "org.springframework.data:spring-data-jpa", "org.springframework.boot:spring-boot-starter-data-jpa", "org.springframework.boot:spring-boot-starter-data-mongodb"]
+"org.springframework.data.repository" = ["org.springframework.data:spring-data-commons", "org.springframework.data:spring-data-jpa", "org.springframework.boot:spring-boot-starter-data-jpa", "org.springframework.boot:spring-boot-starter-data-mongodb"]
+"org.springframework.data.mongodb" = ["org.springframework.data:spring-data-mongodb", "org.springframework.boot:spring-boot-starter-data-mongodb"]
+"org.springframework.jdbc" = ["org.springframework:spring-jdbc", "org.springframework.boot:spring-boot-starter-jdbc", "org.springframework.boot:spring-boot-starter-data-jpa"]
+"jakarta.persistence" = ["jakarta.persistence:jakarta.persistence-api", "org.springframework.boot:spring-boot-starter-data-jpa"]
+"javax.persistence" = ["javax.persistence:javax.persistence-api", "org.springframework.boot:spring-boot-starter-data-jpa"]
+"org.hibernate" = ["org.hibernate.orm:hibernate-core", "org.hibernate:hibernate-core", "org.springframework.boot:spring-boot-starter-data-jpa"]
+"org.hibernate.validator" = ["org.hibernate.validator:hibernate-validator", "org.springframework.boot:spring-boot-starter-validation"]
+"org.liquibase" = ["org.liquibase:liquibase-core"]
+"liquibase" = ["org.liquibase:liquibase-core"]
+"org.flywaydb" = ["org.flywaydb:flyway-core"]
+"org.postgresql" = ["org.postgresql:postgresql"]
+
+# Validation.
+"jakarta.validation" = ["jakarta.validation:jakarta.validation-api", "org.springframework.boot:spring-boot-starter-validation"]
+"javax.validation" = ["javax.validation:validation-api", "org.springframework.boot:spring-boot-starter-validation"]
+
+# Security.
+"org.springframework.security" = ["org.springframework.security:spring-security-core", "org.springframework.boot:spring-boot-starter-security", "org.springframework.boot:spring-boot-starter-oauth2-resource-server", "org.springframework.boot:spring-boot-starter-oauth2-client"]
+"org.springframework.security.config" = ["org.springframework.security:spring-security-config", "org.springframework.boot:spring-boot-starter-security", "org.springframework.boot:spring-boot-starter-oauth2-resource-server", "org.springframework.boot:spring-boot-starter-oauth2-client"]
+"org.springframework.security.web" = ["org.springframework.security:spring-security-web", "org.springframework.boot:spring-boot-starter-security", "org.springframework.boot:spring-boot-starter-oauth2-resource-server", "org.springframework.boot:spring-boot-starter-oauth2-client"]
+"org.springframework.security.oauth2" = ["org.springframework.security:spring-security-oauth2-resource-server", "org.springframework.security:spring-security-oauth2-jose", "org.springframework.boot:spring-boot-starter-oauth2-resource-server", "org.springframework.boot:spring-boot-starter-oauth2-client"]
+
+# JSON and YAML.
+"com.fasterxml.jackson.databind" = ["com.fasterxml.jackson.core:jackson-databind", "org.springframework.boot:spring-boot-starter-json", "org.springframework.boot:spring-boot-starter-web"]
+"com.fasterxml.jackson.core" = ["com.fasterxml.jackson.core:jackson-core", "com.fasterxml.jackson.core:jackson-databind", "org.springframework.boot:spring-boot-starter-json", "org.springframework.boot:spring-boot-starter-web"]
+"com.fasterxml.jackson.annotation" = ["com.fasterxml.jackson.core:jackson-annotations", "com.fasterxml.jackson.core:jackson-databind", "org.springframework.boot:spring-boot-starter-json", "org.springframework.boot:spring-boot-starter-web"]
+"com.fasterxml.jackson.datatype" = ["com.fasterxml.jackson.datatype:jackson-datatype-jsr310", "org.springframework.boot:spring-boot-starter-json", "org.springframework.boot:spring-boot-starter-web"]
+"com.google.gson" = ["com.google.code.gson:gson"]
+"org.yaml.snakeyaml" = ["org.yaml:snakeyaml"]
+
+# API documentation.
+"io.swagger.v3.oas" = ["io.swagger.core.v3:swagger-annotations", "org.springdoc:springdoc-openapi-starter-webmvc-ui", "org.springdoc:springdoc-openapi-starter-webmvc-api", "org.springdoc:springdoc-openapi-ui"]
+"org.springdoc" = ["org.springdoc:springdoc-openapi-starter-webmvc-ui", "org.springdoc:springdoc-openapi-starter-webmvc-api", "org.springdoc:springdoc-openapi-ui"]
+
+# Metrics and logging.
+"io.micrometer" = ["io.micrometer:micrometer-core", "org.springframework.boot:spring-boot-starter-actuator"]
+"org.slf4j" = ["org.slf4j:slf4j-api", "ch.qos.logback:logback-classic"]
+"ch.qos.logback" = ["ch.qos.logback:logback-classic"]
+"org.apache.logging.log4j" = ["org.apache.logging.log4j:log4j-api", "org.apache.logging.log4j:log4j-core"]
+
+# Code generation.
+"lombok" = ["org.projectlombok:lombok"]
+"org.mapstruct" = ["org.mapstruct:mapstruct"]
+
+# HTTP clients.
+"org.apache.http" = ["org.apache.httpcomponents:httpclient"]
+"org.apache.hc" = ["org.apache.httpcomponents.client5:httpclient5"]
+"okhttp3" = ["com.squareup.okhttp3:okhttp"]
+"retrofit2" = ["com.squareup.retrofit2:retrofit"]
+"feign" = ["io.github.openfeign:feign-core", "org.springframework.cloud:spring-cloud-starter-openfeign"]
+
+# General purpose.
+"com.google.common" = ["com.google.guava:guava"]
+"org.apache.commons.lang3" = ["org.apache.commons:commons-lang3"]
+"org.apache.commons.io" = ["commons-io:commons-io"]
+
+# Clients of other services.
+"org.gitlab4j" = ["org.gitlab4j:gitlab4j-api"]
+"io.modelcontextprotocol" = ["io.modelcontextprotocol.sdk:mcp"]
+"io.modelcontextprotocol.server.transport" = ["io.modelcontextprotocol.sdk:mcp-spring-webmvc", "io.modelcontextprotocol.sdk:mcp"]

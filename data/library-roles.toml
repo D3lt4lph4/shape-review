@@ -1,0 +1,495 @@
+# Which libraries do the same job: Java ones by Maven coordinates (groupId:artifactId), Rust
+# crates as `crates.io:name`, npm packages as `npm:name` (see docs/graph-format.md).
+# When two or more libraries of one role are present at head, the graph file lists an overlap.
+# Hand-written and incomplete on purpose: add a library here when you meet one that is missing.
+
+[roles]
+"HTTP client" = [
+  "org.apache.httpcomponents:httpclient",
+  "org.apache.httpcomponents.client5:httpclient5",
+  "com.squareup.okhttp3:okhttp",
+  "org.asynchttpclient:async-http-client",
+  "com.konghq:unirest-java",
+  "io.projectreactor.netty:reactor-netty",
+  "org.springframework.boot:spring-boot-starter-webflux",
+  "org.springframework.cloud:spring-cloud-starter-openfeign",
+  "io.github.openfeign:feign-core",
+  "com.squareup.retrofit2:retrofit",
+  "crates.io:reqwest",
+  "crates.io:ureq",
+  "crates.io:surf",
+  "crates.io:isahc",
+  "crates.io:attohttpc",
+  "npm:axios",
+  "npm:ky",
+  "npm:ofetch",
+  "npm:redaxios",
+  "npm:wretch",
+  "npm:superagent",
+  "npm:node-fetch",
+  "npm:got",
+]
+
+"JSON" = [
+  "com.fasterxml.jackson.core:jackson-databind",
+  "com.google.code.gson:gson",
+  "com.alibaba:fastjson",
+  "org.json:json",
+  "com.github.fge:json-patch",
+  "jakarta.json.bind:jakarta.json.bind-api",
+  "org.eclipse:yasson",
+  "com.jayway.jsonpath:json-path",
+  "crates.io:serde_json",
+  "crates.io:simd-json",
+  "crates.io:json",
+  "crates.io:sonic-rs",
+]
+
+"Logging" = [
+  "org.slf4j:slf4j-api",
+  "ch.qos.logback:logback-classic",
+  "log4j:log4j",
+  "org.apache.logging.log4j:log4j-core",
+  "org.apache.logging.log4j:log4j-api",
+  "commons-logging:commons-logging",
+  "org.tinylog:tinylog-api",
+  "org.springframework.boot:spring-boot-starter-logging",
+  "org.springframework.boot:spring-boot-starter-log4j2",
+  "crates.io:log",
+  "crates.io:tracing",
+  "crates.io:slog",
+  "npm:loglevel",
+  "npm:pino",
+  "npm:winston",
+]
+
+"Object mapping" = [
+  "org.mapstruct:mapstruct",
+  "org.modelmapper:modelmapper",
+  "ma.glasnost.orika:orika-core",
+  "com.github.dozermapper:dozer-core",
+  "org.dozer:dozer",
+]
+
+"Boilerplate generation" = [
+  "org.projectlombok:lombok",
+  "com.google.auto.value:auto-value",
+  "org.immutables:value",
+]
+
+"Test framework" = [
+  "org.junit.jupiter:junit-jupiter",
+  "org.junit.jupiter:junit-jupiter-api",
+  "junit:junit",
+  "org.testng:testng",
+  "org.spockframework:spock-core",
+]
+
+"Test assertions" = [
+  "org.assertj:assertj-core",
+  "org.hamcrest:hamcrest",
+  "org.hamcrest:hamcrest-core",
+  "org.hamcrest:hamcrest-library",
+  "com.google.truth:truth",
+]
+
+"Mocking" = [
+  "org.mockito:mockito-core",
+  "org.mockito:mockito-junit-jupiter",
+  "org.easymock:easymock",
+  "org.jmock:jmock",
+  "com.github.tomakehurst:wiremock",
+  "com.github.tomakehurst:wiremock-jre8",
+  "org.wiremock:wiremock",
+  "org.mock-server:mockserver-netty",
+  "com.squareup.okhttp3:mockwebserver",
+]
+
+"Database access" = [
+  "org.springframework.boot:spring-boot-starter-data-jpa",
+  "org.springframework.boot:spring-boot-starter-jdbc",
+  "org.springframework.boot:spring-boot-starter-data-jdbc",
+  "org.springframework.boot:spring-boot-starter-data-r2dbc",
+  "org.hibernate.orm:hibernate-core",
+  "org.hibernate:hibernate-core",
+  "org.mybatis:mybatis",
+  "org.mybatis.spring.boot:mybatis-spring-boot-starter",
+  "org.jooq:jooq",
+  "org.jdbi:jdbi3-core",
+  "org.eclipse.persistence:org.eclipse.persistence.jpa",
+]
+
+"Database migration" = [
+  "org.flywaydb:flyway-core",
+  "org.liquibase:liquibase-core",
+]
+
+"Connection pool" = [
+  "com.zaxxer:HikariCP",
+  "org.apache.commons:commons-dbcp2",
+  "commons-dbcp:commons-dbcp",
+  "com.mchange:c3p0",
+  "org.apache.tomcat:tomcat-jdbc",
+]
+
+"Web framework" = [
+  "org.springframework.boot:spring-boot-starter-web",
+  "org.springframework.boot:spring-boot-starter-webflux",
+  "io.quarkus:quarkus-resteasy",
+  "io.micronaut:micronaut-http-server-netty",
+  "io.javalin:javalin",
+  "com.sparkjava:spark-core",
+  "org.glassfish.jersey.containers:jersey-container-servlet",
+  "io.vertx:vertx-web",
+]
+
+"Embedded web server" = [
+  "org.springframework.boot:spring-boot-starter-tomcat",
+  "org.springframework.boot:spring-boot-starter-jetty",
+  "org.springframework.boot:spring-boot-starter-undertow",
+  "org.springframework.boot:spring-boot-starter-reactor-netty",
+]
+
+"Security" = [
+  "org.springframework.boot:spring-boot-starter-security",
+  "org.apache.shiro:shiro-core",
+  "org.keycloak:keycloak-spring-boot-starter",
+  "org.pac4j:pac4j-core",
+]
+
+"JWT" = [
+  "io.jsonwebtoken:jjwt",
+  "io.jsonwebtoken:jjwt-api",
+  "com.auth0:java-jwt",
+  "com.nimbusds:nimbus-jose-jwt",
+  "org.bitbucket.b_c:jose4j",
+  "npm:jwt-decode",
+  "npm:jsonwebtoken",
+  "npm:jose",
+]
+
+"Validation" = [
+  "org.springframework.boot:spring-boot-starter-validation",
+  "org.hibernate.validator:hibernate-validator",
+  "jakarta.validation:jakarta.validation-api",
+  "javax.validation:validation-api",
+  "npm:zod",
+  "npm:yup",
+  "npm:joi",
+  "npm:valibot",
+  "npm:vee-validate",
+  "npm:@vuelidate/core",
+]
+
+"Caching" = [
+  "com.github.ben-manes.caffeine:caffeine",
+  "com.google.guava:guava",
+  "org.ehcache:ehcache",
+  "net.sf.ehcache:ehcache",
+  "org.springframework.boot:spring-boot-starter-cache",
+  "org.infinispan:infinispan-core",
+  "com.hazelcast:hazelcast",
+]
+
+"Redis client" = [
+  "redis.clients:jedis",
+  "io.lettuce:lettuce-core",
+  "org.redisson:redisson",
+  "org.springframework.boot:spring-boot-starter-data-redis",
+]
+
+"Messaging" = [
+  "org.springframework.kafka:spring-kafka",
+  "org.apache.kafka:kafka-clients",
+  "org.springframework.boot:spring-boot-starter-amqp",
+  "com.rabbitmq:amqp-client",
+  "org.apache.activemq:activemq-client",
+  "org.springframework.boot:spring-boot-starter-activemq",
+]
+
+"API documentation" = [
+  "org.springdoc:springdoc-openapi-starter-webmvc-ui",
+  "org.springdoc:springdoc-openapi-ui",
+  "io.springfox:springfox-swagger2",
+  "io.springfox:springfox-boot-starter",
+  "io.swagger.core.v3:swagger-annotations",
+]
+
+"Date and time" = [
+  "joda-time:joda-time",
+  "org.threeten:threetenbp",
+  "org.apache.commons:commons-lang3-time",
+  "npm:moment",
+  "npm:dayjs",
+  "npm:date-fns",
+  "npm:luxon",
+]
+
+"String and collection utilities" = [
+  "org.apache.commons:commons-lang3",
+  "commons-lang:commons-lang",
+  "com.google.guava:guava",
+  "org.apache.commons:commons-collections4",
+  "commons-collections:commons-collections",
+  "io.vavr:vavr",
+  "npm:lodash",
+  "npm:lodash-es",
+  "npm:underscore",
+  "npm:ramda",
+]
+
+"File and IO utilities" = [
+  "commons-io:commons-io",
+  "org.apache.commons:commons-io",
+  "com.google.guava:guava",
+  "org.apache.commons:commons-compress",
+]
+
+"XML binding" = [
+  "javax.xml.bind:jaxb-api",
+  "jakarta.xml.bind:jakarta.xml.bind-api",
+  "org.glassfish.jaxb:jaxb-runtime",
+  "com.fasterxml.jackson.dataformat:jackson-dataformat-xml",
+  "com.thoughtworks.xstream:xstream",
+]
+
+"Template engine" = [
+  "org.springframework.boot:spring-boot-starter-thymeleaf",
+  "org.springframework.boot:spring-boot-starter-freemarker",
+  "org.springframework.boot:spring-boot-starter-mustache",
+  "org.freemarker:freemarker",
+  "org.thymeleaf:thymeleaf",
+  "com.github.spullara.mustache.java:compiler",
+]
+
+"Metrics" = [
+  "io.micrometer:micrometer-core",
+  "io.micrometer:micrometer-registry-prometheus",
+  "io.dropwizard.metrics:metrics-core",
+  "io.prometheus:simpleclient",
+]
+
+"Tracing" = [
+  "io.opentelemetry:opentelemetry-api",
+  "io.opentracing:opentracing-api",
+  "org.springframework.cloud:spring-cloud-starter-sleuth",
+  "io.zipkin.brave:brave",
+]
+
+"Dependency injection" = [
+  "org.springframework:spring-context",
+  "org.springframework.boot:spring-boot-starter",
+  "com.google.inject:guice",
+  "com.google.dagger:dagger",
+  "io.micronaut:micronaut-inject",
+]
+
+"Retry and resilience" = [
+  "io.github.resilience4j:resilience4j-spring-boot2",
+  "io.github.resilience4j:resilience4j-spring-boot3",
+  "io.github.resilience4j:resilience4j-circuitbreaker",
+  "org.springframework.retry:spring-retry",
+  "com.netflix.hystrix:hystrix-core",
+  "dev.failsafe:failsafe",
+]
+
+"Scheduling" = [
+  "org.quartz-scheduler:quartz",
+  "org.springframework.boot:spring-boot-starter-quartz",
+  "net.javacrumbs.shedlock:shedlock-spring",
+  "org.jobrunr:jobrunr",
+]
+
+"Reactive streams" = [
+  "io.projectreactor:reactor-core",
+  "io.reactivex.rxjava3:rxjava",
+  "io.reactivex.rxjava2:rxjava",
+  "io.reactivex:rxjava",
+  "io.smallrye.reactive:mutiny",
+]
+
+"Excel and office files" = [
+  "org.apache.poi:poi",
+  "org.apache.poi:poi-ooxml",
+  "com.alibaba:easyexcel",
+  "net.sf.jxls:jxls",
+  "org.jxls:jxls",
+]
+
+"PDF generation" = [
+  "com.itextpdf:itextpdf",
+  "com.github.librepdf:openpdf",
+  "org.apache.pdfbox:pdfbox",
+  "com.lowagie:itext",
+]
+
+"Mail" = [
+  "org.springframework.boot:spring-boot-starter-mail",
+  "com.sun.mail:jakarta.mail",
+  "com.sun.mail:javax.mail",
+  "org.simplejavamail:simple-java-mail",
+]
+
+"Embedded test database" = [
+  "com.h2database:h2",
+  "org.hsqldb:hsqldb",
+  "org.apache.derby:derby",
+  "org.testcontainers:testcontainers",
+  "org.testcontainers:postgresql",
+]
+
+"JSON schema validation" = [
+  "com.networknt:json-schema-validator",
+  "com.github.java-json-tools:json-schema-validator",
+  "org.everit.json:org.everit.json.schema",
+]
+
+"Code coverage" = [
+  "org.jacoco:jacoco-maven-plugin",
+  "org.jacoco:org.jacoco.agent",
+  "org.codehaus.mojo:cobertura-maven-plugin",
+]
+
+"Cryptography" = [
+  "org.bouncycastle:bcprov-jdk18on",
+  "org.bouncycastle:bcprov-jdk15on",
+  "org.bouncycastle:bcpkix-jdk18on",
+  "com.google.crypto.tink:tink",
+  "org.jasypt:jasypt",
+]
+
+"Command-line parsing" = [
+  "crates.io:clap",
+  "crates.io:structopt",
+  "crates.io:argh",
+  "crates.io:pico-args",
+  "crates.io:lexopt",
+  "crates.io:gumdrop",
+]
+
+"Error handling" = [
+  "crates.io:anyhow",
+  "crates.io:eyre",
+  "crates.io:color-eyre",
+  "crates.io:failure",
+]
+
+"Async runtime" = [
+  "crates.io:tokio",
+  "crates.io:async-std",
+  "crates.io:smol",
+]
+
+"XML parsing" = [
+  "crates.io:roxmltree",
+  "crates.io:quick-xml",
+  "crates.io:xml-rs",
+  "crates.io:xmltree",
+]
+
+"Front-end state" = [
+  "npm:pinia",
+  "npm:vuex",
+  "npm:redux",
+  "npm:mobx",
+  "npm:zustand",
+]
+
+"Front-end routing" = [
+  "npm:vue-router",
+  "npm:react-router",
+  "npm:react-router-dom",
+]
+
+"Data fetching and caching" = [
+  "npm:@tanstack/vue-query",
+  "npm:@tanstack/react-query",
+  "npm:swrv",
+  "npm:swr",
+  "npm:@vueuse/core",
+]
+
+"Markdown rendering" = [
+  "npm:marked",
+  "npm:markdown-it",
+  "npm:showdown",
+  "npm:remark",
+  "npm:micromark",
+]
+
+"HTML sanitising" = [
+  "npm:dompurify",
+  "npm:sanitize-html",
+  "npm:xss",
+]
+
+"Rich text editor" = [
+  "npm:@toast-ui/editor",
+  "npm:@tiptap/vue-3",
+  "npm:quill",
+  "npm:ckeditor5",
+  "npm:@milkdown/core",
+]
+
+"Diagrams from text" = [
+  "npm:mermaid",
+  "npm:plantuml-encoder",
+  "npm:@viz-js/viz",
+]
+
+"Interactive node graphs" = [
+  "npm:@vue-flow/core",
+  "npm:cytoscape",
+  "npm:vis-network",
+  "npm:jointjs",
+  "npm:@antv/x6",
+]
+
+"Graph layout" = [
+  "npm:dagre",
+  "npm:@dagrejs/dagre",
+  "npm:elkjs",
+]
+
+"Charts" = [
+  "npm:chart.js",
+  "npm:vue-chartjs",
+  "npm:echarts",
+  "npm:vue-echarts",
+  "npm:apexcharts",
+  "npm:highcharts",
+]
+
+"UI component library" = [
+  "npm:vuetify",
+  "npm:element-plus",
+  "npm:primevue",
+  "npm:quasar",
+  "npm:naive-ui",
+  "npm:ant-design-vue",
+  "npm:@headlessui/vue",
+]
+
+"CSS framework" = [
+  "npm:tailwindcss",
+  "npm:bootstrap",
+  "npm:bulma",
+]
+
+"Internationalisation" = [
+  "npm:vue-i18n",
+  "npm:i18next",
+]
+
+"OpenID Connect client" = [
+  "npm:oidc-client-ts",
+  "npm:oidc-client",
+  "npm:keycloak-js",
+  "npm:@auth0/auth0-vue",
+]
+
+"Front-end testing" = [
+  "npm:vitest",
+  "npm:jest",
+  "npm:mocha",
+]

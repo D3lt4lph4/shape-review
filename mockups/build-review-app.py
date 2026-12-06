@@ -1,0 +1,186 @@
+"""Assembles the review page, mockups/review-app.html, from its parts:
+
+- mr-list.html        the shell: the bar, the repositories, the merge requests of each and the
+                      project on its target branch, one project of a repository at a time
+                      (graph-split.js), the export menu, the review mark and note;
+- help.html           how each language is read, one page per language;
+- settings.html       the settings screen (repositories, platforms, sync), shown only when served
+                      by serve.mjs;
+- findings-list.html  the Findings tab: what to look at first (computed by shape, see
+                      docs/graph-format.md, "Findings");
+- call-stack.html     the Entry points tab: entry points, call stacks, complexity, source;
+- placed.html         the Map tab: the placed map, laid out at build time by build-layouts.mjs.
+
+one-map.html stays a page of its own and is not part of the review page any more.
+
+    python mockups/build-review-app.py
+"""
+import os, re
+NL = chr(10)
+M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
+def read(name): return open(M + name, encoding='utf-8').read()
+cs, mr, pm, fd, st, hp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html')
+split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
+assert 'export' not in split_js
+
+def parts(s):
+    css = re.search(r'<style>\n(.*?)</style>', s, re.S).group(1)
+    js = re.search(r'<script>\n(.*?)</script>', s, re.S).group(1)
+    html = re.search(r'</style>\n(.*?)<script>', s, re.S).group(1)
+    return css, html, js
+
+def sub(s, pairs):
+    for a, b in pairs:
+        assert s.count(a) == 1, (s.count(a), a)
+        s = s.replace(a, b)
+    return s
+
+cs_css, cs_html, cs_js = parts(cs)
+mr_css, mr_html, mr_js = parts(mr)
+pm_css, pm_html, pm_js = parts(pm)
+fd_css, fd_html, fd_js = parts(fd)
+st_css, st_html, st_js = parts(st)
+assert not st_html.strip()
+hp_css, hp_html, hp_js = parts(hp)
+assert not hp_html.strip()
+
+# The call-stack page becomes a function that starts it on one graph (already read), so that the
+# page can open one merge request after another without loading the page again.
+def restartable(js, name, fetch_line, start):
+    head, tail = '(function () {' + NL, '})();' + NL
+    assert js.startswith(head) and js.endswith(tail), name
+    js = sub(js, [(fetch_line, start)])
+    return 'RV.' + name + ' = function (G) {' + NL + js[len(head):-len(tail)] + '};' + NL
+
+# ---------------- call stacks ----------------
+cs_js = restartable(cs_js, 'startCs', "  fetch(params.get('data') || 'data/btlr.json').then(function (r) { return r.json(); }).then(function (g) {", '  Promise.resolve(G).then(function (g) {')
+cs_js = sub(cs_js, [
+    ("    var ep = params.get('ep');", "    RV.loaded();\n    var ep = params.get('ep');"),
+    ("  function stack(c, m, aim) {\n    host.textContent = '';",
+     "  function stack(c, m, aim) {\n    host.textContent = ''; cur = { c: c, m: m };"),
+    ("    var tree = el('div', 'cs-tree'); host.appendChild(tree);",
+     "    var show = el('button', 'cs-map cs-mapall', 'Show this stack on the map'); show.onclick = function () { onMap(null); }; host.appendChild(show);\n"
+     "    var tree = el('div', 'cs-tree'); host.appendChild(tree);"),
+    ("    box.appendChild(row);\n",
+     "    if (s.own || !depth) box.appendChild(row);\n"
+     "    else { var line = el('div', 'cs-line'); line.appendChild(row); var mb = el('button', 'cs-map', 'map'); mb.onclick = function () { onMap(s.cls.id); }; line.appendChild(mb); box.appendChild(line); }\n"),
+])
+a = cs_js.index("  function list() {")
+cs_js = cs_js[:a] + r'''  // Every class and call below an entry point, for showing the stack on the map.
+  var cur = null, reach = null;
+  function collect(c, m) {
+    var nodes = {}, calls = [], seen = {};
+    (function walk(c, m) {
+      nodes[c.id] = 1; if (!m) return; var key = c.id + '#' + m.name; if (seen[key]) return; seen[key] = 1;
+      steps(c, m).steps.forEach(function (s) { if (!s.own) calls.push({ from: c.id, to: s.cls.id, m: s.name, st: s.call, via: s.via }); walk(s.cls, s.m); });
+    })(c, m);
+    return { nodes: nodes, list: calls, root: c.id };
+  }
+  function title(c, m) { return (verb(m) ? verb(m) + ' ' : '') + epName(c, m, true); }
+  function onMap(focus) { if (!cur) return; var t = collect(cur.c, cur.m); t.title = title(cur.c, cur.m); t.focus = focus; RV.tab('om'); RV.trace(t); }
+  RV.showStackOnMap = onMap;
+  // A step named by a path from the graph file (a finding): its stack, opened down to it.
+  RV.openPath = function (path) {
+    var p = path[0].split('#'), c = byId[p[0]], m = c && method(c, p[1]); if (!m) return;
+    RV.tab('cs'); stack(c, m, path);
+  };
+  RV.reaching = function (id) {
+    if (!reach) {
+      reach = {};
+      classes.forEach(function (c) { c.methods.forEach(function (m) {
+        if (m.kind !== 'endpoint' || m.status === 'removed') return;
+        Object.keys(collect(c, m).nodes).forEach(function (k) { (reach[k] || (reach[k] = [])).push({ c: c, m: m }); });
+      }); });
+    }
+    // Requests, pages and user actions first; hooks, watchers and child events after them.
+    var found = (reach[id] || []).slice().sort(function (a, b) { return (isRequest(b.m) - isRequest(a.m)) || rank(a.m) - rank(b.m); });
+    return found.map(function (e) { return { label: title(e.c, e.m), open: function () { RV.tab('cs'); stack(e.c, e.m); window.scrollTo(0, 0); } }; });
+  };
+
+''' + cs_js[a:]
+cs_css += '''  .cs .cs-ep { padding: 9px 10px; border: 1px solid #1f426f; background: #0d2b50; }
+  .cs-line { display: flex; align-items: flex-start; gap: 6px; } .cs-line .cs-row { flex: 1; min-width: 0; width: auto; }
+  .cs .cs-map { color: #9db8d9; font-size: 11px; border: 1px solid #1f426f; border-radius: 10px; padding: 1px 8px; margin-top: 6px; flex: none; }
+  .cs .cs-mapall { font-size: 13px; padding: 6px 12px; margin: 0 0 12px; border-color: #3d6396; color: #e6f0ff; border-radius: 8px; }
+'''
+
+page = '''<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shape Review</title>
+<style>
+  /* --bar: the bar across the top (computer); --foot: the bar along the bottom (phone); --navh: the bar
+     inside a merge request or a project; --sub: the strip that picks one project of the repository. */
+  body { margin: 0; background: #0b2545; --bar: 0px; --foot: 56px; --navh: 0px; --sub: 0px; --top: calc(var(--bar) + var(--navh) + var(--sub) + 44px); }
+  body.rv-in { --navh: 36px; } body.rv-subs { --sub: 38px; } body.rv-single { --foot: 0px; }
+  @media (min-width: 900px) { body { --bar: 48px; --foot: 0px; } body.rv-single { --bar: 0px; } }
+  .rv-tabs { position: fixed; top: calc(var(--top) - 44px); left: 0; right: 0; height: 44px; z-index: 5; display: flex; background: #0b2545; border-bottom: 1px solid #1f426f;
+             font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .rv-tabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
+  .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
+  #rv-fd, #rv-cs { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off { display: none; }
+  #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
+  .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd { min-height: calc(100vh - var(--top)); }
+  /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
+  @media (min-width: 1100px) {
+    body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
+    body:not(.rv-listing) #rv-fd .fd { min-height: 100%; }
+    body:not(.rv-listing) .rv-tabs { left: 400px; } .rv-tabs [data-tab="fd"] { display: none; }
+    body:not(.rv-listing) #rv-cs { margin-left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
+  }
+</style>
+''' + mr_html.strip() + '''
+<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
+<div id="rv-fd">''' + fd_html.strip() + '''</div>
+<div id="rv-cs" class="off">''' + cs_html.strip() + '''</div>
+<div id="rv-om" class="off">''' + pm_html.strip() + '''</div>
+<script>
+// Bridge between the parts: tabs, starting every tab on a graph, and the hand-overs between them.
+var RV = (function () {
+  var RV = {}, at = {}, shown = 'fd', first = true, params = new URLSearchParams(location.search);
+  var panes = { fd: document.getElementById('rv-fd'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
+  // On a wide screen the first pane is always there, so it is never the tab shown.
+  var wide = window.matchMedia('(min-width: 1100px)');
+  function settle() { if (wide.matches && shown === 'fd') RV.tab('om'); }
+  if (wide.addEventListener) wide.addEventListener('change', settle);
+  if (!params.get('data')) document.body.classList.add('rv-listing');
+  RV.tab = function (name) {
+    if (name === shown) return;
+    at[shown] = window.scrollY; shown = name;
+    Object.keys(panes).forEach(function (k) { panes[k].className = k === name ? '' : 'off'; });
+    [].forEach.call(document.querySelectorAll('.rv-tabs button'), function (b) { b.setAttribute('aria-pressed', b.dataset.tab === name); });
+    if (name === 'om' && RV.mapShown) RV.mapShown(); else window.scrollTo(0, at[name] || 0);
+  };
+  document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
+  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); });
+  // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
+  RV.show = function (text, layout) {
+    at = {}; window.scrollTo(0, 0);
+    var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
+    RV.startFindings(g); RV.startMap(g, l);
+    RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
+    settle();
+  };
+  RV.loaded = function () {
+    if (!first) return; first = false;
+    setTimeout(function () { if (params.get('trace')) RV.showStackOnMap(params.get('trace') === '1' ? null : 'cls:' + params.get('trace')); else if (params.get('tab')) RV.tab(params.get('tab')); }, 0);
+  };
+  return RV;
+})();
+</script>
+<script>
+''' + fd_js + '''</script>
+<script>
+''' + cs_js + '''</script>
+<script>
+''' + pm_js + '''</script>
+<script>
+''' + st_js + '''</script>
+<script>
+''' + hp_js + '''</script>
+<script>
+''' + split_js + mr_js + '''</script>
+'''
+# Always LF line endings, whatever the platform's default.
+open(M + 'review-app.html', 'w', encoding='utf-8', newline=NL).write(page)
+print('ok', len(page))

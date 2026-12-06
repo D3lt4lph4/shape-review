@@ -1,0 +1,712 @@
+<title>Merge requests — proposal</title>
+<style>
+  .mr-list, .mr-nav, .mr-panel { font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: #e6f0ff; font-size: 14px; line-height: 1.35; box-sizing: border-box; }
+  .mr-list *, .mr-nav *, .mr-panel * { box-sizing: border-box; }
+  .mr-list button, .mr-nav button, .mr-panel button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  .mr-list { display: none; min-height: 100vh; background: #0b2545; padding: calc(var(--bar, 0px) + 4px) 12px calc(var(--foot, 0px) + 40px); overflow-x: hidden; --w: 760px; } .rv-listing .mr-list { display: block; }
+  @media (min-width: 900px) { .mr-list { --w: 1100px; padding-left: 24px; padding-right: 24px; } }
+  .mr-where { max-width: var(--w); margin: 0 auto; min-height: 40px; display: flex; align-items: center; gap: 8px; color: #9db8d9; font-size: 12px; font-family: "IBM Plex Mono", ui-monospace, monospace; text-decoration: none; overflow-wrap: anywhere; }
+  a.mr-where::before { content: "‹"; font: 20px "IBM Plex Sans", system-ui, sans-serif; line-height: 1; width: 18px; flex: none; }
+  .mr-pnote { max-width: var(--w); margin: 0 auto 4px; color: #9db8d9; font-size: 11.5px; overflow-wrap: anywhere; }
+  .mr-empty { max-width: var(--w); margin: 16px auto; color: #9db8d9; overflow-wrap: anywhere; }
+  .mr-row { max-width: var(--w); margin: 0 auto; display: flex; gap: 6px; align-items: flex-start; border-bottom: 1px solid #1f426f; }
+  .mr-mark { flex: none; width: 34px; height: 44px; display: flex; align-items: center; justify-content: center; }
+  .mr-mark::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #3d6396; box-sizing: border-box;
+                     display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; }
+  .mr-done .mr-mark::before { content: "✓"; border-color: #7ee0c3; background: #7ee0c3; color: #0b2545; font-weight: 700; }
+  .mr-moved .mr-mark::before { content: "✓"; border-color: #ffd866; color: #ffd866; font-weight: 700; }
+  .mr-body { flex: 1; min-width: 0; display: block; padding: 10px 0 11px; color: inherit; text-decoration: none; }
+  .mr-top { display: flex; gap: 8px; align-items: baseline; }
+  .mr-name { flex: 1; min-width: 0; font: 600 14px "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+  /* the merge request of a branch: on its row, and in the panel inside it */
+  .mr-req { display: flex; gap: 8px; align-items: baseline; margin-top: 2px; font-size: 13.5px; font-weight: 600; color: #7ee0c3; overflow-wrap: anywhere; }
+  .mr-done .mr-req { font-weight: 500; }
+  .mr-reqbox { display: flex; flex-direction: column; gap: 3px; margin: 8px auto; padding: 9px 12px; border: 1px solid #1f426f; border-radius: 8px; font-size: 13px; }
+  .mr-reqbox b { font-weight: 600; color: #7ee0c3; overflow-wrap: anywhere; } .mr-reqbox span { color: #c6d8f0; overflow-wrap: anywhere; }
+  .mr-done .mr-name { color: #9db8d9; font-weight: 500; }
+  .mr-state { font-size: 11px; color: #9db8d9; border: 1px solid #1f426f; border-radius: 10px; padding: 0 7px; }
+  .mr-age { flex: none; font-size: 12px; color: #9db8d9; }
+  .mr-moved-why { font-size: 12px; color: #ffd866; }
+  .mr-branch { font: 12px "IBM Plex Mono", ui-monospace, monospace; color: #9db8d9; overflow-wrap: anywhere; }
+  .mr-subject { color: #c6d8f0; font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mr-facts { font-size: 12px; color: #9db8d9; margin-top: 3px; }
+  .mr-a { color: #7ee0c3; } .mr-c { color: #ffd866; } .mr-r { color: #ff9d6b; }
+  .mr-note { font-size: 12px; color: #c6d8f0; font-style: italic; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .rp-bar { max-width: var(--w); margin: 0 auto; display: flex; justify-content: flex-end; align-items: center; gap: 10px; min-height: 44px; }
+  .rp-busy { color: #ffd866; font-size: 12px; }
+  .rp-user { margin-right: auto; color: #c6d8f0; font-size: 13px; overflow-wrap: anywhere; } .rp-out { color: #9db8d9; font-size: 13px; min-height: 44px; display: flex; align-items: center; }
+  .rp-set { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #9db8d9; margin-right: -10px; }
+  .rp-row { max-width: var(--w); margin: 0 auto; display: block; padding: 11px 0 12px; border-bottom: 1px solid #1f426f; color: inherit; text-decoration: none; }
+  .rp-row:first-child { border-top: 1px solid #1f426f; }
+  .rp-top, .rp-sub { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+  .rp-name { min-width: 0; font: 600 15px "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+  .rp-open { flex: none; font-size: 13px; color: #c6d8f0; }
+  .rp-sub { margin-top: 3px; font-size: 12px; color: #9db8d9; }
+  .rp-from { min-width: 0; overflow-wrap: anywhere; } .rp-when { flex: none; }
+  .rp-err { margin-top: 4px; font-size: 12px; color: #ff9d6b; overflow-wrap: anywhere; }
+
+  .mr-nav { position: fixed; top: var(--bar, 0px); left: 0; right: 0; height: 36px; z-index: 6; display: none; align-items: stretch; background: #0b2545; border-bottom: 1px solid #1f426f; }
+  .rv-in .mr-nav { display: flex; }
+  .mr-nav button { color: #9db8d9; }
+  .mr-nav .mr-up, .mr-nav .mr-all, .mr-nav .mr-step, .mr-nav .mr-exp { flex: none; width: 40px; text-align: center; font-size: 19px; display: flex; align-items: center; justify-content: center; }
+  .mr-nav .mr-up[hidden], .mr-nav .mr-step[hidden] { display: none; }
+  .mr-nav .mr-step:disabled { opacity: .3; cursor: default; }
+  .mr-nav .mr-cur { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; justify-content: center; font: 12.5px "IBM Plex Mono", ui-monospace, monospace; }
+  .mr-cur-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e6f0ff; }
+  .mr-cur-mark { color: #7ee0c3; } .mr-cur-mark.mr-c { color: #ffd866; }
+  .mr-cur-pos { flex: none; font-size: 11px; }
+  .mr-panel { position: fixed; top: calc(var(--bar, 0px) + var(--navh, 0px) + var(--sub, 0px)); left: 0; right: 0; z-index: 6; max-height: calc(100vh - 60px); overflow: auto; background: #0d2b50; border-bottom: 1px solid #3d6396; padding: 10px 12px 12px; }
+  .mr-panel[hidden] { display: none; }
+  .mr-panel > * { max-width: 736px; margin-left: auto; margin-right: auto; }
+  .mr-panel p { margin: 0 0 4px; font-size: 13px; color: #c6d8f0; overflow-wrap: anywhere; }
+  .mr-panel .mr-facts { margin: 0 0 4px; }
+  .mr-panel a { color: #9db8d9; font-size: 12px; }
+  .mr-panel .mr-review { display: block; margin: 10px auto 8px; border: 1px solid #3d6396; border-radius: 8px; padding: 7px 12px; font-size: 13px; color: #e6f0ff; }
+  .mr-panel .mr-review.mr-done { border-color: #7ee0c3; color: #7ee0c3; } .mr-panel .mr-review.mr-moved { border-color: #ffd866; color: #ffd866; }
+  .mr-panel textarea { display: block; width: 100%; min-height: 64px; resize: vertical; font: 13px "IBM Plex Sans", system-ui, sans-serif; color: #e6f0ff;
+                       background: #0b2545; border: 1px solid #1f426f; border-radius: 8px; padding: 7px 9px; }
+
+  /* the bar that is always there: across the top on a computer, along the bottom on a phone */
+  .ap-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; z-index: 7; display: flex; align-items: stretch; background: #0d2b50; border-top: 1px solid #1f426f;
+            font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #9db8d9; box-sizing: border-box; }
+  .rv-single .ap-bar { display: none; }
+  .ap-bar a { color: #9db8d9; text-decoration: none; }
+  .ap-i { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; }
+  .ap-i.on { color: #7ee0c3; } .ap-i.off { opacity: .45; }
+  .ap-brand, .ap-pick, .ap-grow, .ap-user, .ap-out, .ap-wd { display: none; }
+  @media (min-width: 900px) {
+    .ap-bar { top: 0; bottom: auto; height: 48px; border-top: 0; border-bottom: 1px solid #1f426f; background: #0b2545; align-items: center; gap: 6px; padding: 0 24px; }
+    .ap-brand { display: block; font-weight: 600; font-size: 15px; margin-right: 12px; } .ap-bar a.ap-brand { color: #e6f0ff; }
+    .ap-pick { display: block; border: 1px solid #3d6396; border-radius: 8px; padding: 5px 12px; margin-right: 8px; font: 13px "IBM Plex Mono", ui-monospace, monospace; } .ap-bar a.ap-pick { color: #e6f0ff; }
+    .ap-i { flex: none; flex-direction: row; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 6px; } .ap-i svg, .ap-ph { display: none; }
+    .ap-i.on { color: #e6f0ff; background: #12365f; }
+    .ap-wd { display: inline; } .ap-grow { display: block; flex: 1; }
+    .ap-user { display: block; color: #c6d8f0; font-size: 13px; margin-left: 12px; } .ap-out { display: block; font-size: 13px; margin-left: 12px; }
+    .rp-bar { display: none; }
+  }
+  /* tabs inside a listing page (settings, documentation) */
+  .ap-tabs { max-width: var(--w); margin: 0 auto 6px; display: flex; gap: 4px; border-bottom: 1px solid #1f426f; overflow-x: auto; }
+  .ap-tabs a { flex: none; min-height: 44px; padding: 0 14px; display: flex; align-items: center; font-weight: 600; color: #9db8d9; text-decoration: none; border-bottom: 2px solid transparent; }
+  .ap-tabs a.on { color: #e6f0ff; border-bottom-color: #7ee0c3; }
+  .ap-h { max-width: var(--w); margin: 16px auto 0; padding: 8px 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9db8d9; border-bottom: 1px solid #1f426f; }
+
+  /* the repositories as cards on a computer */
+  .rp-main { margin-top: 3px; font-size: 12px; color: #9db8d9; }
+  @media (min-width: 900px) {
+    .rp-grid { max-width: var(--w); margin: 20px auto 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+    .rp-grid .rp-row, .rp-grid .rp-row:first-child { max-width: none; margin: 0; padding: 16px; background: #0d2b50; border: 1px solid #1f426f; border-radius: 8px; }
+    .rp-grid .rp-row:hover { border-color: #3d6396; }
+    .rp-grid .rp-name { font-size: 17px; } .rp-grid .rp-top, .rp-grid .rp-sub { flex-direction: column; gap: 4px; margin-top: 6px; }
+    .rp-add { display: flex; align-items: center; justify-content: center; min-height: 120px; border: 1px dashed #3d6396; border-radius: 8px; color: #9db8d9; text-decoration: none; }
+  }
+  @media (max-width: 899px) { .rp-add { display: none; } }
+  /* the project on the target branch, on a repository's page */
+  .pj-card { max-width: var(--w); margin: 4px auto 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 12px 14px; background: #0d2b50; border: 1px solid #3d6396; border-radius: 8px; color: inherit; text-decoration: none; }
+  .pj-card b { font-size: 15px; font-weight: 600; margin-right: auto; } .pj-card b code { font: 600 14px "IBM Plex Mono", ui-monospace, monospace; }
+  .pj-card span { font-size: 12.5px; color: #c6d8f0; } .pj-card small { flex-basis: 100%; font-size: 12px; color: #9db8d9; }
+
+  /* one project of the repository at a time */
+  .mr-sub { position: fixed; top: calc(var(--bar, 0px) + var(--navh, 0px)); left: 0; right: 0; height: 38px; z-index: 6; display: none; align-items: center; gap: 6px; padding: 0 10px; overflow-x: auto; background: #0b2545; border-bottom: 1px solid #1f426f;
+            font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .rv-subs .mr-sub { display: flex; }
+  .mr-sub button { flex: none; font: 12.5px "IBM Plex Mono", ui-monospace, monospace; color: #9db8d9; background: none; border: 1px solid #1f426f; border-radius: 14px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
+  .mr-sub button[aria-pressed="true"] { color: #0b2545; background: #7ee0c3; border-color: #7ee0c3; font-weight: 600; }
+  .mr-sub button[aria-pressed="true"] span { color: #0b2545; }
+  .mr-ex { display: flex; flex-direction: column; }
+  .mr-panel .mr-ex button { min-height: 44px; padding: 6px 0; border-top: 1px solid #1f426f; display: flex; flex-direction: column; justify-content: center; gap: 1px; font-size: 14px; font-weight: 600; color: #e6f0ff; width: 100%; }
+  .mr-panel .mr-ex button:first-child { border-top: 0; } .mr-panel .mr-ex button:disabled { opacity: .4; cursor: default; }
+  .mr-panel .mr-ex small { font-size: 12px; font-weight: 400; color: #9db8d9; }
+
+  /* the overview of a project: numbers above what to watch, lists below */
+  .ov { padding: 4px 0 2px; font-size: 13.5px; }
+  .ov-at { margin: 6px 0 10px; font-size: 12px; color: #9db8d9; }
+  .ov-stats { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-bottom: 6px; }
+  .ov-stats div { display: flex; flex-direction: column; } .ov-stats b { font-size: 22px; font-weight: 600; } .ov-stats span { font-size: 12px; color: #9db8d9; }
+  .ov h3 { margin: 16px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9db8d9; }
+  .fd .ov .ov-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 7px 0; border: 0; border-bottom: 1px solid #1f426f; border-radius: 0; font-size: 13px; color: #e6f0ff; text-align: left; }
+  .ov-line code { font: 12.5px "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; min-width: 0; } .ov-line small { flex: none; font-size: 12px; color: #9db8d9; }
+  .ov p { margin: 6px 0 0; color: #c6d8f0; overflow-wrap: anywhere; }
+</style>
+<nav class="ap-bar" id="ap-bar" aria-label="Main"></nav>
+<div class="mr-nav" id="mr-nav">
+  <button class="mr-up" aria-label="Repositories" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></button>
+  <button class="mr-all" aria-label="All branches">≡</button>
+  <button class="mr-cur" aria-expanded="false"><span class="mr-cur-mark"></span><span class="mr-cur-name"></span><span class="mr-cur-pos"></span></button>
+  <button class="mr-step" data-step="-1" aria-label="Previous branch">‹</button><button class="mr-step" data-step="1" aria-label="Next branch">›</button>
+  <button class="mr-exp" aria-label="Export" aria-expanded="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3M6 7l4-4 4 4M4 12v4h12v-4"/></svg></button>
+</div>
+<div class="mr-sub" id="mr-sub"></div>
+<div class="mr-panel" id="mr-panel" hidden></div>
+<div class="mr-list" id="mr-list"></div>
+<script>
+// The shell of the review page: the bar, the repositories (repos.json from `shape sync`, see
+// docs/repositories.md), the merge requests of each (index.json, see docs/mr-index.md) and the
+// project on its target branch, one project of the repository at a time, the export menu, moving
+// between merge requests, and the review state of each.
+//   #repos                 the repositories            #settings[=signin]  the settings (served by serve.mjs only)
+//   #repo=<name>           its merge requests          #repo=<name>&mr=<id>   one merge request
+//   #repo=<name>&project   the project on the target branch, nothing compared
+//   #docs[=<language>]     how each language is read
+//   ?mrs=<folder>          one folder below viewer/data, as before repositories; #mr=<id> or #project inside it
+//   no hash                the repositories, or the merge requests of the only one
+(function () {
+  var RV = window.RV || {}, alone = !RV.show;
+  var params = new URLSearchParams(location.search), inline = window.RV_DATA || null;
+  var pinned = params.get('mrs') || (inline && inline.index ? '' : null);   // one folder, without repositories
+  var listEl = document.getElementById('mr-list'), nav = document.getElementById('mr-nav'), panel = document.getElementById('mr-panel');
+  var bar = document.getElementById('ap-bar'), subEl = document.getElementById('mr-sub');
+  var repos = null, api = null, canSet = false, cur = null, ctxs = {}, shown = null, shownHead = null, at = -1, listY = {}, seq = 0;
+  // What is open: 'mr' or 'project'; its whole graph and layout; the project of it that is drawn.
+  var mode = 'mr', raw = null, subId = null, showing = null, section = 'review';
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  // 401: served with sign-in and the session has ended; back through the sign-in.
+  function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (r.status === 401 && !alone) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function remember(key, value) { try { if (value == null) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } return null; }
+
+  // ---------- start: one graph file (?data=, or inlined alone), or repositories and their merge requests ----------
+  if (!alone && inline && inline.graph) { single(null); return; }
+  if (!alone && params.get('data')) { single(params.get('data')); return; }
+  var gotRepos = inline ? Promise.resolve(inline.repos || null) : getJSON('data/repos.json').then(function (r) { return r && r.repos ? r : null; }, function () { return null; });
+  // The settings API answers only when served by serve.mjs; a static copy has none (and asks nothing).
+  var gotApi = inline || alone ? Promise.resolve(null) : getJSON('api/status').then(function (s) { return s && s.ok ? s : null; }, function () { return null; });
+  Promise.all([gotRepos, gotApi]).then(function (r) {
+    repos = r[0]; api = r[1];
+    if (!repos && pinned == null && !api) { if (alone) return; single('data/btlr.json'); return; }
+    canSet = !!(api && RV.settings && (!api.user || api.user.admin));
+    if (canSet) RV.settings.start(api);
+    window.addEventListener('hashchange', route); route();
+  });
+  // One graph without any list: no bar, straight into the tabs.
+  function single(url) {
+    document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
+    var got = url ? Promise.all([fetch(url).then(function (r) { return r.text(); }), layoutText(url)]) : Promise.resolve([text('rv-graph'), text('rv-layout')]);
+    got.then(function (t) { var g = JSON.parse(t[0]); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(t[1]), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw(); });
+  }
+  // The text of an inlined data element, or null.
+  function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
+  function parse(t) { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  // The map layout beside a graph file (build-layouts.mjs), or null when there is none.
+  function layoutText(url) {
+    return fetch(url.replace(/\.json$/, '.layout.json'), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }, function () { return null; });
+  }
+
+  // ---------- the repositories shown: the enabled ones ----------
+  function listed() { return repos ? repos.repos.filter(function (r) { return r.enabled; }) : []; }
+  function entry(name) { var e = null; (repos ? repos.repos : []).forEach(function (r) { if (r.name === name) e = r; }); return e; }
+  // A repository's merge requests and review state, read once: { name, folder, index, review, server, key, sep, texts }.
+  function load(name) {
+    var folder = pinned != null ? pinned : (entry(name) || {}).folder;
+    if (folder == null) return Promise.resolve(null);
+    if (ctxs[folder]) return Promise.resolve(ctxs[folder]);
+    var got = inline ? Promise.resolve(inline.index || (inline.indexes || {})[folder] || null) : getJSON('data/' + folder + '/index.json').catch(function () { return null; });
+    return got.then(function (ix) {
+      if (!ix) return null;
+      var c = { name: pinned != null ? ix.repo : name, folder: folder, index: ix, review: {}, server: false, texts: {},
+                key: 'shape-review:' + ix.repo + ':' + ix.target.ref, sep: ix.lang === 'rust' ? '::' : '.' };
+      return loadReview(c).then(function () { return (ctxs[folder] = c); });
+    });
+  }
+
+  // ---------- review state: review.json beside the index through serve.mjs, else this browser's storage ----------
+  function loadReview(c) {
+    if (inline || alone) { c.review = readLocal(c); return Promise.resolve(); }
+    return getJSON('review/' + encodeURIComponent(c.folder))
+      .then(function (o) { c.server = true; c.review = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }, function () { c.review = readLocal(c); });
+  }
+  function readLocal(c) { try { return JSON.parse(localStorage.getItem(c.key)) || {}; } catch (e) { return {}; } }
+  function writeLocal(c) { try { localStorage.setItem(c.key, JSON.stringify(c.review)); } catch (e) { /* storage blocked: kept until the page closes */ } }
+  function save(c) {
+    if (!c.server) { writeLocal(c); return; }
+    fetch('review/' + encodeURIComponent(c.folder), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c.review) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); }).catch(function () { c.server = false; writeLocal(c); });
+  }
+  // '' not reviewed, 'done' reviewed at the current head, 'moved' reviewed but the branch has moved since.
+  function state(mr) { var r = cur.review[mr.id]; return !r || !r.reviewed ? '' : r.reviewed === mr.head ? 'done' : 'moved'; }
+  function change(mr, fn) {
+    var c = cur, r = c.review[mr.id] || (c.review[mr.id] = {}); fn(r); r.at = new Date().toISOString();
+    if (!r.reviewed && !r.note) delete c.review[mr.id];
+    save(c);
+  }
+  function setReviewed(mr, on) { change(mr, function (r) { if (on) r.reviewed = mr.head; else delete r.reviewed; }); }
+  function setNote(mr, text) { change(mr, function (r) { if (text.trim()) r.note = text; else delete r.note; }); }
+
+  // ---------- where we are ----------
+  function hash() { return new URLSearchParams(location.hash.slice(1)); }
+  function route() {
+    var h = hash(), my = ++seq;
+    if (h.has('settings') && canSet) return settings();
+    if (h.has('docs') && RV.help) return docs(h.get('docs'));
+    var only = listed().length === 1 ? listed()[0].name : null, deep = h.has('mr') || h.has('project');
+    var name = pinned != null ? '' : h.get('repo') || (h.has('repos') ? null : only || (deep && listed().length ? listed()[0].name : null));
+    if (name == null) return reposList();
+    load(name).then(function (c) {
+      if (my !== seq) return;
+      if (!c) return missing(name);
+      if (cur !== c) { cur = c; shown = null; }
+      if (pinned == null) remember('shape-repo', c.name);
+      if (h.has('project')) return c.index.project ? openProject() : noProject();
+      var id = h.get('mr'), i = -1;
+      c.index.mrs.forEach(function (mr, j) { if (mr.id === id) i = j; });
+      if (i < 0) list(); else open(i);
+    });
+  }
+  function repoHash(c) { return pinned != null ? '' : 'repo=' + encodeURIComponent(c.name); }
+  function inRepo(c, rest) { var r = repoHash(c); return '#' + (r && rest ? r + '&' + rest : r || rest); }
+  function link(mr) { return (alone ? 'review-app.html' + (pinned ? '?mrs=' + encodeURIComponent(pinned) : '') : '') + inRepo(cur, 'mr=' + encodeURIComponent(mr.id)); }
+  // The way up to the repositories, or null when there are none (a single folder inlined).
+  function upLink() { return !repos ? null : pinned ? location.pathname + '#repos' : '#repos'; }
+  function listing(key, part) {
+    if (document.body.classList.contains('rv-listing') && listY.at) listY[listY.at] = window.scrollY;
+    listY.at = key;
+    document.body.classList.remove('rv-in', 'rv-subs'); document.body.classList.add('rv-listing'); closePanel(); at = -1; showing = null;
+    listEl.textContent = '';
+    drawBar(part || 'review');
+  }
+
+  // ---------- the bar: where to go from anywhere ----------
+  var ICON = {
+    review: '<path d="M4 5h12M4 10h12M4 15h8"/>',
+    project: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/>',
+    docs: '<path d="M5 3h8l3 3v11H5z"/><path d="M8 9h5M8 12h5"/>',
+    settings: '<path d="M3 5h14M3 10h14M3 15h14"/><circle cx="7" cy="5" r="1.8" fill="#0d2b50"/><circle cx="13" cy="10" r="1.8" fill="#0d2b50"/><circle cx="8" cy="15" r="1.8" fill="#0d2b50"/>'
+  };
+  // The repository the bar's links lead into: the open one, else the last one visited.
+  function barRepo() {
+    if (pinned != null) return cur ? cur.name : '';
+    if (cur && entry(cur.name)) return cur.name;
+    var last = remember('shape-repo'), names = listed().map(function (r) { return r.name; });
+    return names.indexOf(last) >= 0 ? last : names.length === 1 ? names[0] : null;
+  }
+  function drawBar(part) {
+    if (alone || !bar) return;
+    section = part; bar.textContent = '';
+    var repo = barRepo(), into = function (rest) { return pinned != null ? '#' + rest : repo == null ? '#repos' : '#repo=' + encodeURIComponent(repo) + (rest ? '&' + rest : ''); };
+    function a(cls, text, href) { var e = el('a', cls, text); e.href = href; bar.appendChild(e); return e; }
+    function item(key, phone, wide, href, off) {
+      var e = a('ap-i' + (part === key ? ' on' : '') + (off ? ' off' : ''), null, href);
+      e.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + ICON[key] + '</svg>';
+      e.appendChild(el('span', 'ap-ph', phone)); e.appendChild(el('span', 'ap-wd', wide));
+      if (part === key) e.setAttribute('aria-current', 'page');
+    }
+    a('ap-brand', 'Shape Review', upLink() || '#');
+    if (repo && repos && listed().length > 1) a('ap-pick', repo + ' ▾', '#repos').setAttribute('aria-label', 'Change repository, now ' + repo);
+    item('review', 'Review', repo == null ? 'Repositories' : 'Branches', into(''));
+    item('project', 'Project', 'Project', into('project'), repo == null);
+    if (RV.help) item('docs', 'Docs', 'Docs', '#docs');
+    if (canSet) item('settings', 'Settings', 'Settings', '#settings');
+    bar.appendChild(el('span', 'ap-grow'));
+    if (api && api.user) { bar.appendChild(el('span', 'ap-user', api.user.name)); a('ap-out', 'Sign out', 'auth/logout'); }
+  }
+
+  // ---------- the repositories ----------
+  function reposList() {
+    listing('repos'); cur = null; drawBar('review');
+    var who = api && api.user, busy = canSet && RV.settings.running();
+    if (who || busy) {
+      var top = el('div', 'rp-bar');
+      if (who) { top.appendChild(el('span', 'rp-user', who.name)); var out = el('a', 'rp-out', 'Sign out'); out.href = 'auth/logout'; top.appendChild(out); }
+      if (busy) top.appendChild(el('span', 'rp-busy', 'syncing…'));
+      listEl.appendChild(top);
+    }
+    var rows = el('div', 'rp-grid');
+    listed().forEach(function (r) { rows.appendChild(repoRow(r)); });
+    if (canSet) { var add = el('a', 'rp-add', 'Add a repository'); add.href = '#settings'; rows.appendChild(add); }
+    if (!listed().length) listEl.appendChild(el('p', 'mr-empty', canSet ? 'No repository is followed yet. Add one in the settings.' : 'No repository is followed.'));
+    if (!who && !busy) rows.style.marginTop = '10px';
+    listEl.appendChild(rows);
+    window.scrollTo(0, listY.repos || 0);
+  }
+  function repoRow(r) {
+    var a = el('a', 'rp-row'); a.href = '#repo=' + encodeURIComponent(r.name);
+    var top = el('div', 'rp-top'); top.appendChild(el('span', 'rp-name', r.name));
+    var open = el('span', 'rp-open', r.lastOk ? openText(r) : '');
+    if (r.changed) open.appendChild(el('span', 'mr-c', ' · ' + r.changed + ' changed'));
+    top.appendChild(open); a.appendChild(top);
+    var sub = el('div', 'rp-sub');
+    sub.appendChild(el('span', 'rp-from', r.platform ? r.platform.kind + (r.project ? ' · ' + r.project : '') : 'git'));
+    sub.appendChild(el('span', 'rp-when', r.lastSync ? 'synced ' + since(r.lastSync) : 'not synced yet'));
+    a.appendChild(sub);
+    if (r.classes) a.appendChild(el('div', 'rp-main', (r.target || 'main') + ': ' + (r.modules ? count(r.modules, 'module') + ', ' : '') + count(r.classes, 'class', 'classes')));
+    if (r.outcome === 'failed' && r.error) a.appendChild(el('div', 'rp-err', r.error));
+    return a;
+  }
+  RV.openText = openText; RV.since = since;
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  // What there is to review, in a few words: the branches not yet merged, and how many have a merge request.
+  function openText(r) {
+    var parts = [];
+    if (r.open) parts.push(r.open + (r.open === 1 ? ' branch' : ' branches'));
+    if (r.mrs) parts.push(r.mrs + ' with a merge request');
+    return parts.join(' · ') || 'no branch to review';
+  }
+  function since(iso) {
+    var m = (Date.now() - new Date(iso).getTime()) / 6e4;
+    return m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : m < 1440 * 14 ? Math.floor(m / 1440) + ' d ago' : iso.slice(0, 10);
+  }
+  function missing(name) {
+    listing('missing');
+    var up = upLink(), head = el(up ? 'a' : 'div', 'mr-where', name); if (up) head.href = up; listEl.appendChild(head);
+    var e = entry(name);
+    listEl.appendChild(el('p', 'mr-empty', e && e.error ? e.error : e ? 'Not synced yet.' : 'There is no repository called ' + name + '.'));
+  }
+  function noProject() {
+    listing('noproject', 'project');
+    var head = el('a', 'mr-where', cur.name + ' → ' + cur.index.target.ref); head.href = inRepo(cur, ''); listEl.appendChild(head);
+    listEl.appendChild(el('p', 'mr-empty', 'The project on ' + cur.index.target.ref + ' has not been read yet: sync this repository again.'));
+  }
+  function settings() {
+    listing('settings', 'settings'); shown = null;
+    RV.settings.render(listEl, hash().get('settings'));
+    window.scrollTo(0, 0);
+  }
+  // How each language is read, one page per language.
+  function docs(id) {
+    listing('docs', 'docs'); shown = null;
+    var langs = RV.help.langs, on = langs.some(function (l) { return l.id === id; }) ? id : langs[0].id;
+    var tabs = el('div', 'ap-tabs');
+    langs.forEach(function (l) { var a = el('a', l.id === on ? 'on' : '', l.name); a.href = '#docs=' + l.id; tabs.appendChild(a); });
+    listEl.appendChild(tabs);
+    var body = el('div'); listEl.appendChild(body); RV.help.render(body, on);
+    window.scrollTo(0, 0);
+  }
+  // Read repos.json and the indexes again (after a sync or a change of settings), staying where we are.
+  RV.refresh = function () {
+    if (inline) return;
+    getJSON('data/repos.json').then(function (r) { repos = r && r.repos ? r : null; }, function () {}).then(function () {
+      ctxs = {}; var h = hash();
+      if (!h.has('settings')) route();
+    });
+  };
+  RV.repos = function () { return repos; };
+
+  // ---------- the merge requests of one repository ----------
+  // An entry is a branch; some have a merge request (or pull request) open on the platform.
+  function hasMr(mr) { return mr.kind === 'mr' && !!mr.number; }
+  function mrName(mr) { return sigil() + mr.number + (mr.title ? ' ' + mr.title : ''); }
+  function label(mr) { return mr.branch + (hasMr(mr) ? ' · ' + sigil() + mr.number : ''); }
+  function sigil() { return cur.index.platform && cur.index.platform.kind === 'gitlab' ? '!' : '#'; }
+  function list() {
+    listing('repo:' + cur.folder);
+    var ix = cur.index, up = upLink(), target = ix.target.ref;
+    var head = el(up ? 'a' : 'div', 'mr-where', (pinned != null ? ix.repo : cur.name) + ' → ' + target); if (up) head.href = up; listEl.appendChild(head);
+    if (ix.project) listEl.appendChild(projectCard(ix.project, target));
+    if (ix.platform && ix.platform.note) listEl.appendChild(el('div', 'mr-pnote', 'merge requests were not read: ' + ix.platform.note));
+    if (!ix.mrs.length) listEl.appendChild(el('p', 'mr-empty', 'Every branch is merged into ' + target + '.'));
+    var authors = {}; ix.mrs.forEach(function (mr) { authors[mr.author] = 1; });
+    var many = Object.keys(authors).length > 1;
+    // Every branch with changes, newest first; one with a merge request carries it on its row.
+    ix.mrs.forEach(function (mr) { listEl.appendChild(row(mr, many)); });
+    window.scrollTo(0, listY['repo:' + cur.folder] || 0);
+  }
+  function projectCard(p, target) {
+    var a = el('a', 'pj-card'); a.href = inRepo(cur, 'project');
+    var b = el('b', '', 'The project on '); b.appendChild(el('code', '', target)); a.appendChild(b);
+    var s = p.summary || {};
+    a.appendChild(el('span', '', [count(s.modules || 0, 'module'), count(s.classes || 0, 'class', 'classes'), count(s.entryPoints || 0, 'entry point'), count(s.libraries || 0, 'library', 'libraries')].join(' · ')));
+    var subs = (p.projects || []).length > 1 ? ' · ' + p.projects.map(function (x) { return x.id; }).join(', ') : '';
+    a.appendChild(el('small', '', 'at ' + p.commit.slice(0, 7) + (p.date ? ' · ' + ago(p.date) : '') + subs));
+    return a;
+  }
+  function row(mr, many) {
+    var st = state(mr), r = el('div', 'mr-row' + (st ? ' mr-' + st : ''));
+    var mark = el('button', 'mr-mark'); mark.setAttribute('aria-label', st === 'done' ? 'Reviewed; tap to undo' : 'Mark reviewed');
+    mark.onclick = function () { setReviewed(mr, st !== 'done'); r.parentNode.replaceChild(row(mr, many), r); };
+    var body = el('a', 'mr-body'); body.href = link(mr);
+    // A merge request into another branch than the target is compared with that branch.
+    var onto = mr.baseRef && mr.baseRef !== cur.index.target.ref ? ' → ' + mr.baseRef : '';
+    var top = el('div', 'mr-top'), name = el('span', 'mr-name', mr.branch + onto);
+    top.appendChild(name);
+    top.appendChild(el('span', 'mr-age', age(mr.date))); body.appendChild(top);
+    if (st === 'moved') body.appendChild(el('div', 'mr-moved-why', 'changed since reviewed'));
+    if (hasMr(mr)) { var req = el('div', 'mr-req', mrName(mr)); if (mr.draft) req.appendChild(el('span', 'mr-state', 'draft')); body.appendChild(req); }
+    body.appendChild(el('div', 'mr-subject', mr.subject));
+    body.appendChild(facts(mr, many, false));
+    var note = (cur.review[mr.id] || {}).note; if (note) body.appendChild(el('div', 'mr-note', note.split('\n')[0]));
+    r.appendChild(mark); r.appendChild(body); return r;
+  }
+  // The summary in one quiet line: commits, classes, stacks touched, methods made heavier.
+  function facts(mr, many, full) {
+    var s = mr.summary, f = el('div', 'mr-facts'), first = true;
+    function sep() { if (!first) f.appendChild(document.createTextNode(' · ')); first = false; }
+    function text(t) { sep(); f.appendChild(document.createTextNode(t)); }
+    function counts(c, word) {
+      var parts = [['+', c.added, 'mr-a'], ['~', c.changed, 'mr-c'], ['−', c.removed, 'mr-r']].filter(function (p) { return p[1]; });
+      if (!parts.length) return; sep();
+      parts.forEach(function (p, i) { f.appendChild(el('span', p[2], (i ? ' ' : '') + p[0] + p[1])); });
+      f.appendChild(document.createTextNode(' ' + word));
+    }
+    text(mr.ahead + (mr.ahead === 1 ? ' commit' : ' commits'));
+    if (many && !full) text(mr.author);
+    counts(s.classes, 'classes'); if (full) counts(s.links, 'links');
+    if (!s.classes.added && !s.classes.changed && !s.classes.removed) text('no class changed');
+    if (s.findings) text(s.findings + (s.findings === 1 ? ' finding' : ' findings'));
+    if (s.entryPoints.total) text(s.entryPoints.touched + ' of ' + s.entryPoints.total + ' entry points');
+    if (s.heavier.count && !full) text(s.heavier.count + (s.heavier.count === 1 ? ' method' : ' methods') + ' heavier');
+    return f;
+  }
+  function ago(iso) { var t = age(iso); return t === 'today' ? t : t + ' ago'; }
+  function age(iso) {
+    var d = (Date.now() - new Date(iso).getTime()) / 864e5;
+    return d < 1 ? 'today' : d < 14 ? Math.floor(d) + ' d' : d < 60 ? Math.floor(d / 7) + ' wk' : d < 365 ? Math.floor(d / 30.4) + ' mo' : Math.floor(d / 365) + ' y';
+  }
+
+  // ---------- inside one merge request, or the project on the target branch ----------
+  function enter(part) {
+    if (document.body.classList.contains('rv-listing') && listY.at) listY[listY.at] = window.scrollY;
+    document.body.classList.remove('rv-listing'); document.body.classList.add('rv-in');
+    closePanel(); drawBar(part);
+  }
+  function open(i) {
+    var mr = cur.index.mrs[i], c = cur; at = i; mode = 'mr';
+    enter('review'); navFor(mr);
+    var key = c.folder + '/' + mr.id;
+    if (shown === key && shownHead === mr.head) { subs(); return; }
+    shown = key; shownHead = mr.head; window.scrollTo(0, 0);
+    graphText(c, mr.id, mr.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + mr.id, title: c.name + ': ' + label(mr), mr: mr }; subId = pickSub(raw.g, c.name); draw(); });
+  }
+  function openProject() {
+    var c = cur, p = c.index.project; at = -1; mode = 'project';
+    enter('project'); navFor(null);
+    var key = c.folder + '/project';
+    if (shown === key && shownHead === p.commit) { subs(); return; }
+    shown = key; shownHead = p.commit; window.scrollTo(0, 0);
+    graphText(c, 'project', p.graph).then(function (t) { if (shown !== key) return; raw = { g: JSON.parse(t[0]), layout: parse(t[1]), name: c.name + '-' + c.index.target.ref, title: c.name + ' on ' + c.index.target.ref, project: p }; subId = pickSub(raw.g, c.name); draw(); });
+  }
+  // A graph and its map layout, as text.
+  function graphText(c, id, file) {
+    if (inline) { var p = inline.indexes ? c.folder + ':' : ''; return Promise.resolve([text('rv-g-' + p + id), text('rv-l-' + p + id)]); }
+    if (c.texts[id]) return Promise.resolve(c.texts[id]);
+    var base = 'data/' + c.folder + '/';
+    return Promise.all([fetch(base + file, { cache: 'no-store' }).then(function (r) { return r.text(); }), layoutText(base + file)]).then(function (t) { return (c.texts[id] = t); });
+  }
+
+  // ---------- one project of the repository at a time ----------
+  function projectsOf(g) { return g.projects && g.projects.length > 1 ? g.projects : []; }
+  function changesIn(g, id) {
+    var c = { added: 0, changed: 0, removed: 0 };
+    g.nodes.forEach(function (n) { if (n.kind === 'class' && n.project === id && c[n.status] != null) c[n.status]++; });
+    return c;
+  }
+  // The project to open on: the one chosen last for this repository; else, in a merge request, the one it changes most.
+  function pickSub(g, repo) {
+    var ps = projectsOf(g); if (!ps.length) return null;
+    var last = remember('shape-sub:' + repo), best = ps[0], most = -1;
+    ps.forEach(function (p) {
+      var c = changesIn(g, p.id), n = g.base ? c.added + c.changed + c.removed : p.classes;
+      if (n > most) { most = n; best = p; }
+    });
+    if (g.base && most > 0 && changesOf(g, last) === 0) return best.id;
+    return ps.some(function (p) { return p.id === last; }) ? last : best.id;
+  }
+  function changesOf(g, id) { var c = changesIn(g, id); return c.added + c.changed + c.removed; }
+  function subs() {
+    var ps = raw ? projectsOf(raw.g) : [];
+    document.body.classList.toggle('rv-subs', ps.length > 1);
+    subEl.textContent = '';
+    ps.forEach(function (p) {
+      var b = el('button', '', p.id), c = changesIn(raw.g, p.id); b.setAttribute('aria-pressed', p.id === subId);
+      if (raw.g.base) [['+', c.added, 'mr-a'], ['~', c.changed, 'mr-c'], ['−', c.removed, 'mr-r']].forEach(function (q) { if (q[1]) b.appendChild(el('span', q[2], ' ' + q[0] + q[1])); });
+      b.onclick = function () { if (p.id === subId) return; subId = p.id; remember('shape-sub:' + (cur ? cur.name : raw.g.repo), p.id); draw(); };
+      subEl.appendChild(b);
+    });
+  }
+  // Draws what is open: the whole graph, or the chosen project of it with its own map.
+  function draw() {
+    var g = raw.g, l = raw.layout, ps = projectsOf(g);
+    if (ps.length) { g = splitGraph(g, subId); l = l && l.projects ? l.projects[subId] || null : null; }
+    else if (l && l.projects) l = l.projects[Object.keys(l.projects)[0]] || null;
+    showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
+    subs();
+    var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
+    RV.show(showing.gtext, showing.ltext);
+    if (mode === 'project') overview(g);
+  }
+
+  // ---------- the overview of a project: numbers, what to watch (its findings), the heaviest and largest ----------
+  function shape(g) {
+    var by = {}, classes = [], pkgs = [], libs = 0, eps = 0, links = 0;
+    g.nodes.forEach(function (n) { by[n.id] = n; if (n.kind === 'class') classes.push(n); else if (n.kind === 'package') pkgs.push(n); else if (n.kind === 'library') libs++; });
+    g.links.forEach(function (l) { if (l.kind === 'depends' && by[l.from] && by[l.to] && by[l.from].kind === 'class' && by[l.to].kind === 'class') links++; });
+    function isRoot(p) { return !p.parent || (p.parent === 'pkg:' && by['pkg:'] && !by['pkg:'].lang) || !by[p.parent]; }
+    // A class's module: the one it names (graph format, "Modules"); in an older graph, the package just
+    // below the root of its tree (the root itself for a class that sits in it).
+    function moduleOf(n) { if (n.module && by[n.module]) return by[n.module]; var p = by[n.parent]; if (!p) return null; while (!isRoot(p) && by[p.parent] && !isRoot(by[p.parent])) p = by[p.parent]; return p; }
+    var mods = {}, methods = [];
+    classes.forEach(function (c) {
+      var m = moduleOf(c); if (m) { (mods[m.id] = mods[m.id] || { id: m.id, name: moduleLabel(by, m.id), n: 0 }).n++; c._mod = m.id; }
+      (c.methods || []).forEach(function (x) {
+        if (x.kind === 'endpoint' && x.status !== 'removed') eps++;
+        if (x.complexity && x.complexity.branches) methods.push({ c: c, m: x });
+      });
+    });
+    methods.sort(function (a, b) { return b.m.complexity.branches - a.m.complexity.branches; });
+    var list = Object.keys(mods).map(function (k) { return mods[k]; }).sort(function (a, b) { return b.n - a.n; });
+    return { classes: classes, modules: list, methods: methods, libraries: libs, entryPoints: eps, links: links, by: by };
+  }
+  function overview(g) {
+    var host = document.getElementById('fd'); if (!host) return;
+    var s = shape(g), p = raw.project, top = el('div', 'ov'), SEP = g.nodes.some(function (n) { return n.lang === 'rust'; }) ? '::' : '.';
+    top.appendChild(el('p', 'ov-at', 'at ' + g.head.commit.slice(0, 7) + (p && p.date ? ' · ' + ago(p.date) : '') + ' · the project as it is, nothing compared'));
+    var stats = el('div', 'ov-stats');
+    [[s.modules.length, 'modules'], [s.classes.length, 'classes'], [s.links, 'links'], [s.entryPoints, 'entry points'], [s.libraries, 'libraries']].forEach(function (x) {
+      var d = el('div'); d.appendChild(el('b', '', String(x[0]))); d.appendChild(el('span', '', x[1])); stats.appendChild(d);
+    });
+    top.appendChild(stats); top.appendChild(el('h3', '', 'To watch'));
+    host.insertBefore(top, host.firstChild);
+    var more = el('div', 'ov');
+    function line(code, small, go) { var b = el('button', 'ov-line'); b.appendChild(el('code', '', code)); b.appendChild(el('small', '', small)); if (go) b.onclick = go; else b.disabled = true; more.appendChild(b); }
+    if (s.methods.length) more.appendChild(el('h3', '', 'Heaviest methods'));
+    s.methods.slice(0, 5).forEach(function (x) { line(x.c.name + SEP + x.m.name, x.m.complexity.branches + ' branches', function () { RV.tab('om'); RV.mapFocus(x.c.id); }); });
+    if (s.modules.length > 1) more.appendChild(el('h3', '', 'Largest modules'));
+    if (s.modules.length > 1) s.modules.slice(0, 5).forEach(function (m) { line(m.name, count(m.n, 'class', 'classes')); });
+    if (g.overlaps && g.overlaps.length) {
+      more.appendChild(el('h3', '', 'Libraries doing the same job'));
+      g.overlaps.forEach(function (o) { more.appendChild(el('p', '', o.role + ': ' + o.libraries.map(function (l) { return (s.by[l] || {}).name || l; }).join(', '))); });
+    }
+    host.appendChild(more);
+  }
+
+  // ---------- the bar inside a merge request or a project ----------
+  function navFor(mr) {
+    var m = nav.querySelector('.mr-cur-mark'), n = cur.index.mrs.length, st = mr ? state(mr) : '';
+    m.textContent = st ? '✓' : ''; m.className = 'mr-cur-mark' + (st === 'moved' ? ' mr-c' : '');
+    nav.querySelector('.mr-cur-name').textContent = mr ? label(mr) : cur.name + ' on ' + cur.index.target.ref;
+    nav.querySelector('.mr-cur-pos').textContent = mr && n > 1 ? (at + 1) + '/' + n : '';
+    nav.querySelector('.mr-up').hidden = !upLink();
+    [].forEach.call(nav.querySelectorAll('.mr-step'), function (b) { var j = at + +b.dataset.step; b.hidden = !mr; b.disabled = j < 0 || j >= n; });
+  }
+  function closePanel() {
+    panel.hidden = true; panel.dataset.what = '';
+    [].forEach.call(nav.querySelectorAll('[aria-expanded]'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
+  function toggle(b, what, fill) {
+    var show = panel.hidden || panel.dataset.what !== what; closePanel();
+    if (show) { fill(); panel.hidden = false; panel.dataset.what = what; b.setAttribute('aria-expanded', 'true'); }
+  }
+  nav.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !cur) return;
+    if (b.classList.contains('mr-up')) { location.href = upLink(); return; }
+    if (b.classList.contains('mr-all')) { location.hash = repoHash(cur); return; }
+    if (b.dataset.step) { var mr = cur.index.mrs[at + +b.dataset.step]; if (mr) location.replace(link(mr)); return; }
+    if (b.classList.contains('mr-exp')) { toggle(b, 'export', fillExport); return; }
+    if (b.classList.contains('mr-cur')) toggle(b, 'facts', function () { if (mode === 'project') fillProject(); else fillPanel(cur.index.mrs[at]); });
+  });
+  function fillProject() {
+    var p = cur.index.project; panel.textContent = '';
+    panel.appendChild(el('p', '', 'The project on ' + cur.index.target.ref + ' as it is: nothing is compared, so nothing is coloured.'));
+    panel.appendChild(el('div', 'mr-facts', 'commit ' + p.commit.slice(0, 7) + (p.date ? ' · ' + ago(p.date) : '')));
+    var a = el('a', '', 'Branches not yet in ' + cur.index.target.ref); a.href = inRepo(cur, ''); panel.appendChild(a);
+  }
+  function fillPanel(mr) {
+    panel.textContent = '';
+    panel.appendChild(el('p', '', mr.subject));
+    panel.appendChild(el('div', 'mr-facts', mr.author + ' · ' + age(mr.date) + ' · ' + mr.base.slice(0, 7) + ' → ' + mr.head.slice(0, 7)));
+    var req = el('div', 'mr-reqbox');
+    if (hasMr(mr)) {
+      req.appendChild(el('b', '', (sigil() === '!' ? 'Merge request ' : 'Pull request ') + mrName(mr)));
+      var about = [mr.draft ? 'draft' : mr.state, mr.baseRef ? 'into ' + mr.baseRef : '', mr.openedBy ? 'opened by ' + mr.openedBy : '', mr.updatedAt ? 'updated ' + ago(mr.updatedAt) : ''].filter(Boolean).join(' · ');
+      if (about) req.appendChild(el('span', '', about));
+      if (mr.url) { var open = el('a', '', 'Open it on ' + (cur.index.platform && cur.index.platform.host || 'the platform')); open.href = mr.url; open.target = '_blank'; open.rel = 'noopener'; req.appendChild(open); }
+    } else {
+      var note = cur.index.platform && cur.index.platform.note;
+      req.appendChild(el('span', '', note ? 'Its merge request, if it has one, is not known: ' + note + '.' : 'No merge request is open for this branch.'));
+    }
+    panel.appendChild(req);
+    panel.appendChild(facts(mr, false, true));
+    var s = mr.summary, h = s.heavier.largest, w = s.heaviest, SEP = cur.sep;
+    if (s.heavier.count) panel.appendChild(el('div', 'mr-facts', s.heavier.count + (s.heavier.count === 1 ? ' method' : ' methods') + ' heavier' + (h && h.after > h.before ? ', most ' + h['class'] + SEP + h.method + ' ' + h.before + ' → ' + h.after + ' branches' : '')));
+    if (w) panel.appendChild(el('div', 'mr-facts', 'heaviest ' + (w.status === 'added' ? 'new ' : 'changed ') + w['class'] + SEP + w.method + ', ' + w.complexity.branches + ' branches'));
+    var st = state(mr), btn = el('button', 'mr-review' + (st ? ' mr-' + st : ''), st === 'done' ? '✓ Reviewed' : st === 'moved' ? 'Changed since reviewed: mark again' : 'Mark reviewed');
+    btn.onclick = function () { setReviewed(mr, st !== 'done'); fillPanel(mr); navFor(mr); };
+    panel.appendChild(btn);
+    var c = cur, note = el('textarea'); note.placeholder = 'Note'; note.value = (c.review[mr.id] || {}).note || '';
+    var timer = null; function keep() { clearTimeout(timer); timer = null; if (cur === c && note.value !== ((c.review[mr.id] || {}).note || '')) setNote(mr, note.value); }
+    note.oninput = function () { clearTimeout(timer); timer = setTimeout(keep, 500); }; note.onblur = keep;
+    panel.appendChild(note);
+  }
+
+  // ---------- export: what is shown, as a file ----------
+  function download(blob, name) {
+    var a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name.replace(/[^A-Za-z0-9._-]+/g, '-'); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+  function fillExport() {
+    panel.textContent = '';
+    var s = showing, box = el('div', 'mr-ex');
+    if (!s) { panel.appendChild(el('p', '', 'Nothing is open yet.')); return; }
+    var map = RV.mapSvg ? RV.mapSvg() : null, noMap = 'No map has been laid out for this graph.';
+    function item(name, why, off, go) {
+      var b = el('button', '', name); b.appendChild(el('small', '', off || why)); b.disabled = !!off;
+      b.onclick = function () { go(); closePanel(); }; box.appendChild(b);
+    }
+    item('Graph data · JSON', 'Modules, classes, links, entry points: the file the page reads.', null, function () { download(new Blob([s.gtext], { type: 'application/json' }), s.name + '.json'); });
+    item('Map as a picture · SVG', 'The whole map, sharp at any size.', map ? null : noMap, function () { download(new Blob([map.text], { type: 'image/svg+xml' }), s.name + '.svg'); });
+    item('Map as a picture · PNG', 'For a chat message or a slide.', map ? null : noMap, function () { png(map, s.name + '.png'); });
+    item('Diagram as text · Mermaid', 'Modules and the links between them, for a README or a wiki.', null, function () { download(new Blob([mermaid(s.g)], { type: 'text/plain' }), s.name + '.mmd'); });
+    item('Summary · Markdown', 'The numbers and what to look at, to paste in a merge request.', null, function () { download(new Blob([markdown(s)], { type: 'text/markdown' }), s.name + '.md'); });
+    if (!inline) item('Whole page · HTML', 'One file that opens without the server, to send to someone.', null, function () { standalone(s); });
+    panel.appendChild(el('p', '', 'Export ' + s.title)); panel.appendChild(box);
+  }
+  function png(map, name) {
+    var img = new Image(), url = URL.createObjectURL(new Blob([map.text], { type: 'image/svg+xml' }));
+    img.onload = function () {
+      var k = Math.min(1, 6000 / map.w, 6000 / map.h), c = document.createElement('canvas');
+      c.width = Math.round(map.w * k); c.height = Math.round(map.h * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(function (b) { if (b) download(b, name); }, 'image/png');
+    };
+    img.setAttribute('src', url);
+  }
+  // Modules as boxes and, between two modules, one arrow for all the links of their classes.
+  function mermaid(g) {
+    var s = shape(g), ids = {}, out = ['flowchart LR'], pairs = {};
+    function q(t) { return String(t).replace(/"/g, '#quot;'); }
+    s.modules.forEach(function (m, i) { ids[m.id] = 'm' + i; out.push('  m' + i + '["' + q(m.name) + ' (' + m.n + ')"]'); });
+    g.links.forEach(function (l) {
+      var a = s.by[l.from], b = s.by[l.to]; if (l.kind !== 'depends' || !a || !b || !a._mod || !b._mod || a._mod === b._mod) return;
+      var p = pairs[a._mod + '>' + b._mod] = pairs[a._mod + '>' + b._mod] || { a: a._mod, b: b._mod, n: 0, added: 0, removed: 0 };
+      p.n++; if (l.status === 'added') p.added++; if (l.status === 'removed') p.removed++;
+    });
+    Object.keys(pairs).sort().forEach(function (k) {
+      var p = pairs[k], gone = p.removed === p.n, fresh = p.added === p.n;
+      out.push('  ' + ids[p.a] + (gone ? ' -.->|' : ' -->|') + (fresh ? 'new, ' : gone ? 'removed, ' : '') + p.n + '| ' + ids[p.b]);
+    });
+    return out.join('\n') + '\n';
+  }
+  function markdown(s) {
+    var g = s.g, x = shape(g), out = ['# ' + s.title, ''], SEP = g.nodes.some(function (n) { return n.lang === 'rust'; }) ? '::' : '.';
+    if (g.base) {
+      var c = { added: 0, changed: 0, removed: 0 }, touched = 0;
+      x.classes.forEach(function (n) { if (c[n.status] != null) c[n.status]++; (n.methods || []).forEach(function (m) { if (m.kind === 'endpoint' && m.touched) touched++; }); });
+      out.push('`' + g.head.ref + '` at ' + g.head.commit + ', compared with `' + g.base.ref + '` at ' + g.base.commit, '');
+      out.push('- Classes: ' + c.added + ' added, ' + c.changed + ' changed, ' + c.removed + ' removed');
+      out.push('- Entry points touched: ' + touched + ' of ' + x.entryPoints);
+    } else {
+      out.push('`' + g.head.ref + '` at ' + g.head.commit + ', nothing compared', '');
+      out.push('- ' + x.modules.length + ' modules, ' + x.classes.length + ' classes, ' + x.links + ' links');
+      out.push('- ' + x.entryPoints + ' entry points, ' + x.libraries + ' libraries');
+    }
+    out.push('', g.base ? '## Findings' : '## To watch', '');
+    if (g.findings && g.findings.length) g.findings.forEach(function (f) { out.push('- ' + f.text); (f.evidence || []).forEach(function (e) { out.push('  - ' + e.text); }); });
+    else out.push('Nothing stands out.');
+    if (!g.base && x.methods.length) { out.push('', '## Heaviest methods', ''); x.methods.slice(0, 5).forEach(function (m) { out.push('- `' + m.c.name + SEP + m.m.name + '`: ' + m.m.complexity.branches + ' branches'); }); }
+    return out.join('\n') + '\n';
+  }
+  // This page with the graph shown inlined, the way build-standalone.py does it for one graph.
+  function standalone(s) {
+    fetch(location.pathname, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (app) {
+      download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
+    }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
+  }
+  function pageWith(app, s) {
+    function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (s.ltext ? data('rv-layout', s.ltext) : '');
+    return app.slice(0, i) + add + app.slice(i);
+  }
+  // For checks from outside the page (mockups/test/check-page.mjs).
+  RV.exporting = { mermaid: mermaid, markdown: markdown, page: pageWith, current: function () { return showing; } };
+})();
+</script>

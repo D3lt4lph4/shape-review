@@ -1,0 +1,79 @@
+# Shape Review with sign-in through Keycloak. Copy .env.example to .env, fill it, then:
+#   docker compose up -d --build
+# See docs/docker.md.
+name: shape-review
+
+services:
+  shape:
+    build: .
+    image: shape-review:local
+    restart: unless-stopped
+    depends_on: [keycloak]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${SHAPE_PORT:-8777}:8777"
+    environment:
+      SHAPE_PUBLIC_URL: ${SHAPE_PUBLIC_URL:-http://localhost:8777}
+      # The realm as the browser reaches it, and as this container reaches it.
+      OIDC_ISSUER: ${KEYCLOAK_URL:-http://localhost:8080}/realms/shape
+      OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/shape
+      OIDC_CLIENT_ID: shape-review
+      OIDC_CLIENT_SECRET: ${SHAPE_CLIENT_SECRET:?set SHAPE_CLIENT_SECRET in .env}
+      # Never asks; a host seen for the first time is trusted and remembered.
+      GIT_SSH_COMMAND: ssh -oBatchMode=yes -oConnectTimeout=20 -oStrictHostKeyChecking=accept-new
+    # Platform tokens (GITHUB_TOKEN=..., one per line), named by `token_env` in the settings.
+    env_file:
+      - path: tokens.env
+        required: false
+    volumes:
+      - shape-home:/home/shape
+      # Local clones to follow, read-only: a repository's source is then /sources/<folder>.
+      - ${SOURCES_DIR:-./docker/sources}:/sources:ro
+      # SSH keys (and known_hosts) for git@... sources, read-only.
+      - ${SSH_DIR:-./docker/ssh}:/run/shape-ssh:ro
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${KEYCLOAK_PORT:-8080}:8080"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: ${KEYCLOAK_URL:-http://localhost:8080}
+      # The shape container talks to http://keycloak:8080, the browser to KC_HOSTNAME.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Read by docker/keycloak/shape-realm.json the first time the realm is made.
+      SHAPE_PUBLIC_URL: ${SHAPE_PUBLIC_URL:-http://localhost:8777}
+      SHAPE_CLIENT_SECRET: ${SHAPE_CLIENT_SECRET:?set SHAPE_CLIENT_SECRET in .env}
+      SHAPE_USER: ${SHAPE_USER:?set SHAPE_USER in .env}
+      SHAPE_USER_PASSWORD: ${SHAPE_USER_PASSWORD:?set SHAPE_USER_PASSWORD in .env}
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+
+  keycloak-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  shape-home:
+  keycloak-db:

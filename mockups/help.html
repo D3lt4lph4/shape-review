@@ -1,0 +1,478 @@
+<title>Help — proposal</title>
+<style>
+  .hp-page { max-width: 760px; margin: 0 auto; color: #e6f0ff; font: 15px/1.55 "IBM Plex Sans", system-ui, sans-serif; overflow-wrap: anywhere; }
+  .hp-intro { margin: 8px 0 0; color: #c6d8f0; }
+  .hp-sec { margin-top: 26px; }
+  .hp-sec h2 { margin: 0 0 8px; padding-bottom: 6px; font-size: 17px; font-weight: 600; border-bottom: 1px solid #1f426f; color: #e6f0ff; }
+  .hp-sec h3 { margin: 16px 0 4px; font-size: 14px; font-weight: 600; color: #7ee0c3; }
+  .hp-p { margin: 8px 0 0; color: #c6d8f0; }
+  .hp-note { margin: 6px 0 0; font-size: 13px; color: #9db8d9; }
+  .hp-ul { margin: 8px 0 0; padding-left: 20px; color: #c6d8f0; }
+  .hp-ul li { margin: 4px 0; }
+  .hp-page code { font: 13px "IBM Plex Mono", ui-monospace, monospace; color: #e6f0ff; background: #0d2b50; border: 1px solid #1f426f; border-radius: 4px; padding: 0 4px; }
+  .hp-tbl { margin-top: 10px; overflow-x: auto; border: 1px solid #1f426f; border-radius: 8px; }
+  .hp-tbl table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .hp-tbl th { text-align: left; font-size: 13px; font-weight: 600; color: #9db8d9; background: #0d2b50; padding: 6px 10px; border-bottom: 1px solid #3d6396; }
+  .hp-tbl td { vertical-align: top; padding: 6px 10px; border-top: 1px solid #1f426f; color: #c6d8f0; min-width: 120px; }
+  .hp-tbl tr:first-child td { border-top: 0; }
+  .hp-tbl td:first-child { color: #e6f0ff; }
+  .hp-code { margin: 10px 0 0; padding: 10px 12px; overflow-x: auto; background: #0d2b50; border: 1px solid #3d6396; border-radius: 8px; }
+  .hp-code pre { margin: 0; font: 13px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #e6f0ff; white-space: pre; overflow-wrap: normal; }
+  .hp-out { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid #7ee0c3; color: #c6d8f0; font-size: 14px; }
+</style>
+<script>
+// The help page: per language, what to write in the code so that `shape` reads it well. The content
+// is data (sections of paragraphs, lists, tables and code samples) and one small renderer.
+// Drawn by RV.help.render(container, id); the rules come from docs/graph-format.md and data/*.toml.
+(function () {
+  var RV = window.RV; if (!RV) return;
+
+  function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (to) to.appendChild(e); return e; }
+  // Text with `code` spans: the parts between backticks become <code>.
+  function rich(to, text) {
+    var parts = String(text).split('`');
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (i % 2) el(to, 'code', null, parts[i]); else to.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  function lines(a) { return a.join('\n'); }
+
+  // Block forms: {p}, {note}, {h} (small heading), {ul: [..]}, {table: {head: [..], rows: [[..]]}}, {code, out}.
+  var JAVA = {
+    intro: 'Java is read from syntax, annotations and names. Nothing is compiled, so write things in the plain forms below.',
+    sections: [
+      { h: 'Where the files are', blocks: [
+        { ul: [
+          'Only `.java` files below a `src/main/java` folder are read, at any depth in the repository. `src/test/java` and every other folder are not.',
+          'Build files are every `pom.xml`. Libraries are the dependencies the poms declare.',
+          'Methods of nested types are not listed. Give a type that matters its own file.',
+          'When two files declare the same class, the first one by path is kept.'
+        ] }
+      ] },
+      { h: 'Modules and classes', blocks: [
+        { ul: [
+          'A package is a node of the package tree. The root is the longest package prefix shared by all classes.',
+          'A class is named by its fully qualified name. Its type is `class`, `interface`, `enum`, `record` or `annotation`.',
+          'A module, for findings, is a package right below the root. Keep each feature area in its own package there.'
+        ] }
+      ] },
+      { h: 'Class roles', blocks: [
+        { p: 'A role is the label of what a class does (`Service`, `Repository`...). Rules are tried top to bottom and the first match wins; no match leaves the role empty. Names are simple names (`Service`, not the full import). Annotations are those on the type declaration.' },
+        { h: 'Annotations' },
+        { table: { head: ['Annotation', 'Role'], rows: [
+          ['`@EntryPoint` `@UseCase` `@Rule` `@Port` `@DomainObject` `@Adapter` `@Carrier`', 'Entry point, Use case, Rule, Port, Domain object, Adapter, Carrier, in that order. They win over everything below.'],
+          ['`@RestController`', 'REST controller'],
+          ['`@Controller`', 'Controller'],
+          ['`@RestControllerAdvice` `@ControllerAdvice`', 'Error handler'],
+          ['`@FeignClient`', 'HTTP client'],
+          ['`@WebFilter`', 'Web filter'],
+          ['`@SpringBootApplication`', 'Application entry'],
+          ['`@Service`', 'Service'],
+          ['`@Repository`', 'Repository'],
+          ['`@Mapper`', 'Mapper'],
+          ['`@Configuration` `@ConfigurationProperties` `@EnableWebSecurity` `@TestConfiguration`', 'Configuration'],
+          ['`@Aspect`', 'Aspect'],
+          ['`@Scheduled`', 'Scheduled job'],
+          ['`@Entity` `@MappedSuperclass` `@Embeddable` `@Document` `@Table`', 'Entity'],
+          ['`@Component`', 'Component (after all the above)']
+        ] } },
+        { h: 'Supertypes (extends or implements, by simple name)' },
+        { table: { head: ['Supertype', 'Role'], rows: [
+          ['`JpaRepository` `CrudRepository` `PagingAndSortingRepository` `ListCrudRepository` `MongoRepository` `JpaSpecificationExecutor`', 'Repository'],
+          ['`Exception` `RuntimeException` `Throwable` `Error`', 'Exception'],
+          ['`OncePerRequestFilter` `Filter` `HandlerInterceptor`', 'Web filter'],
+          ['`WebMvcConfigurer`', 'Configuration'],
+          ['`ApplicationRunner` `CommandLineRunner`', 'Startup task'],
+          ['`Converter`', 'Mapper'],
+          ['`Validator` `ConstraintValidator`', 'Validator']
+        ] } },
+        { h: 'Name endings (a guess, tried last)' },
+        { table: { head: ['Ends with', 'Role'], rows: [
+          ['`Dto` `DTO` `Request` `Response` `Payload`', 'DTO'],
+          ['`Exception`', 'Exception'],
+          ['`Config` `Configuration` `Properties`', 'Configuration'],
+          ['`Repository`', 'Repository'],
+          ['`Controller`', 'Controller'],
+          ['`Service`', 'Service'],
+          ['`Mapper`', 'Mapper'],
+          ['`Validator`', 'Validator'],
+          ['`Filter`', 'Web filter'],
+          ['`Client`', 'HTTP client']
+        ] } },
+        { note: 'Name a plain data class `...Dto`, `...Request` or `...Response`, or make it a record or an enum: calls to it are then read as reading data, not as work.' }
+      ] },
+      { h: 'Entry points and HTTP', blocks: [
+        { p: 'A method is an entry point (kind `endpoint`) when it carries one of these annotations.' },
+        { table: { head: ['Group', 'Annotations'], rows: [
+          ['Spring web', '`@RequestMapping` `@GetMapping` `@PostMapping` `@PutMapping` `@DeleteMapping` `@PatchMapping` `@ExceptionHandler` `@InitBinder` `@ModelAttribute`'],
+          ['JAX-RS', '`@GET` `@POST` `@PUT` `@DELETE` `@PATCH` `@HEAD` `@OPTIONS` `@Path`'],
+          ['Messaging and events', '`@MessageMapping` `@SubscribeMapping` `@EventListener` `@TransactionalEventListener` `@KafkaListener` `@RabbitListener` `@JmsListener` `@SqsListener` `@StreamListener`'],
+          ['Scheduling', '`@Scheduled`'],
+          ['Beans and lifecycle', '`@Bean` `@PostConstruct` `@PreDestroy` `@EventHandler`'],
+          ['GraphQL', '`@QueryMapping` `@MutationMapping` `@SubscriptionMapping` `@SchemaMapping` `@BatchMapping`']
+        ] } },
+        { p: 'The HTTP verb and path are read from the Spring mapping annotations only (`@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping`, `@RequestMapping`). JAX-RS methods are entry points but get no verb or path.' },
+        { ul: [
+          'The path is the class-level `@RequestMapping` path followed by the method path, joined with single slashes.',
+          'Write the path as a string literal: `@GetMapping("/x")`, `value = "/x"` or `path = "/x"`. For an array the first element is read.',
+          'A path that is not a plain literal (a constant, a concatenation) is shown as written, and will not match a front-end request.',
+          'A bare `@RequestMapping("/x")` has the verb `ANY`. Write `method = RequestMethod.POST` to name it.',
+          'Findings count as outside entry points: HTTP endpoints and `@Scheduled`, `@EventListener`, `@KafkaListener`, `@JmsListener`, `@RabbitListener`.'
+        ] }
+      ] },
+      { h: 'Descriptions', blocks: [
+        { ul: [
+          'A class, a method or a package gets its description from the first sentence of its Javadoc. Tags and markup are removed. The sentence ends at a period followed by a space or the end; `e.g.` and `i.e.` do not end it.',
+          'The Javadoc must sit directly before the declaration (and before its annotations).',
+          'A package is described by the Javadoc of its `package-info.java`, placed before the annotations if there are any.',
+          'A method without a Javadoc summary uses `@Operation(summary = "...")`: a string literal, or literals joined with `+`.'
+        ] }
+      ] },
+      { h: 'Fields and methods', blocks: [
+        { p: 'The first rule that matches wins.' },
+        { table: { head: ['Field kind', 'Write'], rows: [
+          ['constant', '`static final`.'],
+          ['dependency', 'a non-static field whose type is a class of the project that is not plain data, or a field with `@Autowired`, `@Inject`, `@Value`, `@Resource`, `@PersistenceContext`, `@PersistenceUnit`, `@EJB`, `@MockBean` or `@SpyBean`.'],
+          ['component', 'a record component.'],
+          ['state', 'anything else.']
+        ] } },
+        { p: 'A type is plain data when its role is DTO or Entity, or it is a record or an enum with no role.' },
+        { table: { head: ['Method kind', 'Write'], rows: [
+          ['constructor', 'a constructor.'],
+          ['endpoint', 'an entry point annotation (above).'],
+          ['accessor', '`getX`, `isX` or `setX` for a field `x` of the class; in a record, a method named like a component.'],
+          ['override', '`@Override`.'],
+          ['factory', 'a static method that returns the declaring class.'],
+          ['helper', 'a `private` method.'],
+          ['operation', 'anything else.']
+        ] } },
+        { note: 'Make internal steps `private` so they show as helpers, and name getters after their field so they are read as accessors.' }
+      ] },
+      { h: 'Calls and libraries', blocks: [
+        { p: 'Calls are read from syntax, without resolving types. A call is seen when the receiver is a field, a parameter or a local variable with a declared type, a class name (static call), or when it is `this` or unqualified (a call inside the class). Write so that it is seen:' },
+        { ul: [
+          'Declare a type on the local. `Order order = repo.find(id); order.close();` is seen. `var order = repo.find(id);` is not.',
+          'Do not chain on a call result. `repo.find(id).close()` is missed. Put the result in a typed local first.',
+          'Keep a stream in the chain: `items.stream().filter(...)` is a loop. A stream held in a variable, or returned by a project method, is not.',
+          'A call in a loop header, such as `for (Item i : repo.findAll())`, is not in the loop body. Calls in the body are.',
+          'A call on an interface goes to each class that implements it and has a method of that name.',
+          'Import what you use. A class uses a library when its file imports a package that `data/java-libraries.toml` maps to a library the pom declares. A package missing from that table makes no link: add its prefix there.'
+        ] }
+      ] },
+      { h: 'Example', blocks: [
+        { code: lines([
+          'package com.shop.order;',
+          '',
+          '@RestController',
+          '@RequestMapping("/api/orders")',
+          'public class OrderController {',
+          '    private final OrderService service;',
+          '',
+          '    /** Charges an order. */',
+          '    @PostMapping("/{id}/charge")',
+          '    public Receipt charge(@PathVariable long id) {',
+          '        Order order = service.find(id);',
+          '        return service.charge(order);',
+          '    }',
+          '}'
+        ]), out: 'Role REST controller. Field service is a dependency. The method is an endpoint, POST /api/orders/{id}/charge, "Charges an order." It links to OrderService with the calls find and charge.' }
+      ] }
+    ]
+  };
+
+  var RUST = {
+    intro: 'Rust modules become packages, types become classes, and the free functions of a module are gathered in one class.',
+    sections: [
+      { h: 'Where the files are', blocks: [
+        { ul: [
+          'Every `.rs` file below a `src` folder, at any depth.',
+          'Left out: `tests/`, examples, benches and build scripts (outside `src`), items marked `#[test]` or `#[cfg(test)]`, and a test module kept in its own file (`tests.rs` or a `tests/` folder). Macro definitions and type aliases make no nodes.',
+          'Libraries come from every `Cargo.toml`: `[dependencies]`, `[build-dependencies]` and their target forms, not `[dev-dependencies]`.'
+        ] }
+      ] },
+      { h: 'Modules and classes', blocks: [
+        { ul: [
+          'A package is a module, read from the file path below `src`: `src/lib.rs` is `crate`, `src/extract/mod.rs` and `src/extract.rs` are `crate.extract`, `src/extract/decl/calls.rs` is `crate.extract.decl.calls`.',
+          '`src/main.rs` is `crate.main` when a `lib.rs` is beside it, otherwise the root. `src/bin/x.rs` is `crate.bin.x`. An inline `mod x { }` is a package of its own. A crate in a sub-folder (`tools/gen/`) has the root `tools.gen`.',
+          'A `struct` or `union` is a class, an `enum` an enum, a `trait` an interface. A struct with fields and no methods is a `record`, plain data.',
+          'The methods of every `impl Type` and `impl Trait for Type` block go to the type, also from another file. An `impl` for a type from outside the project is left out.',
+          'Free functions, `const`s and `static`s of a module go to one class of type `module`, named after the module\'s last segment (`crate.extract.extract`). A module with none has no such class.'
+        ] }
+      ] },
+      { h: 'Class roles', blocks: [
+        { p: 'A rule matches a trait the type derives or implements anywhere in the project, by its last name, or the end of the type\'s name. First match wins. Plain data needs no role.' },
+        { table: { head: ['Write', 'Role'], rows: [
+          ['derive or implement `Parser`, `Subcommand` or `Args`', 'Command line'],
+          ['implement `Error`, or a name ending in `Error`', 'Error'],
+          ['implement `Iterator`', 'Iterator'],
+          ['a name ending in `Builder`', 'Builder'],
+          ['a name ending in `Config`', 'Configuration']
+        ] } }
+      ] },
+      { h: 'Entry points', blocks: [
+        { p: 'A function is an entry point (kind `endpoint`) when it is:' },
+        { ul: [
+          '`fn main` of a binary root;',
+          'a `pub` free function of the library root (`lib.rs`);',
+          'a free function of a binary root that a `match` arm calls directly, on a clap `#[derive(Subcommand)]` enum.'
+        ] },
+        { note: 'Rust methods have no HTTP verb or path.' }
+      ] },
+      { h: 'Descriptions', blocks: [
+        { ul: [
+          'A type, a function or a method gets the first sentence of its `///` (or `/** */`) comment. Backticks and link brackets are removed.',
+          'A module is described by its `//!` comment, the first sentence of it.',
+          'Attributes show on the class as `#[name]`, except `doc`, `derive`, `cfg`, lint and inlining attributes.'
+        ] }
+      ] },
+      { h: 'Fields and methods', blocks: [
+        { table: { head: ['Method kind', 'Write'], rows: [
+          ['endpoint', 'see above.'],
+          ['constructor', 'an associated function named `new`.'],
+          ['accessor', 'takes `self` and nothing else, named like a field `x` (or `x_mut`, `get_x`, `is_x`); or `set_x` for a field `x`.'],
+          ['override', 'a method in an `impl Trait for Type` block.'],
+          ['factory', 'an associated function named `from_*`, `with_*` or `default`, or one that returns `Self` or the type.'],
+          ['helper', 'a private function.'],
+          ['operation', 'anything else.']
+        ] } },
+        { ul: [
+          'Visibility: `pub` is public; `pub(crate)`, `pub(super)` and `pub(in path)` are package; no `pub` is private. Methods of a trait impl are public.',
+          'A struct field whose type is a trait or a project type that is not plain data is a dependency. A field of a record is a component. `const` and `static` items are constants.',
+          'Keep plain data as a struct with fields and no methods, so it is a record and its fields are components.'
+        ] }
+      ] },
+      { h: 'Calls and libraries', blocks: [
+        { p: 'Names are resolved through the module\'s `use` declarations, its own items and its child modules. Standard names and other crates make no link. A call is seen for:' },
+        { ul: [
+          '`self.method(..)` and `Self::function(..)`;',
+          '`self.field.method(..)`, for a field of a struct declared in the same file;',
+          '`variable.method(..)` on a parameter, a `let x: T`, a `let x = T::new(..)` (any `T::function(..)`, `T { .. }` or `T(..)`), or a closure parameter written with its type. `&`, `&mut`, `Box`, `Rc`, `Arc` and `RefCell` are seen through;',
+          '`Type::function(..)`, `module::function(..)`, `function(..)`, and such a path passed as a value (`.map(Self::convert)`);',
+          'calls inside macro arguments, such as `format!("{}", self.name())`.'
+        ] },
+        { p: 'Write so that it is seen:' },
+        { ul: [
+          'Write the type of a local: `let x: Store = open();`. `let x = open();` is missed.',
+          'Do not chain on a result: `a.b().c()` is missed. Put `a.b()` in a typed local.',
+          'A name bound by a pattern (`let (a, b)`, `if let Some(x)`, `for x in`, `match` arms) is not followed. Pass it to a function with a typed parameter.',
+          'Keep a struct and the impl that calls through its fields in the same file.',
+          'A call through a generic `T: Trait` goes nowhere. Use `dyn Trait` (the call lands on the trait) or the concrete type.',
+          'Methods that a `#[derive]` adds (`Cli::parse()`) have no method to land on.',
+          'Loops: an iterator chain is a loop when it starts from `iter`, `into_iter`, `iter_mut`, `chars`, `bytes`, `lines`, `split`, `windows`, `chunks`, `keys`, `values` or `drain`. `(0..n).map(..)` or a variable holding an iterator is not.'
+        ] },
+        { p: 'A class uses a library when its code names a crate that a `Cargo.toml` declares (`serde_json::to_string`, or a name from `use serde::Serialize`). `std`, `core` and `alloc` are no library.' }
+      ] },
+      { h: 'Example', blocks: [
+        { code: lines([
+          '//! Reads orders from disk.',
+          '',
+          'use crate::store::Store;',
+          '',
+          '/// Loads orders and counts them.',
+          'pub struct Loader { store: Store }',
+          '',
+          'impl Loader {',
+          '    /// Opens a loader on a store.',
+          '    pub fn new(store: Store) -> Self { Loader { store } }',
+          '',
+          '    /// Counts the orders in a folder.',
+          '    pub fn count(&self, dir: &str) -> usize {',
+          '        self.store.list(dir).len()',
+          '    }',
+          '}'
+        ]), out: 'In src/loader.rs: package crate.loader, "Reads orders from disk." Class Loader, field store is a dependency, new is a constructor, count is an operation. Loader links to Store with the relations holds and calls (list).' }
+      ] }
+    ]
+  };
+
+  var TS = {
+    intro: 'A front end is read file by file. A .vue file is a component, a .ts file is one class holding its functions, and a folder is a package.',
+    sections: [
+      { h: 'Where the files are', blocks: [
+        { ul: [
+          'A front end is a folder with a `package.json` and a `src` folder. Its files are the `.ts`, `.vue` and `.js` files below `src`.',
+          'Left out: `.d.ts` files, tests (`.spec.*`, `.test.*`, and `test`, `tests` and `__tests__` folders), stories, `node_modules`, Maven\'s `src/main` and `src/test`. Files outside `src` (`vite.config.ts`) are not read.',
+          'Import aliases come from `compilerOptions.paths` of the `tsconfig.json`; without one, `@/` stands for `src/`.',
+          'Libraries are the `dependencies` and `optionalDependencies` of `package.json`, not `devDependencies`.'
+        ] }
+      ] },
+      { h: 'Modules and classes', blocks: [
+        { ul: [
+          'Each folder below `src` is a package: `frontend/src/components/epic/` is `frontend.components.epic`. The root is named after the front end\'s folder.',
+          'A `.vue` file is one class of type `component`, named after the file.',
+          'A `.ts` file is one class holding its top-level functions and variables, named after the file (after its folder for `index.ts`). Its type is `store` when it defines a Pinia store, `composable` when it exports a function named `useXxx`, otherwise `module`.',
+          'A class, an interface, an enum, an object type (`type X = { ... }`) and a union of strings (`type X = \'a\' | \'b\'`) declared in a `.ts` file are classes of their own. Other type aliases make no class. Types declared inside a `.vue` file are not classes: put shared types in a `.ts` file.'
+        ] }
+      ] },
+      { h: 'Class roles', blocks: [
+        { table: { head: ['Write', 'Role'], rows: [
+          ['a component that a route shows', 'Page (when no rule gives another)'],
+          ['a module whose methods send HTTP requests', 'API client (when no rule gives another)'],
+          ['extend `Error`, or a name ending in `Error`', 'Error'],
+          ['a name ending in `Service`', 'Service'],
+          ['a name ending in `Client`', 'API client']
+        ] } },
+        { note: 'The type (component, store, composable, module) already says the rest.' }
+      ] },
+      { h: 'Entry points', blocks: [
+        { p: 'Entry points are user actions and the start of pages, not requests. Each has a trigger.' },
+        { table: { head: ['Trigger', 'Write'], rows: [
+          ['route', 'a component listed in a route. The `setup` of that component is the entry point, named by the full path.'],
+          ['event', 'a handler on an HTML element in the template: `@click="save"`, `@submit.prevent="onSubmit(x)"`, `v-on:keyup.enter="..."`.'],
+          ['emit', 'the same on a child component: `<Card @saved="onSaved">`.'],
+          ['hook', 'a lifecycle hook (`onMounted(...)`) or a router guard (`router.beforeEach(...)`).'],
+          ['watch', '`watch(...)` or `watchEffect(...)`.'],
+          ['start', 'the top-level code of the file that starts the app (`src/main.ts`, or a file that calls `createApp`).']
+        ] } },
+        { ul: [
+          'Routes are read from the file that calls `createRouter`: every list of objects with a `path`, with `component: Imported` or `component: () => import(\'...\')`, and nested `children`.',
+          'A handler that only names or calls a function of the component (`save`, `save(item)`, `() => save(item)`) makes that function the entry point. Write it so.',
+          'Any other handler (`store.toggle(g)`, `visible = false`, `a(); b()`) becomes its own method, named by its tag and code.'
+        ] }
+      ] },
+      { h: 'HTTP requests', blocks: [
+        { p: 'A method\'s verb and path are those of the first request its body sends. Write the request in one of these forms:' },
+        { ul: [
+          '`fetch(url, { method })`; the verb is `GET` when none is given.',
+          '`x.get(url)`, `x.post(url, ...)` (and `put`, `delete`, `patch`, `head`, `options`), `x(config)` and `x.request(config)`, where `x` is `axios`, `ky` or `ofetch` imported from the package, or a client made from one (`axios.create({ baseURL: \'/api\' })`).',
+          'A call to a request wrapper: a function of the project that sends a request to a path given as its first parameter. The verb is read from `method` in the call\'s options.'
+        ] },
+        { p: 'Write the path so that it is read:' },
+        { ul: [
+          'A string, a template literal, `a + b` of such parts, or a local constant holding one. The query string is left out.',
+          'In a template literal, `${x}` right after a `/` is a path variable: `/api/actions/${id}` gives `/api/actions/{id}`. A top-level string constant such as `API_BASE` is put in.',
+          'Anything else (a call, a variable holding no string) ends the path there. Keep the base in a top-level constant or in `baseURL`.'
+        ] },
+        { p: 'A request is linked to the back-end method that serves it when the verb is the same (or the endpoint is `ANY`) and the paths have the same shape once the variables are made alike and case is ignored. A request that two endpoints could serve, or none, is left unlinked. A wrapper itself carries no request.' }
+      ] },
+      { h: 'Descriptions', blocks: [
+        { ul: [
+          'A component: the first `<!-- -->` comment before its blocks, or the JSDoc at the top of its script.',
+          'A `.ts` file: the JSDoc at the very top of the file, or that of its store or composable.',
+          'Any member: the first sentence of its JSDoc (`/** */`). Tags after the first `@` and backticks are removed.',
+          'A doc comment cut off from its declaration by a blank line is not its doc.',
+          'Packages have no description.'
+        ] }
+      ] },
+      { h: 'Members', blocks: [
+        { table: { head: ['In a component (`<script setup>`)', 'Becomes'], rows: [
+          ['a prop: `defineProps<{ id: string }>()`, `defineProps<Props>()`, `defineProps({ id: String })`, `defineProps([\'id\'])`, `withDefaults(...)`, `defineModel()`', 'field `component`, public'],
+          ['an event: `defineEmits<{ saved: [id: string] }>()`, `defineEmits<{ (e: \'saved\', id: string): void }>()`, `defineEmits([\'saved\'])`', 'field `event`, public'],
+          ['`const store = useXStore()`, `const { can } = usePermissions()`', 'field `dependency`'],
+          ['`ref`, `reactive`, `computed`, `shallowRef`, `toRefs`, `inject`; any `let`', 'field `state`'],
+          ['any other `const`', 'field `constant`'],
+          ['`function save() {}`, `const save = async () => {}`', 'method'],
+          ['`onMounted(() => {})` and other `onX` hooks', 'method named after the hook'],
+          ['`watch(() => props.id, ...)`, `watchEffect(...)`', 'method `watch props.id`, `watchEffect`'],
+          ['the other top-level statements', 'method `setup`, kind constructor']
+        ] } },
+        { ul: [
+          'A component\'s members are private, except props, emits and what `defineExpose({ ... })` exposes.',
+          'The Options API (`export default { ... }`, `defineComponent({ ... })`) is read to the same level: `props`, `emits`, `data()`, `computed`, `methods`, `watch` and the lifecycle options.',
+          'In a `.ts` file, functions and `const f = () => ...` are methods, public when exported and private otherwise. A `const` is a constant, `ref(...)` and `let` are state, a store or composable is a dependency.',
+          'A Pinia store (`defineStore`): what the setup function returns is public, the rest private. With options, the keys of `state` are fields, `getters` are accessors and `actions` are methods.',
+          'A composable (`export function useThing() { ... }`) stays in its file\'s class: it and the functions inside it are methods, and what it returns is public.'
+        ] },
+        { table: { head: ['Method kind', 'Write'], rows: [
+          ['endpoint', 'an entry point (above).'],
+          ['constructor', 'a class constructor, or a component\'s `setup`.'],
+          ['accessor', 'a getter or setter, a Pinia getter, an Options API `computed`.'],
+          ['override', 'a class method marked `override`.'],
+          ['factory', 'a static class method that returns the class.'],
+          ['helper', 'a private method (not exported).'],
+          ['operation', 'anything else.']
+        ] } }
+      ] },
+      { h: 'Calls and libraries', blocks: [
+        { p: 'Calls are read from syntax. A call is seen for:' },
+        { ul: [
+          '`f()` for a function of the same file, or one imported (a call on its file\'s class);',
+          '`x.m()` where `x` is a store (`const store = useXStore()`), a namespace import (`import * as api`), a component in a typed template ref (`const card = ref<InstanceType<typeof Card>>()`, called as `card.value?.save()`), or a class name;',
+          'a name destructured from a composable or a store (`const { load } = useThing()`, `const { fetch } = store`);',
+          '`this.m()` in a class or an Options API component;',
+          'calling a composable (`usePermissions()`). Calling a store definition (`useXStore()`) only fetches the store and is no call.'
+        ] },
+        { p: 'Write so that it is seen:' },
+        { ul: [
+          'Put the store in a constant first: `const store = useXStore(); store.load()`. `useXStore().load()` is missed, as is any call on a result (`pickStore().load()`).',
+          'Do not call through `mapActions`, `mapState` or `this.$router`.',
+          'Import and name components in the script. Globally registered components are missed.',
+          'In a template, a name that a `v-for` binds is not followed. Call a function of the component with it: `@click="toggle(g)"`.',
+          'Do not put calls inside the `${}` of a template literal.',
+          'Names bound in loops and callbacks are not followed.',
+          '`.forEach`, `.map`, `.filter`, `.reduce`, `.some`, `.every`, `.flatMap`, `.find`, `.findIndex`, `.findLast` and `.findLastIndex` count as loops on any receiver, so a store or API call inside them is a call in a loop.'
+        ] },
+        { p: 'A class uses a library when its file imports it by a bare specifier (`@vue-flow/core/dist/style` is `@vue-flow/core`) and `package.json` declares it. Components in a template link to the classes they render when imported (`<TaskCard>` or `<task-card>`).' }
+      ] },
+      { h: 'Example', blocks: [
+        { code: lines([
+          '<!-- Detail page of one action; runs it on request. -->',
+          '<script setup lang="ts">',
+          'import axios from \'axios\'',
+          'import { useActionsStore } from \'@/stores/actions\'',
+          'import ActionCard from \'@/components/ActionCard.vue\'',
+          '',
+          'const props = defineProps<{ id: string }>()',
+          'const emit = defineEmits<{ saved: [id: string] }>()',
+          'const store = useActionsStore()',
+          '',
+          '/** Runs the action and tells the parent. */',
+          'async function run() {',
+          '  await axios.post(`/api/actions/${props.id}/execute`)',
+          '  store.reload(props.id)',
+          '  emit(\'saved\', props.id)',
+          '}',
+          '<\/script>',
+          '',
+          '<template>',
+          '  <ActionCard :id="id" />',
+          '  <button @click="run">Run</button>',
+          '</template>'
+        ]), out: 'Component ActionDetail, "Detail page of one action; runs it on request." Prop id, event saved, dependency store. run is an entry point (click) that sends POST /api/actions/{props.id}/execute and calls store.reload. It renders ActionCard.' }
+      ] }
+    ]
+  };
+
+  var PAGES = { java: JAVA, rust: RUST, typescript: TS };
+
+  function block(to, b) {
+    var e, i;
+    if (b.p != null) rich(el(to, 'p', 'hp-p'), b.p);
+    else if (b.note != null) rich(el(to, 'p', 'hp-note'), b.note);
+    else if (b.h != null) el(to, 'h3', null, b.h);
+    else if (b.ul) {
+      e = el(to, 'ul', 'hp-ul');
+      for (i = 0; i < b.ul.length; i++) rich(el(e, 'li'), b.ul[i]);
+    } else if (b.table) {
+      var box = el(to, 'div', 'hp-tbl'), t = el(box, 'table'), tr, r, c;
+      tr = el(el(t, 'thead'), 'tr');
+      for (c = 0; c < b.table.head.length; c++) el(tr, 'th', null, b.table.head[c]);
+      var body = el(t, 'tbody');
+      for (r = 0; r < b.table.rows.length; r++) {
+        tr = el(body, 'tr');
+        for (c = 0; c < b.table.rows[r].length; c++) rich(el(tr, 'td'), b.table.rows[r][c]);
+      }
+    } else if (b.code != null) {
+      el(el(to, 'div', 'hp-code'), 'pre', null, b.code);
+      if (b.out) rich(el(to, 'p', 'hp-out'), b.out);
+    }
+  }
+
+  RV.help = {
+    langs: [{ id: 'java', name: 'Java' }, { id: 'rust', name: 'Rust' }, { id: 'typescript', name: 'TypeScript and Vue' }],
+    // Draws the page of one language into `container` (an empty element); an unknown id draws the first.
+    render: function (container, id) {
+      var page = PAGES[id] || JAVA, root, s, sec, b;
+      container.textContent = '';
+      root = el(container, 'div', 'hp-page');
+      el(root, 'p', 'hp-intro', page.intro);
+      for (s = 0; s < page.sections.length; s++) {
+        sec = el(root, 'section', 'hp-sec');
+        el(sec, 'h2', null, page.sections[s].h);
+        for (b = 0; b < page.sections[s].blocks.length; b++) block(sec, page.sections[s].blocks[b]);
+      }
+    }
+  };
+})();
+</script>

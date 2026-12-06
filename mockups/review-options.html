@@ -1,0 +1,306 @@
+<title>Code Shape Review Mock-ups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow reading column; each option is a labelled section holding one framed mock-up. */
+:root {
+  --bg: #f5f7fa; --surface: #ffffff; --sunk: #eaeef4;
+  --fg: #17212f; --muted: #5a6779; --line: #cdd5e0; --edge: #7c8a9d;
+  --accent: #1f5fbf;
+  --add: #1a7f4b; --add-bg: #e2f4ea;
+  --del: #b93a32; --del-bg: #fbe7e5;
+  --chg: #9a6200; --chg-bg: #fbf0d6;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151d; --surface: #18202b; --sunk: #0c1017;
+  --fg: #e4eaf2; --muted: #9aa7b8; --line: #2e3a4a; --edge: #7d8b9e;
+  --accent: #7fb0ff;
+  --add: #5fd08f; --add-bg: #143524;
+  --del: #ff8a80; --del-bg: #40201e;
+  --chg: #f0bc55; --chg-bg: #3b2e10;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151d; --surface: #18202b; --sunk: #0c1017;
+  --fg: #e4eaf2; --muted: #9aa7b8; --line: #2e3a4a; --edge: #7d8b9e;
+  --accent: #7fb0ff;
+  --add: #5fd08f; --add-bg: #143524;
+  --del: #ff8a80; --del-bg: #40201e;
+  --chg: #f0bc55; --chg-bg: #3b2e10;
+  color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.page { max-width: 720px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 40px; }
+h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 1.7rem; }
+h2 { font-size: 1.25rem; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 62ch; }
+header { display: flex; flex-direction: column; gap: 10px; }
+.mr { font-family: var(--mono); font-size: .82rem; background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; }
+nav a { color: var(--accent); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .88rem; background: var(--surface); }
+nav a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+section { display: flex; flex-direction: column; gap: 12px; }
+.tag { font-family: var(--mono); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.mock { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: .9rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; }
+
+pre { margin: 0; font-family: var(--mono); font-size: .8rem; line-height: 1.6; overflow-x: auto; }
+.ok { color: var(--add); } .bad { color: var(--del); } .dim { color: var(--muted); }
+
+.report { display: flex; flex-direction: column; gap: 14px; font-size: .9rem; }
+.report h3 { font-family: var(--body); font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+.report ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.report li { display: grid; grid-template-columns: 1.3em 1fr; gap: 6px; }
+.report code, .facts code, p code { font-family: var(--mono); font-size: .85em; overflow-wrap: anywhere; }
+.s-add { color: var(--add); font-weight: 600; } .s-del { color: var(--del); font-weight: 600; } .s-chg { color: var(--chg); font-weight: 600; }
+.warn { display: inline-block; background: var(--chg-bg); color: var(--chg); border-radius: 4px; padding: 0 6px; font-size: .85em; }
+
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.pair figure { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+figcaption { font-size: .8rem; color: var(--muted); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+svg.g { display: block; width: 100%; height: auto; }
+.scroll { overflow-x: auto; }
+.scroll svg.g { min-width: 600px; }
+svg.g text { font-family: var(--body); font-size: 12px; fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.n { fill: var(--surface); stroke: var(--edge); stroke-width: 1.2; }
+.n.lib { fill: var(--sunk); stroke-dasharray: 3 3; }
+.n.add { fill: var(--add-bg); stroke: var(--add); stroke-width: 1.8; stroke-dasharray: none; }
+.n.del { fill: var(--del-bg); stroke: var(--del); stroke-width: 1.8; stroke-dasharray: none; }
+.n.chg { fill: var(--chg-bg); stroke: var(--chg); stroke-width: 1.8; }
+.n.ext { fill: none; stroke-dasharray: 5 4; }
+.e { stroke: var(--edge); stroke-width: 1.3; fill: none; }
+.e.add { stroke: var(--add); stroke-width: 2; }
+.e.del { stroke: var(--del); stroke-width: 2; stroke-dasharray: 5 4; }
+.mk { fill: var(--edge); } .mk-add { fill: var(--add); } .mk-del { fill: var(--del); }
+g.go { cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; border: 1.5px solid var(--edge); background: var(--surface); vertical-align: -1px; }
+.legend .l-add::before { border-color: var(--add); background: var(--add-bg); }
+.legend .l-del::before { border-color: var(--del); background: var(--del-bg); }
+.legend .l-chg::before { border-color: var(--chg); background: var(--chg-bg); }
+.legend .l-lib::before { border-style: dashed; background: var(--sunk); }
+
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.bar button { font: inherit; font-size: .85rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.bar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.hint { font-size: .82rem; color: var(--muted); margin-top: 8px; }
+.diff span { display: block; padding: 0 6px; white-space: pre; }
+.diff .a { background: var(--add-bg); } .diff .d { background: var(--del-bg); }
+
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .88rem; min-width: 520px; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; letter-spacing: .05em; text-transform: uppercase; }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="m-add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk-add" d="M0 0L10 5L0 10z"/></marker>
+    <marker id="m-del" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="mk-del" d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+</svg>
+
+<div class="page">
+  <header>
+    <h1>One merge request, four ways to show it</h1>
+    <p class="lede">Each mock-up below shows the same change, so you can compare what each option would put in front of you. The service and the merge request are invented.</p>
+    <div class="mr">MR !482 · Retry failed payment calls · 9 files · +310 −98</div>
+    <nav aria-label="Options">
+      <a href="#rules">A. Rules</a><a href="#report">B. Shape report</a><a href="#small">C. Small diagram</a><a href="#map">D. Full map</a><a href="#compare">Compare</a>
+    </nav>
+  </header>
+
+  <section id="rules">
+    <span class="tag">Option A</span>
+    <h2>Rules checked in CI, no pictures</h2>
+    <p>You write down once which modules may depend on which, and which libraries are allowed. Every MR is checked. You only look when a rule breaks.</p>
+    <div class="mock"><pre>$ arch-check
+<span class="bad">✗ billing may not depend on notifications</span>
+  <span class="dim">rule: billing → shared, legacy_db only</span>
+<span class="bad">✗ httpx is not an allowed library</span>
+  <span class="dim">the allowed HTTP client is requests</span>
+<span class="ok">✓ 41 other rules pass</span>
+
+2 violations. Fix them, or add an exception
+in arch-rules.yml and justify it in the MR.</pre></div>
+    <dl class="facts">
+      <dt>You see</dt><dd>Only what breaks a rule.</dd>
+      <dt>You miss</dt><dd>Any view of the shape. Changes no rule covers pass silently.</dd>
+      <dt>Effort</dt><dd>Small. Existing tools do most of it.</dd>
+    </dl>
+  </section>
+
+  <section id="report">
+    <span class="tag">Option B</span>
+    <h2>Shape report posted on the MR</h2>
+    <p>A short text that lists what the MR changes in the structure of the service. It would be posted as a comment on the MR.</p>
+    <div class="mock report">
+      <div><h3>Libraries</h3><ul>
+        <li><span class="s-add">+</span><span><code>httpx</code> added <span class="warn">overlap</span> You already use <code>requests</code> for HTTP calls, in 14 files across 3 modules.</span></li>
+      </ul></div>
+      <div><h3>Dependencies between modules</h3><ul>
+        <li><span class="s-add">+</span><span><code>billing → notifications</code> is new</span></li>
+        <li><span class="s-del">−</span><span><code>billing → legacy_db</code> is gone</span></li>
+      </ul></div>
+      <div><h3>Public interfaces</h3><ul>
+        <li><span class="s-chg">~</span><span><code>PaymentClient.charge(order)</code> now takes <code>retry: RetryPolicy</code></span></li>
+        <li><span class="s-add">+</span><span>class <code>RetryPolicy</code></span></li>
+        <li><span class="s-del">−</span><span>class <code>LegacyLedger</code></span></li>
+      </ul></div>
+      <div><h3>Files</h3><ul>
+        <li><span class="s-chg">→</span><span><code>billing/client.py</code> renamed to <code>billing/payment_client.py</code>, 96% identical</span></li>
+        <li><span class="s-add">+</span><span><code>billing/retry.py</code></span></li>
+      </ul></div>
+      <div><h3>Not in this report</h3><ul>
+        <li><span class="dim">·</span><span>212 changed lines inside 4 methods. They don't change the shape. Open the line diff to read them.</span></li>
+      </ul></div>
+    </div>
+    <dl class="facts">
+      <dt>You see</dt><dd>Every structural change, in a few lines, on a phone.</dd>
+      <dt>You miss</dt><dd>A picture. You have to hold the shape in your head.</dd>
+      <dt>Effort</dt><dd>Medium. It needs the code graph extracted at two commits.</dd>
+    </dl>
+  </section>
+
+  <section id="small">
+    <span class="tag">Option C</span>
+    <h2>Small diagram of what the MR touches</h2>
+    <p>Only the modules the MR changes, plus their direct neighbours and libraries. The rest of the service is left out, so the picture stays readable.</p>
+    <div class="mock">
+      <div class="pair">
+        <figure><figcaption>Before</figcaption><svg class="g" id="c-before" viewBox="0 0 320 222" role="img" aria-label="Before: orders depends on billing; billing depends on legacy_db and the requests library."></svg></figure>
+        <figure><figcaption>After</figcaption><svg class="g" id="c-after" viewBox="0 0 320 222" role="img" aria-label="After: billing gains links to notifications and the httpx library, and loses its link to legacy_db."></svg></figure>
+      </div>
+      <div class="legend" style="margin-top:10px"><span class="l-add">added</span><span class="l-del">removed</span><span class="l-lib">library</span></div>
+    </div>
+    <dl class="facts">
+      <dt>You see</dt><dd>The change in shape at a glance, including the second HTTP library.</dd>
+      <dt>You miss</dt><dd>The rest of the service, and anything that happens inside methods.</dd>
+      <dt>Effort</dt><dd>Medium. Same code graph as B, plus drawing.</dd>
+    </dl>
+  </section>
+
+  <section id="map">
+    <span class="tag">Option D · your idea</span>
+    <h2>Full map you can zoom into</h2>
+    <p>The whole service as a map, with the MR's changes coloured on it. You go down a level at a time until you reach the lines. Try the three levels.</p>
+    <div class="mock">
+      <div class="bar" role="group" aria-label="Zoom level">
+        <button type="button" id="lv-0" aria-pressed="true">Modules</button>
+        <button type="button" id="lv-1" aria-pressed="false">Classes in billing</button>
+        <button type="button" id="lv-2" aria-pressed="false">Lines of PaymentClient</button>
+      </div>
+      <div id="view-0" class="scroll"><svg class="g" id="d-mod" viewBox="0 0 650 312" role="img" aria-label="Module map: nine modules and three libraries, with billing's new and removed links coloured."></svg></div>
+      <div id="view-1" class="scroll" hidden><svg class="g" id="d-cls" viewBox="0 0 650 250" role="img" aria-label="Classes in billing: PaymentClient changed, RetryPolicy added, LegacyLedger removed."></svg></div>
+      <div id="view-2" hidden><pre class="diff"><span>  def charge(self, order, retry=RetryPolicy.default()):</span><span class="d">-     resp = requests.post(self.url, json=order.payload())</span><span class="a">+     for attempt in retry.attempts():</span><span class="a">+         resp = httpx.post(self.url, json=order.payload())</span><span class="a">+         if resp.status_code &lt; 500:</span><span class="a">+             break</span><span class="a">+         retry.wait(attempt)</span><span>      resp.raise_for_status()</span><span>      return Receipt.from_json(resp.json())</span></pre></div>
+      <div class="legend" style="margin-top:10px"><span class="l-add">added</span><span class="l-del">removed</span><span class="l-chg">changed inside</span><span class="l-lib">library</span></div>
+      <p class="hint" id="hint">Tap billing to open its classes. This invented service has 9 modules. A real one has many more, and the map gets crowded quickly.</p>
+    </div>
+    <dl class="facts">
+      <dt>You see</dt><dd>The whole service and the change in context, down to the lines.</dd>
+      <dt>You miss</dt><dd>Little, but a large service becomes hard to read without filtering.</dd>
+      <dt>Effort</dt><dd>Large. The viewer (layout, zoom, filters) is most of the work.</dd>
+    </dl>
+  </section>
+
+  <section id="compare">
+    <span class="tag">Side by side</span>
+    <h2>What each option gives you</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Option</th><th>Whole service</th><th>MR change</th><th>Duplicate libraries</th><th>Effort</th></tr></thead>
+      <tbody>
+        <tr><td>A. Rules</td><td>No</td><td>Rule breaks only</td><td>Yes, if listed</td><td>Small</td></tr>
+        <tr><td>B. Shape report</td><td>No</td><td>Yes, as text</td><td>Yes</td><td>Medium</td></tr>
+        <tr><td>C. Small diagram</td><td>No</td><td>Yes, as a picture</td><td>Yes</td><td>Medium</td></tr>
+        <tr><td>D. Full map</td><td>Yes</td><td>Yes, in context</td><td>Yes</td><td>Large</td></tr>
+      </tbody>
+    </table></div>
+    <p class="lede">None of the four explains a changed algorithm. That still needs the line diff or a separate description.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  function el(name, attrs, parent) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e);
+    return e;
+  }
+  // nodes: [label, x, y, width, classes, onTap]; edges: [x1, y1, x2, y2, kind]
+  function draw(id, nodes, edges) {
+    var svg = document.getElementById(id);
+    edges.forEach(function (e) {
+      var kind = e[4] || "";
+      el("line", { x1: e[0], y1: e[1], x2: e[2], y2: e[3], "class": "e " + kind,
+        "marker-end": "url(#m" + (kind ? "-" + kind : "") + ")" }, svg);
+    });
+    nodes.forEach(function (n) {
+      var cls = n[4] || "", g = el("g", {}, svg), h = 32;
+      el("rect", { x: n[1], y: n[2], width: n[3], height: h, rx: cls.indexOf("lib") >= 0 ? 16 : 5, "class": "n " + cls }, g);
+      el("text", { x: n[1] + n[3] / 2, y: n[2] + h / 2 }, g).textContent = n[0];
+      if (n[5]) { g.setAttribute("class", "go"); g.addEventListener("click", n[5]); }
+    });
+  }
+
+  // Option C: same positions before and after.
+  var cOrders = ["orders", 8, 16, 96], cBilling = ["billing", 112, 94, 96];
+  draw("c-before",
+    [cOrders, cBilling, ["legacy_db", 8, 174, 96], ["requests", 112, 174, 96, "lib"]],
+    [[64, 48, 138, 94], [136, 126, 74, 174], [160, 126, 160, 174]]);
+  draw("c-after",
+    [cOrders, cBilling, ["notifications", 216, 16, 96, "add"], ["legacy_db", 8, 174, 96],
+     ["requests", 112, 174, 96, "lib"], ["httpx", 216, 174, 96, "lib add"]],
+    [[64, 48, 138, 94], [136, 126, 74, 174, "del"], [160, 126, 160, 174],
+     [186, 94, 252, 48, "add"], [186, 126, 252, 174, "add"]]);
+
+  // Option D: zoom levels.
+  var level = 0, hints = [
+    "Tap billing to open its classes. This invented service has 9 modules. A real one has many more, and the map gets crowded quickly.",
+    "Tap PaymentClient to open its lines. NotificationSender belongs to another module, so it is drawn with a dashed outline.",
+    "This is the usual line diff, reached only when you want it."
+  ];
+  function show(n) {
+    level = n;
+    for (var i = 0; i < 3; i++) {
+      document.getElementById("view-" + i).hidden = i !== n;
+      document.getElementById("lv-" + i).setAttribute("aria-pressed", String(i === n));
+    }
+    document.getElementById("hint").textContent = hints[n];
+  }
+  [0, 1, 2].forEach(function (i) {
+    document.getElementById("lv-" + i).addEventListener("click", function () { show(i); });
+  });
+
+  draw("d-mod",
+    [["api", 340, 16, 100],
+     ["orders", 150, 96, 100], ["catalog", 340, 96, 100], ["auth", 530, 96, 100],
+     ["billing", 150, 176, 100, "chg", function () { show(1); }], ["notifications", 340, 176, 100], ["inventory", 530, 176, 100],
+     ["legacy_db", 150, 256, 100], ["shared", 340, 256, 100],
+     ["requests", 10, 126, 92, "lib"], ["httpx", 10, 186, 92, "lib add"], ["sqlalchemy", 10, 256, 92, "lib"]],
+    [[360, 48, 220, 96], [390, 48, 390, 96], [420, 48, 560, 96],
+     [200, 128, 200, 176], [250, 120, 530, 184], [440, 120, 540, 176],
+     [250, 192, 340, 192, "add"], [200, 208, 200, 256, "del"],
+     [390, 208, 390, 256], [560, 208, 440, 264],
+     [150, 112, 102, 136], [150, 184, 102, 152], [150, 200, 102, 202, "add"], [150, 272, 102, 272]]);
+
+  draw("d-cls",
+    [["Invoice", 30, 24, 120], ["PaymentClient", 230, 24, 140, "chg", function () { show(2); }],
+     ["RetryPolicy", 450, 24, 120, "add"], ["httpx", 450, 96, 96, "lib add"],
+     ["InvoiceRepository", 30, 140, 150], ["LegacyLedger", 230, 140, 130, "del"],
+     ["NotificationSender", 450, 190, 160, "ext"]],
+    [[150, 40, 230, 40], [370, 36, 450, 36, "add"], [370, 50, 450, 106, "add"],
+     [90, 56, 90, 140], [180, 156, 230, 156, "del"], [330, 56, 478, 190, "add"]]);
+})();
+</script>
