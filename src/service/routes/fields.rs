@@ -1,8 +1,7 @@
 //! The fields of the bodies that change the settings or start a sync, checked before anything
 //! is done: no unknown field, the right type, and a value of the right form. The checks of the
-//! settings themselves (`crate::hosting::settings`) are used where they exist; this adds what the
-//! old Node server (now removed) also refused, so that the service refuses at least as
-//! much.
+//! settings themselves (`crate::hosting::settings`) are used where they exist; this adds the
+//! checks a body from the page needs before them (types, lengths, the forms of a source).
 
 use crate::hosting::settings::source::{check_host, check_project};
 use crate::hosting::settings::{check_branch, check_name, simple_branch, PlatformKind};
@@ -77,7 +76,7 @@ pub fn name(value: &str) -> Result<(), String> {
     check_name(value).map_err(|e| e.to_string())
 }
 
-/// A source as the old server took it: a `ssh://` or `https://` URL, `user@host:path`, or the
+/// A source as the page may give it: a `ssh://` or `https://` URL, `user@host:path`, or the
 /// absolute path of a folder (`C:\...`, `\\server\...`, `/...`); at most [`SOURCE_LIMIT`] bytes,
 /// not starting with `-`. A relative path is refused: it would depend on the service's folder.
 /// The settings check it again when it is saved.

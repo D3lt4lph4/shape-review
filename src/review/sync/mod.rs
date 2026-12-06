@@ -1,6 +1,6 @@
 //! `shape sync`: for each followed repository, fetch its mirror, read its platform's open merge
 //! requests, build their graphs into the data folder (reusing those that did not move), and keep
-//! how it went in the database, the list the pages start from. The page lays out the maps itself.
+//! how it went in the database, the list the page starts from. The page lays out the maps itself.
 //!
 //! One repository failing never stops the others: its last sync result says why. One sync runs
 //! at a time, across programs ([`lock`]).
@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The data folder inside the home folder, where the pages read from.
+/// The data folder inside the home folder, which the service reads the graphs from.
 pub const DATA: &str = "viewer/data";
 
 /// The end of the names of the map layout files that syncs of older versions wrote beside the

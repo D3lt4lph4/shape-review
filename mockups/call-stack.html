@@ -53,7 +53,7 @@
 </style>
 <div class="cs"><div class="cs-wrap" id="cs"></div></div>
 <script>
-(function () {
+RV.startCs = function (G) {
   var host = document.getElementById('cs'), byId = {}, classes = [], out = {}, impls = {};
   // Rust code (read from .rs files) names a function Type::name and its doc is a doc comment, not Javadoc.
   var RUST = false, SEP = '.';
@@ -64,7 +64,7 @@
   // and the start, beside the start-up of the back end.
   var TRIGGER = { route: 'page', hook: 'hook', watch: 'watch', start: 'start' };
   var params = new URLSearchParams(location.search);
-  fetch(params.get('data') || 'data/btlr.json').then(function (r) { return r.json(); }).then(function (g) {
+  Promise.resolve(G).then(function (g) {
     g.nodes.forEach(function (n) { if (n.kind === 'class') { byId[n.id] = n; classes.push(n); n.data = n.role === 'DTO' || n.role === 'Entity' || n.type === 'record' || n.type === 'enum'; } });
     RUST = classes.some(function (c) { return /\.rs$/.test(c.file || ''); }); SEP = RUST ? '::' : '.'; host.classList.toggle('cs-rust', RUST);
     g.links.forEach(function (l) {
@@ -285,5 +285,5 @@
     }
     return out;
   }
-})();
+};
 </script>

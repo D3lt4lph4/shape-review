@@ -1,4 +1,4 @@
-//! The graph file: the types that are written as JSON and read by the viewer.
+//! The graph file: the types that are written as JSON and read by the review page.
 //!
 //! The format is described in `docs/graph-format.md`. Field names follow it exactly, so a few
 //! fields carry an explicit `#[serde(rename = ...)]`.

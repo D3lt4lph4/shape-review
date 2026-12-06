@@ -1,5 +1,5 @@
-//! The tests of sign-in through the routes of the service, against a stand-in provider: the
-//! cases and the rules of the Node server it replaced, one by one.
+//! The tests of sign-in through the routes of the service, against a stand-in provider: what a
+//! reader sees from the browser, then the rules of each step.
 
 use super::provider::{Call, Fetch};
 use super::sessions::challenge;
@@ -439,7 +439,7 @@ fn admin_mode() -> Mode {
     }
 }
 
-// The cases of the Node server's sign-in test.
+// What a reader sees from the browser.
 
 #[test]
 fn nothing_is_served_without_signing_in() {
@@ -502,7 +502,7 @@ fn an_account_without_the_admin_role_reads_but_cannot_change_settings_or_sync() 
         json_of(&b.get(&s, "/api/status"))["user"],
         json!({ "name": "bob", "admin": false })
     );
-    // Unlike the Node server, every account may list the repositories, admin or not.
+    // Every account may list the repositories, admin or not.
     let repos = b.get(&s, "/api/repos");
     assert_eq!(repos.status, 200);
     assert!(json_of(&repos)["repos"][0].get("settings").is_none());
@@ -635,7 +635,6 @@ fn a_token_that_is_forged_for_someone_else_expired_or_replayed_is_refused() {
         },
         "the token answers another sign-in",
     );
-    // And more than the Node test checks.
     refused(
         &s,
         Mode {
@@ -881,7 +880,7 @@ fn the_sign_in_settings_are_shown_checked_and_changed_by_an_admin_only() {
     assert!(!s.kept_rows().contains(SECRET));
 }
 
-// The rules of the Node server's sign-in that its test did not reach.
+// The rules of each step.
 
 #[test]
 fn the_login_sends_the_browser_to_the_provider_with_pkce_a_state_and_a_nonce() {

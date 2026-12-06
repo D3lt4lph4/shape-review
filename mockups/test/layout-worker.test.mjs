@@ -45,12 +45,12 @@ test('the worker is made of the same layout code', () => {
 });
 
 test('a graph is laid out by the worker as by Node', async () => {
-  assert.equal(await same(read('viewer/test/fixtures/sample-v3.json')), 1);
+  assert.equal(await same(read('mockups/test/fixtures/sample-v3.json')), 1);
 });
 
 test('each project of a graph that holds several is laid out by the worker as by Node', async () => {
   // The fixture's classes shared out between two projects.
-  const g = read('viewer/test/fixtures/sample-v3.json'), classes = g.nodes.filter((n) => n.kind === 'class');
+  const g = read('mockups/test/fixtures/sample-v3.json'), classes = g.nodes.filter((n) => n.kind === 'class');
   classes.forEach((c, i) => { c.project = i % 2 ? 'b' : 'a'; });
   g.projects = [{ id: 'a', classes: Math.ceil(classes.length / 2) }, { id: 'b', classes: Math.floor(classes.length / 2) }];
   assert.equal(await same(g), 2);

@@ -128,8 +128,8 @@
 // The placed map of one graph (docs/graph-format.md): main classes with the classes they use
 // around them, modules packed toward 5:4, one block per language. The layout is worked out in this
 // browser by layout-worker.js (built from mockups/placed-layout.mjs by build-review-app.py) and
-// kept here in IndexedDB; a page saved as one file carries it inlined. In the review page it is
-// started by RV.startMap(graph, layout or null, graph text); alone, it reads window.PM_DATA.
+// kept here in IndexedDB; a page saved as one file carries it inlined. It is started by
+// RV.startMap(graph, layout or null, graph text).
 (function () {
   var NS = 'http://www.w3.org/2000/svg', RV = window.RV;
   var SLOT = { in: 'takes', out: 'returns', throws: 'throws', uses: 'uses', shows: 'shows', behind: 'behind it' };
@@ -382,7 +382,7 @@
       : p.slot === 'wiring' ? 'In the wiring box: nothing in the code refers to it.' : '';
     if (spot && !trace) el(sheet, 'p', spot);
     libsOf(n, sheet);
-    var r = RV && RV.reaching ? RV.reaching(id) : [];
+    var r = RV.reaching ? RV.reaching(id) : [];
     if (r.length) {
       el(sheet, 'h3', 'Reached from'); var rb = el(sheet, 'div', null, 'by reach');
       r.slice(0, 4).forEach(function (x) { el(rb, 'button', x.label).onclick = x.open; });
@@ -473,7 +473,7 @@
       tbar = el(view, 'div', null, 'pm-trace'); view.insertBefore(tbar, sheet);
     }
     tbar.textContent = ''; el(tbar, 'span', t.title);
-    if (RV && RV.tab) el(tbar, 'button', 'Stack').onclick = function () { RV.tab('cs'); };
+    el(tbar, 'button', 'Stack').onclick = function () { RV.tab('cs'); };
     el(tbar, 'button', 'Map').onclick = function () { leaveTrace(); };
     apply(); all(false);
     if (t.focus && trace.boxes[t.focus]) tselect(t.focus);
@@ -669,20 +669,14 @@
   }
 
   // ---- hand-overs with the rest of the review page -----------------------------------------
-  if (RV && RV.show) {
-    RV.startMap = start;
-    RV.mapSvg = svgText;
-    RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
-    RV.mapFocus = focusClass;
-    RV.mapShown = resized;
-    RV.omResize = resized;
-    // The layout drawn, or null; and where it came from: 'cache', 'worker' or 'given'.
-    RV.mapLayout = function () { return D ? L : null; };
-    RV.mapSource = function () { return D ? source : null; };
-    return;
-  }
-  window.addEventListener('resize', resized);
-  // Alone: the graph and its layout inlined in window.PM_DATA.
-  if (window.PM_DATA) start(window.PM_DATA.graph, window.PM_DATA.layout);
+  RV.startMap = start;
+  RV.mapSvg = svgText;
+  RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
+  RV.mapFocus = focusClass;
+  RV.mapShown = resized;
+  RV.omResize = resized;
+  // The layout drawn, or null; and where it came from: 'cache', 'worker' or 'given'.
+  RV.mapLayout = function () { return D ? L : null; };
+  RV.mapSource = function () { return D ? source : null; };
 })();
 </script>

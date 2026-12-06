@@ -57,6 +57,8 @@ Who may do what:
 
 To add a person: Keycloak console, realm `shape`, Users, Add user, set a password under Credentials, and give `shape-admin` under Role mapping if they may change settings.
 
+To check sign-in end to end on the running stack: `node docker/check-sign-in.mjs` signs in as the first account of `.env` the way a browser would, checks that nothing was served before and that the account is an admin, and calls any API routes named after it (`repos`, `POST:sync={}`).
+
 **Changing the provider from the page.** Settings, Sign-in shows the issuer, the client id, the admin role and how long a session lasts, and saves changes to the database, where they win over the environment. Saving first asks the new provider for its endpoints and refuses when it does not answer; the client and the role must already exist there. A change applies from the next sign-in and open sessions stay open. The client secret is never typed in the page: it only comes from `OIDC_CLIENT_SECRET`. To undo a change that locks everybody out of the settings (a role nobody has), delete the saved settings from the database and restart the container: `docker compose exec keycloak-db psql -U keycloak -d shape -c "DELETE FROM auth_settings"`. The database also keeps the list of who has signed in (name, admin or not, last time), which the page shows.
 
 The service's own settings are environment variables (set by the compose file):
@@ -96,7 +98,7 @@ Tokens are protected as follows, and no further:
 ```
 bash scripts/dev.sh cargo test                  any command, from Git Bash or Linux
 bash scripts/dev.sh cargo clippy --all-targets
-bash scripts/dev.sh node --test mockups/test/*.test.mjs viewer/test/*.test.mjs
+bash scripts/dev.sh node --test mockups/test/*.test.mjs
 bash scripts/dev.sh                             a shell in the container
 ```
 

@@ -324,7 +324,7 @@ Each call makes the same change as the command of the same name and answers with
 
 ### The page as one file
 
-`shape sync` builds no standalone pages, and the scripts that did (`build-standalone.py`) are gone. Inside a merge request or a project, the export menu's "Whole page · HTML" saves one file: the page with that graph and its map's layout inlined. It makes no request at all, keeps review marks in the browser, and has no settings.
+Inside a merge request or a project, the export menu's "Whole page · HTML" saves one file: the page with that graph and its map's layout inlined. It makes no request at all, keeps review marks in the browser, and has no settings.
 
 ## Limits
 

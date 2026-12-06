@@ -6,8 +6,9 @@
 // removes it at the end. --shots writes PNG pictures of the repositories, a branch's map and the
 // settings at both widths; --time measures how long the map takes to be drawn, the first time
 // (nothing kept) and the second (the layout kept in the browser), at a computer's settings and on
-// a phone with the processor slowed four times.
-import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+// a phone with the processor slowed four times. The page saved as one file ("Whole page · HTML")
+// is then opened from disk, where it must draw its map without asking for anything.
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 import { placeGraph } from '../placed-layout.mjs';
 const args = process.argv.slice(2), flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v || true; };
 const shots = flag('--shots'), timing = flag('--time');
@@ -21,7 +22,7 @@ const proc = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-first-run',
 // A hard time limit: Chrome goes whatever happens.
 const limit = setTimeout(() => { console.error('FAILED: time limit reached'); proc.kill(); process.exit(3); }, (timing ? 600 : 300) * 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let failed = 0;
+let failed = 0, saved = null;
 function check(ok, what) { console.log((ok ? 'ok    ' : 'FAILED ') + what); if (!ok) failed++; }
 // The service's endpoints, called from here as the page calls them.
 const api = (method, route, body) => fetch(base + '/api/' + route, { method, headers: { origin, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json());
@@ -98,7 +99,8 @@ try {
         check(map && map.ok && map.rects > 10, 'the map exports as well-formed SVG (' + (map ? map.rects + ' boxes' : 'none') + ')');
         const mm = await run('window.RV.exporting.mermaid(window.RV.exporting.current().g)');
         check(/^flowchart LR\n  m0\["/.test(mm), 'the Mermaid text has modules');
-        const page = await run('fetch(location.pathname).then(function (r) { return r.text(); }).then(function (app) { var t = window.RV.exporting.page(app, window.RV.exporting.current()); return { n: t.length, graph: t.indexOf("id=\\"rv-graph\\"") > 0, layout: t.indexOf("id=\\"rv-layout\\"") > 0 }; })');
+        const page = await run('fetch(location.pathname).then(function (r) { return r.text(); }).then(function (app) { var t = window.RV.exporting.page(app, window.RV.exporting.current()); return { t: t, n: t.length, graph: t.indexOf("id=\\"rv-graph\\"") > 0, layout: t.indexOf("id=\\"rv-layout\\"") > 0 }; })');
+        saved = saved || page.t;
         check(page.graph && page.layout, 'the page saved as one file holds the graph and the map laid out here (' + Math.round(page.n / 1024) + ' KB)');
         await run('document.querySelector(".mr-exp").click()'); await sleep(200);
         const items = await run('[].map.call(document.querySelectorAll(".mr-ex button"), function (b) { return b.firstChild.textContent + (b.disabled ? " (off)" : ""); })');
@@ -162,6 +164,20 @@ try {
   const others = asked.filter((u) => { const p = new URL(u); return p.origin !== origin || !(p.pathname === '/' || p.pathname === '/layout-worker.js' || p.pathname === '/favicon.ico' || p.pathname.startsWith('/api/')); });
   check(others.length === 0, 'nothing is asked for but /, /layout-worker.js and /api/ (' + asked.length + ' requests)' + (others.length ? ': ' + others.slice(0, 5).join(' ') : ''));
   check(asked.some((u) => new URL(u).pathname === '/layout-worker.js'), 'the layout worker is loaded from the service');
+
+  // The page saved as one file, opened from disk: its map drawn from the layout it carries, and
+  // nothing asked of the network.
+  if (saved) {
+    const file = path.join(profile, 'saved-page.html'), from = asked.length;
+    fs.writeFileSync(file, saved);
+    await send('Page.navigate', { url: pathToFileURL(file).href });
+    if (await until('!!(document.body && document.body.classList.contains("rv-single") && window.RV && window.RV.mapSvg)', 'the saved page')) {
+      await run('window.RV.tab("om")');
+      if (await until('!!window.RV.mapSvg()', 'the saved page\'s map')) check(await run('window.RV.mapSource()') === 'given', 'the page saved as one file opens from disk and draws its map from the layout it carries');
+      check(await run(boxes) > 10, 'the saved page\'s Map tab has boxes (' + await run(boxes) + ')');
+    }
+    check(asked.slice(from).every((u) => u.startsWith('file:')), 'the saved page asks for nothing but its own file');
+  }
 
   if (timing) {
     // From opening the branch on its Map tab to the map drawn, timed inside the page.

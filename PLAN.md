@@ -281,5 +281,5 @@ Known and left open:
 
 ## Design references
 
-- Mock-up of the four early options: `mockups/review-options.html`
+- Mock-up of the four early options: `mockups/review-options.html` (deleted with the other early mock-ups on 2026-12-06; it is in the git history)
 - Design canvas with every visual proposal, including the living graph: https://claude.ai/artifact/9JWqfiJgf1ZJy2HuZz8vbk

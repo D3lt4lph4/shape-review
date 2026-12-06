@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(repo.target.as_deref(), Some("dev"));
         assert_eq!(repo.enabled, Some(false));
         assert_eq!(clear, [Clearable::Lang, Clearable::Project]);
-        // Empty means left out, as for the old server: not set, so it may be cleared.
+        // Empty means left out: not set, so it may be cleared.
         assert!(repo_to_set(&body(json!({ "target": "", "clear": ["target"] }))).is_ok());
         let refused = |value: Value| repo_to_set(&body(value)).unwrap_err();
         let cases = [

@@ -137,7 +137,7 @@ Errors: `500` when the index cannot be read.
 
 ### `GET /api/repos/{name}/branches/{id}/graph`
 
-Anyone signed in. The graph file of the entry of the index whose `id` is `{id}`, as it is stored (the format of `graph-format.md`), `application/json`. Errors: `404 no such branch` (not in the index), `404 no such graph` (file missing), `500` (file unreadable). The kept comparisons and the layout files an older sync wrote are never reachable here.
+Anyone signed in. The graph file of the entry of the index whose `id` is `{id}`, as it is stored (the format of `graph-format.md`), `application/json`. Errors: `404 no such branch` (not in the index), `404 no such graph` (file missing), `500` (file unreadable). The kept comparisons are never reachable here.
 
 ### `GET /api/repos/{name}/project/graph`
 

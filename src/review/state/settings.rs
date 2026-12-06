@@ -206,7 +206,7 @@ pub fn is_empty(client: &mut impl GenericClient) -> Result<bool> {
         .get(0))
 }
 
-/// The last sync result of every repository, in the order of the settings, as the pages list
+/// The last sync result of every repository, in the order of the settings, as the page lists
 /// them: a repository never synced has an empty one, and each says whether the repository is
 /// enabled and where it comes from as the settings say now.
 pub fn results(client: &mut impl GenericClient) -> Result<Vec<RepoEntry>> {
@@ -251,7 +251,7 @@ pub fn updated(client: &mut impl GenericClient) -> Result<Option<String>> {
         .get(0))
 }
 
-/// A row `name, source, enabled, result` as the pages see it: the result kept, else an empty
+/// A row `name, source, enabled, result` as the page sees it: the result kept, else an empty
 /// one, with the enabled state and the source of the settings. A result that cannot be read
 /// counts as none.
 fn shown(row: &Row) -> RepoEntry {

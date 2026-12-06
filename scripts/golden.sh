@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The safety net of a reorganisation of the readers: what the program writes for fixed commits of
-# two real repositories must stay the same, byte for byte. Run from the project folder (Git Bash).
+# two real repositories must stay the same, byte for byte. Run in the development container:
+# bash scripts/dev.sh bash scripts/golden.sh check
 #
 #   scripts/golden.sh baseline   write the outputs of the program as it is now into target/golden/baseline
 #   scripts/golden.sh check      write them again into target/golden/now and compare with the baseline
@@ -16,7 +17,6 @@
 # the input does not move while the code is reorganised.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$PATH:/f/Tools/rust/cargo/bin"
 
 mode="${1:-check}"
 case "$mode" in baseline | check) ;; *) echo "usage: scripts/golden.sh baseline|check" >&2; exit 2 ;; esac

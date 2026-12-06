@@ -25,7 +25,7 @@
 // is data (sections of paragraphs, lists, tables and code samples) and one small renderer.
 // Drawn by RV.help.render(container, id); the rules come from docs/graph-format.md and data/*.toml.
 (function () {
-  var RV = window.RV; if (!RV) return;
+  var RV = window.RV;
 
   function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (to) to.appendChild(e); return e; }
   // Text with `code` spans: the parts between backticks become <code>.

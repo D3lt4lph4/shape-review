@@ -4,7 +4,7 @@
 # Graph files generated from other repositories
 /viewer/data/
 
-# Build-time tools for the mock-up pages
+# Build-time tools for the review page (elkjs, for its layout worker)
 node_modules/
 
 # `shape` settings, and the mirrors `shape sync` keeps (see docs/repositories.md)
@@ -13,9 +13,8 @@ node_modules/
 /shape.toml.imported
 /repos/
 
-# Docker: secrets, the platform tokens file of older versions, and the default folders for keys and local clones
+# Docker: secrets, and the default folders for keys and local clones
 /.env
-/tokens.env
 /docker/ssh/
 /docker/sources/
 /docker/ca/*.crt

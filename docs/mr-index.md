@@ -123,12 +123,12 @@ gh auth login
 
 ## The page
 
-`mockups/review-app.html` (built by `mockups/build-review-app.py` from `mr-list.html`, `settings.html`, `findings-list.html`, `call-stack.html` and `placed.html`, which also writes `mockups/layout-worker.js`) opens on the repositories (see "The page" in `repositories.md`), then on the list of merge requests of one; choosing one opens its Findings, Entry points and Map tabs, with a thin bar on top to go to the previous or next one (the tab shown stays), back to the list, and to the merge request's details, reviewed mark and note.
+`mockups/review-app.html` (built by `mockups/build-review-app.py` from `mr-list.html`, `settings.html`, `help.html`, `findings-list.html`, `call-stack.html` and `placed.html`, which also writes `mockups/layout-worker.js`) opens on the repositories (see "The page" in `repositories.md`), then on the list of merge requests of one; choosing one opens its Findings, Entry points and Map tabs, with a thin bar on top to go to the previous or next one (the tab shown stays), back to the list, and to the merge request's details, reviewed mark and note.
 
 - It is served by `shape serve` (http://localhost:8777/, see `api.md`) and reads only its endpoints: `GET /api/repos`, then `GET /api/repos/<name>/branches` (the `index.json` above) and the graphs it lists (`.../branches/<id>/graph`, `.../project/graph`). `#repo=<name>&mr=<id>` opens one merge request.
 - The Map tab is the placed map. Its layout is worked out in the browser, by a Web Worker (`layout-worker.js`, which the service also serves), the first time a graph's map is opened, and kept in the browser's IndexedDB (`shape-layouts`) for the same commits, so that it is not worked out again. Nothing is written beside the graphs: no layout files.
-- The export menu (the arrow in the bar) has "Whole page · HTML": one file, the page with the graph shown (and its layout) inlined, which opens without the server. It replaces the standalone pages the old `build-standalone.py` made.
-- The page shows followed repositories only. It no longer opens a folder (`?mrs=`) or a graph file (`?data=`) named in its address, since the service serves no files; any two commits of a followed repository can be compared on request (`GET /api/repos/<name>/compare`).
+- The export menu (the arrow in the bar) has "Whole page · HTML": one file, the page with the graph shown (and its layout) inlined, which opens without the server.
+- The page shows followed repositories only; any two commits of a followed repository can be compared on request (`GET /api/repos/<name>/compare`).
 
 ## Review state
 
