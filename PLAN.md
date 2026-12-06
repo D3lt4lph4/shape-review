@@ -111,7 +111,7 @@ All of this is uncommitted, on the branch `feat/complexity-rust-mr-list`. The Ru
 
 - **Complexity (format version 4).** Each method carries its branches, deepest nesting and loop depth, with the values before the branch when it changed, and each call says whether it is made inside a loop. The call-stack page shows a number only when it says something, marks the heaviest step, and can order the entry points by heaviest step or by what the branch made heavier. The rules are in `docs/graph-format.md`. On btlr the heaviest method is `McpToolsProvider.createWorkflowTool` (24 branches, nested 4 deep), and the branch made 6 existing methods heavier.
 - **Rust reader.** `shape` reads Rust as well as Java, picked from the files at the commit or with `--lang`. A module is a package; a struct, enum or trait is a class; a module's free functions sit in one node of type `module`. Entry points are `fn main`, the `pub` functions of `lib.rs` and the functions called from a clap subcommand. `viewer/data/shape.json` is the tool reading itself at `74e4994`: 14 modules, 63 types, 151 links. It must be regenerated once this work is committed, because the tool only reads committed code.
-- **MR list.** `shape mrs --repo <path> --out-dir <dir>` treats every branch not merged into the target as an MR, compares it from its merge base, and writes one graph file per MR plus `index.json` (described in `docs/mr-index.md`), reusing files whose commits have not moved. The merged review page opens on that list, moves to the previous or next MR, and keeps a reviewed mark tied to the head commit and a note per MR: in `review.json` when served by `mockups/serve.mjs`, in the browser otherwise. `mockups/review-standalone.html` is the same page with the btlr data inlined.
+- **MR list.** `shape mrs --repo <path> --out-dir <dir>` treats every branch not merged into the target as an MR, compares it from its merge base, and writes one graph file per MR plus `index.json` (described in `docs/mr-index.md`), reusing files whose commits have not moved. The merged review page opens on that list, moves to the previous or next MR, and keeps a reviewed mark tied to the head commit and a note per MR: in `review.json` when served by `mockups/serve.mjs`, in the browser otherwise. `mockups/review-standalone.html` is the same page with the btlr data inlined. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 
 Not done or not checked:
 
@@ -130,15 +130,15 @@ The work of 2026-12-04 is committed on `main` (`171dcbe`). What follows is uncom
 - **Libraries.** Each class has `uses` links to the libraries its imports name (Java through `data/java-libraries.toml`), and an overlap says where each library is used.
 - **Touched entry points.** Computed once, in `src/graph/stacks.rs`, and written into the graph; the page and the MR index read it. The page still walks the steps itself to draw the tree.
 - **Findings.** `src/graph/findings/` writes a ranked list of at most ten sentences per graph (loops between modules, requests or repository calls inside a loop, methods made heavier, entry points gone or changed, new modules and dependencies). It is the first tab inside an MR, each finding with a jump to the stack step or the map.
-- **Placed map.** It is the Map tab of the review page for all languages. `node mockups/build-layouts.mjs` computes the layouts with elkjs after `shape mrs` or `shape snapshot`. `one-map.html` is no longer in the merged page.
+- **Placed map.** It is the Map tab of the review page for all languages. `node mockups/build-layouts.mjs` computes the layouts with elkjs after `shape mrs` or `shape snapshot`. `one-map.html` is no longer in the merged page. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 - **Pull requests.** `shape mrs` reads title, link, state and base branch through `gh` when it is installed and signed in. Tested with fixtures only: `gh` is not on this machine.
-- **Standalone pages.** `python mockups/build-standalone.py` builds `review-standalone.html` from an MR folder, or `shape-standalone.html` from one graph file (the tool reading itself).
+- **Standalone pages.** `python mockups/build-standalone.py` builds `review-standalone.html` from an MR folder, or `shape-standalone.html` from one graph file (the tool reading itself). (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 
 Not done or not checked:
 
 - A real `gh` run. It needs `winget install GitHub.cli` and `gh auth login` once.
 - Explaining an algorithm change in words. The page shows numbers and lines, not a description.
-- A database for review state: still a file or the browser.
+- A database for review state: still a file or the browser. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 - Rust workspaces were run on a rebuilt copy of clap's four crates, not on a project of the owner's.
 - Findings only see detected calls: two loop findings on btlr have a map jump but no stack jump.
 - `build-placed.mjs`, `placed.template.html`, `placed-map.html` and `build-findings.mjs` are the December mock-ups, now replaced, and still carry their own copies of the rules.
@@ -148,9 +148,9 @@ Not done or not checked:
 
 The Vue reader, findings and placed map are committed on `main` (`f0f95de`). What follows is uncommitted, on the branch `feat/repositories-and-platforms`. The Rust program has 305 tests. The contract is in `docs/repositories.md`.
 
-- **Settings.** `shape.toml` (kept out of git) lists platforms (GitHub, GitLab including self-hosted, or plain git) and repositories (a clone URL or a local path, with platform, project and target inferred when left out). A platform names the environment variable that holds its token; the token is never written anywhere. `shape platform ...` and `shape repo ...` manage the file.
+- **Settings.** `shape.toml` (kept out of git) lists platforms (GitHub, GitLab including self-hosted, or plain git) and repositories (a clone URL or a local path, with platform, project and target inferred when left out). A platform names the environment variable that holds its token; the token is never written anywhere. `shape platform ...` and `shape repo ...` manage the file. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 - **Sync.** `shape sync` keeps the tool's own bare mirror of each repository under `repos/`, fetches it without ever prompting, reads the open merge requests from the platform (`gh` or `glab`, else the token through `curl`), compares each from the merge base with its own target, and writes `viewer/data/<name>/` and `viewer/data/repos.json`. With no platform access a repository falls back to its unmerged branches. The owner's working clones are never written to.
-- **Page.** The review page opens on the repositories, each leading to its merge requests. When served by `mockups/serve.mjs` it has a settings screen to add, edit, disable, remove and sync repositories and platforms, with live progress. `review-standalone.html` now holds every enabled repository, read-only.
+- **Page.** The review page opens on the repositories, each leading to its merge requests. When served by `mockups/serve.mjs` it has a settings screen to add, edit, disable, remove and sync repositories and platforms, with live progress. `review-standalone.html` now holds every enabled repository, read-only. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 
 Not done or not checked:
 
@@ -163,8 +163,8 @@ Not done or not checked:
 
 Uncommitted, on the same branch. The contract is in `docs/docker.md`.
 
-- **Docker.** `docker compose up -d --build` runs the page's server with the `shape` program (one image, `Dockerfile`), Keycloak and its PostgreSQL. Secrets and the first account come from `.env` (kept out of git; `.env.example` is the model). The settings, mirrors and data live in the `shape-home` volume. Local clones are mounted read-only under `/sources`; an SSH key goes in `docker/ssh/`.
-- **Sign-in.** `mockups/auth.mjs` does OAuth2 (authorization code with PKCE) against Keycloak: nothing is served without a session, the ID token's signature, issuer, audience, expiry and nonce are checked, and the session is a cookie. Accounts with the realm role `shape-admin` may change settings and sync; every account keeps its own review marks. `serve.mjs` reads its address, home folder and program from the environment and refuses to listen beyond 127.0.0.1 without sign-in. `node --test mockups/test/auth.test.mjs` runs 8 tests against a stand-in provider.
+- **Docker.** `docker compose up -d --build` runs the page's server with the `shape` program (one image, `Dockerfile`), Keycloak and its PostgreSQL. Secrets and the first account come from `.env` (kept out of git; `.env.example` is the model). The settings, mirrors and data live in the `shape-home` volume. Local clones are mounted read-only under `/sources`; an SSH key goes in `docker/ssh/`. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
+- **Sign-in.** `mockups/auth.mjs` does OAuth2 (authorization code with PKCE) against Keycloak: nothing is served without a session, the ID token's signature, issuer, audience, expiry and nonce are checked, and the session is a cookie. Accounts with the realm role `shape-admin` may change settings and sync; every account keeps its own review marks. `serve.mjs` reads its address, home folder and program from the environment and refuses to listen beyond 127.0.0.1 without sign-in. `node --test mockups/test/auth.test.mjs` runs 8 tests against a stand-in provider. (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 - **Mock-ups of the next front end**, for the owner to validate before anything is built: https://claude.ai/artifact/SE9oRXueSqMC3mRZpbg1nV, one page for the web interface and one for a phone app. They add: a home that picks the repository, the project on `main` without comparison (overview, entry points, map), an export menu (JSON, SVG, PNG, Mermaid, standalone HTML, Markdown summary), and a settings area with repositories, platforms and sign-in.
 
 Checked on 2026-12-05: the Rust program's 305 tests pass on the staged change; the stack was built and started, the first account signed in through the real Keycloak, and a repository mounted under `/sources` was added and synced from the page's API.
@@ -181,7 +181,7 @@ Uncommitted, on the same branch. The owner validated the mock-ups; this builds t
 - **The project on the target branch.** `shape sync` writes `project.json` (a snapshot of the target's tip, reused until it moves) and a `project` block in the index; the page shows it with an overview in place of the findings.
 - **Projects inside a repository.** Every class carries `project`, worked out from where its source root is (`backend/src/main/java/...` is `backend`), and the page shows one project at a time, each with its own map. On btlr: `backend` (160 classes) and `frontend` (93).
 - **Export**: graph JSON, map as SVG or PNG, Mermaid, Markdown summary, standalone HTML, all made in the browser.
-- **Settings, Sign-in tab**: the provider in force, who has signed in, and changing the issuer, client, role and session length (kept in `auth.json`; the secret stays in the environment).
+- **Settings, Sign-in tab**: the provider in force, who has signed in, and changing the issuer, client, role and session length (kept in `auth.json`; the secret stays in the environment). (replaced on 2026-12-06, see "Status (2026-12-06, shape as the single backend)")
 - **Documentation per language** (`mockups/help.html`, the Docs tab): where files must be, what gives a class its role and makes a method an entry point, how to describe things, and what to write so that calls are seen.
 
 - **Modules.** The owner found `extract` too large a box on the tool's own map (120 of 202 types). The Java reader moved into `extract/java/` beside the two others (and `cargo.rs` into `extract/rust/`), and what every reader implements and produces (`LanguageExtractor`, `ParsedFile` and its parts, `Language`) into `extract/core`, which depends on `model` only. Every class now names its `module`, and an oversized module (most of its project, or a third of it and three times the next one) is drawn as its larger sub-packages, together in a frame named after it: `core`, `java`, `rust`, `typescript` and the rest inside `extract`, once this is on `main`. The Rust program has 319 tests.
@@ -251,6 +251,27 @@ Known limits:
 - `Cargo.toml` pins a few crate versions, because newer ones need build tools this machine lacks. A plain `cargo update` may break the build.
 - Each file is read with its own `git` process, so a large repository will be slow.
 - Zooming stops at the method names. The lines of a method are not shown.
+
+## Status (2026-12-06, shape as the single backend)
+
+On the branch `feature/serve`, one commit per step, not merged. The Node server and the pre-computed layouts were a second program next to `shape`. Now `shape serve` is the one backend; the contract is `docs/api.md`, and `docs/docker.md` and `docs/repositories.md` describe running it.
+
+- **The service** (`src/service/`). `shape serve` serves the review page and its layout worker, both built into the program, and a REST API under `/api/` (21 endpoints: status, repositories, branches and graphs, compare, review marks, platforms and tokens, sync, sign-in settings). The page reads only those endpoints. Sign-in through OpenID Connect (`src/service/auth/`) moved in from `mockups/auth.mjs`; sessions are in memory. A sync runs inside the service and its lines are streamed as NDJSON.
+- **The database.** State lives in shape's own PostgreSQL database (`SHAPE_DATABASE_URL`; migrations in `src/hosting/db/migrations/`, access in `src/review/state/`): platforms, repositories, the last sync results, review marks, sign-in settings, accounts. Graphs and git mirrors stay files in the home folder. At the first start with an empty database the old files (`shape.toml`, `viewer/data/repos.json`, `auth.json`, `review*.json`) are imported once and renamed `*.imported`. One sync at a time, by a lock in the database that `shape sync` and the service both see.
+- **Encrypted tokens.** A platform's token is typed once (settings screen, `PUT /api/platforms/{name}/token`, or `shape platform token <name>` on standard input), sealed with XChaCha20-Poly1305 under `<home>/secret.key`, stored in the database and never returned; listings say `tokenSet` and `tokenReadable`, and the service warns at start when the key was lost and tokens cannot be opened. `token_env` and `tokens.env` are gone.
+- **Layout in the browser.** The map layout is worked out by a Web Worker (`/layout-worker.js`, elkjs) and kept in IndexedDB; the sync's layout step, `--no-layout` and the `<id>.layout.json` files are gone. The page's "Whole page · HTML" export replaces the standalone pages.
+- **The Node server removed.** `mockups/serve.mjs`, `mockups/auth.mjs`, `mockups/build-layouts.mjs`, `mockups/build-standalone.py` and `shape-standalone.html` are deleted. The role tables are built into the program (`--roles` and the like override them by file). The image runs `shape serve`; `docker-compose.yml` has a `shape-db-init` step that makes the role and database `shape` on the stack's PostgreSQL server.
+- **Tests in Docker.** Development and every test run in a container with a throwaway PostgreSQL: `bash scripts/dev.sh <command>` (`docker-compose.dev.yml`, `docker/dev.Dockerfile`).
+
+Known and left open:
+
+- No key rotation. Whoever can read both the home volume (the key) and the database (the sealed tokens) can read the tokens. Losing `secret.key` means typing the tokens again. The database password and the OIDC client secret still come from the environment.
+- No overall time limit on a sync; each step has its own.
+- Slow clients are only partly bounded, so exposing the service to the internet needs a reverse proxy with timeouts in front.
+- Sign-in requests are not rate limited (a flood of `/auth/login` can fill the table of pending sign-ins), and `/auth/logout` is a `GET`: it refuses a request the browser marks cross-site, but a browser that sends no `Sec-Fetch-Site` can be signed out by another site.
+- One read failure of a service test was seen once in about 70 runs and not reproduced in 170 more; its cause is not known.
+- The time the phone takes to lay out a large map is estimated (3.5 to 4.5 s the first time), not measured.
+- `scripts/golden.sh` needs old commits (`SELF_REV`, `SELF_BASE`) that exist only in the owner's local backup branch, so it cannot run from a clone of this repository.
 
 ## Open questions
 

@@ -123,16 +123,16 @@ gh auth login
 
 ## The page
 
-`mockups/review-app.html` (built by `mockups/build-review-app.py` from `mr-list.html`, `settings.html`, `findings-list.html`, `call-stack.html` and `placed.html`) opens on the repositories of `repos.json` (see "The page" in `repositories.md`), then on the list of merge requests of one; choosing one opens its Findings, Entry points and Map tabs, with a thin bar on top to go to the previous or next one (the tab shown stays), back to the list, and to the merge request's details, reviewed mark and note.
+`mockups/review-app.html` (built by `mockups/build-review-app.py` from `mr-list.html`, `settings.html`, `findings-list.html`, `call-stack.html` and `placed.html`, which also writes `mockups/layout-worker.js`) opens on the repositories (see "The page" in `repositories.md`), then on the list of merge requests of one; choosing one opens its Findings, Entry points and Map tabs, with a thin bar on top to go to the previous or next one (the tab shown stays), back to the list, and to the merge request's details, reviewed mark and note.
 
-- The Map tab is the placed map. Its layout is worked out once, at build time, by `node mockups/build-layouts.mjs [<folder> | <graph file>]` (run it after `shape mrs` or `shape snapshot`), which writes `<id>.layout.json` beside each graph, keeps a layout made for the same commits, and removes the layouts of merge requests that are gone. Without a layout the tab says how to make one.
-- Served by `node mockups/serve.mjs` (http://localhost:8777/), it reads `viewer/data/repos.json`, then `viewer/data/<folder>/index.json` and the graphs and layouts beside it. `#repo=<name>&mr=<id>` opens one merge request. `?mrs=<folder>` shows one folder below `viewer/data` without the repositories (such as `btlr-mrs` from `shape mrs`), with `#mr=<id>` inside it.
-- `?data=<graph file>` shows a single graph (a comparison or a snapshot), without the list.
-- `python mockups/build-standalone.py` writes one self-contained page (`mockups/review-standalone.html`) with every enabled repository of `repos.json`, its index, every graph and every layout inlined, for static hosting or a phone; `python mockups/build-standalone.py <index folder> [<out file>]` does the same for one folder, without the repositories; `python mockups/build-standalone.py <graph file>` does the same for one graph, without the list (`viewer/data/shape.json` gives `mockups/shape-standalone.html`, the tool looking at itself).
+- It is served by `shape serve` (http://localhost:8777/, see `api.md`) and reads only its endpoints: `GET /api/repos`, then `GET /api/repos/<name>/branches` (the `index.json` above) and the graphs it lists (`.../branches/<id>/graph`, `.../project/graph`). `#repo=<name>&mr=<id>` opens one merge request.
+- The Map tab is the placed map. Its layout is worked out in the browser, by a Web Worker (`layout-worker.js`, which the service also serves), the first time a graph's map is opened, and kept in the browser's IndexedDB (`shape-layouts`) for the same commits, so that it is not worked out again. Nothing is written beside the graphs: no layout files.
+- The export menu (the arrow in the bar) has "Whole page · HTML": one file, the page with the graph shown (and its layout) inlined, which opens without the server. It replaces the standalone pages the old `build-standalone.py` made.
+- The page shows followed repositories only. It no longer opens a folder (`?mrs=`) or a graph file (`?data=`) named in its address, since the service serves no files; any two commits of a followed repository can be compared on request (`GET /api/repos/<name>/compare`).
 
 ## Review state
 
-The review page keeps a reviewed mark and a note per merge request. When it is served by `mockups/serve.mjs`, it saves them in `review.json` beside the index:
+The review page keeps a reviewed mark and a note per merge request. The service keeps them in its database, per repository and, with sign-in, per account (`GET` and `PUT /api/repos/<name>/review`, see `api.md`), as one JSON object:
 
 ```json
 {
@@ -144,4 +144,6 @@ The review page keeps a reviewed mark and a note per merge request. When it is s
 - `reviewed` is the `head` the merge request had when it was marked reviewed, or absent; when the branch has moved since, the page shows "changed since reviewed" instead of reviewed;
 - `note` is free text; `at` the time of the last change.
 
-Without that server (static hosting, or the single self-contained page), the page keeps the same object in the browser's `localStorage`, under `shape-review:<repo>:<target>`.
+Without sign-in there is one shared state; with it, an account without a state of its own starts from the shared one. The old files `review.json` and `review.<account id>.json` beside each `index.json` are imported once when the database is empty (see `docker.md`) and renamed `*.imported`.
+
+When the page cannot reach the service (a page saved as one file), it keeps the same object in the browser's `localStorage`, under `shape-review:<repo>:<target>`.
