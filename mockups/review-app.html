@@ -11,9 +11,10 @@
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .rv-tabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
-  #rv-fd, #rv-cs { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off { display: none; }
+  #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
+  .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
-  .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
+  .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
   .fd { min-height: 100vh; background: #0b2545; color: #e6f0ff; padding: 6px 14px 40px; box-sizing: border-box;
         font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.4; }
   .fd * { box-sizing: border-box; }
@@ -387,13 +388,51 @@
   .hp-code { margin: 10px 0 0; padding: 10px 12px; overflow-x: auto; background: #0d2b50; border: 1px solid #3d6396; border-radius: 8px; }
   .hp-code pre { margin: 0; font: 13px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #e6f0ff; white-space: pre; overflow-wrap: normal; }
   .hp-out { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid #7ee0c3; color: #c6d8f0; font-size: 14px; }
-  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd { min-height: calc(100vh - var(--top)); }
+  .mv { --ground: #0b2545; --panel: #0d2b50; --line: #1f426f; --pale: #8fb4de; --text: #e6f0ff; --muted: #9db8d9;
+        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+        min-height: 100vh; background: var(--ground); color: var(--text); padding: 10px 14px 40px; box-sizing: border-box;
+        font: 14px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mv * { box-sizing: border-box; }
+  .mv-model { margin: 0 0 34px; }
+  .mv-model h2 { margin: 6px 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+  .mv-model p, .mv-none { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+  .mv-scroll { overflow-x: auto; margin: 14px 0 4px; padding-bottom: 10px; }
+  .mv-sized { position: relative; overflow: hidden; }
+  .mv-drawing { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .mv-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .mv-column { position: absolute; top: 4px; font: 500 11px/1.4 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--pale); }
+  .mv button { font: inherit; color: inherit; cursor: pointer; }
+  .mv .mv-element { position: absolute; display: flex; align-items: center; padding: 4px 10px; text-align: left; font-size: 13.5px; line-height: 18px; font-weight: 500; overflow-wrap: anywhere;
+                    --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 1.5px solid var(--status); border-radius: 6px; }
+  .mv .mv-variable { border-width: 3px; font-weight: 600; }
+  .mv .mv-invariant { border-radius: 16px; }
+  .mv .added { --status: var(--added); } .mv .changed { --status: var(--changed); } .mv .removed { --status: var(--removed); }
+  .mv .mv-element.removed { border-style: dashed; text-decoration: line-through; }
+  .mv .mv-element.selected { box-shadow: 0 0 0 2.5px var(--text); }
+  .mv-link { --status: var(--pale); fill: none; stroke: var(--status); stroke-width: 1.4; }
+  .mv-link.removed { stroke-dasharray: 6 5; }
+  .mv-link.mv-kept { stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 2; }
+  .has-selection .mv-element:not(.related) { opacity: .35; } .has-selection .mv-links { opacity: .2; } .has-selection .mv-link.related { stroke-width: 2.2; }
+  .mv-model h3, .mv-sheet h3 { margin: 10px 0 2px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
+  .mv-model ul, .mv-sheet ul { margin: 0; padding: 0; list-style: none; }
+  .mv-model li { padding: 2px 0; overflow-wrap: anywhere; color: var(--status, var(--text)); } .mv-model li.removed { text-decoration: line-through; }
+  .mv-sheet { position: fixed; left: 0; right: 0; bottom: var(--foot, 0px); z-index: 5; max-height: 50vh; overflow-y: auto; padding: 12px 16px 14px;
+              background: color-mix(in srgb, var(--panel) 97%, transparent); border-top: 1px solid var(--pale); }
+  .mv-sheet[hidden] { display: none; }
+  .mv-sheet h2 { margin: 0 0 4px; padding-right: 40px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+  .mv-sheet h2 small { margin-left: 6px; font: 400 12px var(--mono); color: var(--status, var(--pale)); }
+  .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
+  .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
+  .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
+  .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
+  .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
+  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
     body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
     body:not(.rv-listing) #rv-fd .fd { min-height: 100%; }
     body:not(.rv-listing) .rv-tabs { left: 400px; } .rv-tabs [data-tab="fd"] { display: none; }
-    body:not(.rv-listing) #rv-cs { margin-left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
+    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
   }
 </style>
 <nav class="ap-bar" id="ap-bar" aria-label="Main"></nav>
@@ -407,8 +446,9 @@
 <div class="mr-sub" id="mr-sub"></div>
 <div class="mr-panel" id="mr-panel" hidden></div>
 <div class="mr-list" id="mr-list"></div>
-<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
+<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
+<div id="rv-md" class="off"><div class="mv"><div id="mv-models"></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
 <div id="rv-om" class="off"><div class="pm" id="pm">
   <div class="pm-world" id="pm-world"></div>
@@ -420,11 +460,15 @@
 <script>
 // Bridge between the parts: tabs, starting every tab on a graph, and the hand-overs between them.
 var RV = (function () {
-  var RV = {}, at = {}, shown = 'fd', first = true, params = new URLSearchParams(location.search);
-  var panes = { fd: document.getElementById('rv-fd'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
-  // On a wide screen the first pane is always there, so it is never the tab shown.
+  var RV = {}, at = {}, shown = 'fd', first = true, hasModel = false, params = new URLSearchParams(location.search);
+  var panes = { fd: document.getElementById('rv-fd'), md: document.getElementById('rv-md'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
+  // On a wide screen the first pane is always there, so it is never the tab shown: the model is,
+  // else the map. The Model tab goes with the model.
   var wide = window.matchMedia('(min-width: 1100px)');
-  function settle() { if (wide.matches && shown === 'fd') RV.tab('om'); }
+  function settle() {
+    if (shown === 'md' && !hasModel) RV.tab('fd');
+    if (wide.matches && shown === 'fd') RV.tab(hasModel ? 'md' : 'om');
+  }
   if (wide.addEventListener) wide.addEventListener('change', settle);
   document.body.classList.add('rv-listing');
   RV.tab = function (name) {
@@ -433,15 +477,18 @@ var RV = (function () {
     Object.keys(panes).forEach(function (k) { panes[k].className = k === name ? '' : 'off'; });
     [].forEach.call(document.querySelectorAll('.rv-tabs button'), function (b) { b.setAttribute('aria-pressed', b.dataset.tab === name); });
     if (name === 'om' && RV.mapShown) RV.mapShown(); else window.scrollTo(0, at[name] || 0);
+    if (name === 'md') RV.modelsShown();
   };
   document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
-  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); });
+  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
   // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
-  RV.show = function (text, layout) {
+  // The models belong to no project: they are drawn from the whole graph, with their own layout.
+  RV.show = function (text, layout, wholeGraph, modelLayout) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
     RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
+    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph, modelLayout);
     settle();
   };
   RV.loaded = function () {
@@ -457,11 +504,12 @@ var RV = (function () {
 (function () {
   var host = document.getElementById('fd'), RV = window.RV;
   function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; to.appendChild(e); return e; }
-  // The ways to look at a spot: its call-stack step, and its class on the map.
+  // The ways to look at a spot: its call-stack step, its class on the map, its element of the model.
   function goes(to, spot) {
     var b;
     if (spot.path && spot.path.length) { b = el(to, 'button', '', 'stack'); b.onclick = function () { RV.openPath(spot.path); }; }
     if (spot['class']) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab('om'); RV.mapFocus(spot['class']); }; }
+    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab('md'); RV.modelFocus(spot.element); }; }
     return to;
   }
   function start(g) {
@@ -480,14 +528,190 @@ var RV = (function () {
         var ul = el(item, 'ul', 'fd-ev');
         f.evidence.forEach(function (e) {
           var li = el(ul, 'li', '', e.text);
-          var mine = (e.path && e.path.length && e.path.join() !== (f.path || []).join()) || (e['class'] && e['class'] !== f['class']);
+          var mine = (e.path && e.path.length && e.path.join() !== (f.path || []).join()) || (e['class'] && e['class'] !== f['class']) || (e.element && e.element !== f.element);
           if (mine) goes(el(li, 'span', 'fd-go'), e);
         });
       }
-      if ((f.path && f.path.length) || f['class']) goes(el(item, 'div', 'fd-main'), f);
+      if ((f.path && f.path.length) || f['class'] || f.element) goes(el(item, 'div', 'fd-main'), f);
     });
   }
   RV.startFindings = start;
+})();
+</script>
+<script>
+// The functional models of one graph (graph format, "The model"): each drawn on its own, and for
+// the element selected its sentence and the code or the test behind it. Started by
+// RV.startModels(graph, layout or null); the layout is worked out by layout-worker.js (built from
+// mockups/model-layout.mjs), and a page saved as one file carries it inlined.
+(function () {
+  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
+  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
+  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
+  var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
+  var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
+  var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
+  var KIND_NAMES = { action: 'action', variable: 'variable', stateFunction: 'state function', invariant: 'invariant' };
+  var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
+  // Below this scale the names are too small to read: the drawing scrolls sideways instead.
+  var SMALLEST_SCALE = 0.8;
+  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), sheet = document.getElementById('mv-sheet');
+  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null;
+
+  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
+  function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
+  function nodesOf(modelId, kind) { return graph.nodes.filter(function (node) { return node.model === modelId && node.kind === kind; }); }
+
+  // ---- drawing ----------------------------------------------------------------------------
+  function start(newGraph, givenLayout) {
+    // Another project of the same graph was picked: the models are the same.
+    if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base) && layout) return;
+    graph = newGraph; layout = null; nodesById = {}; drawings = []; elementToSelect = null;
+    clearSelection(); modelsHost.textContent = '';
+    graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
+    if (!RV.hasModel(graph)) return;
+    if (givenLayout) { draw(givenLayout); return; }
+    if (window.RV_DATA) { add(modelsHost, 'p', 'mv-none', 'This file holds no drawing of the model.'); return; }
+    var graphAsked = graph, message = add(modelsHost, 'p', 'mv-none', 'Laying out the model…');
+    // The worker needs the models alone, not the code.
+    var modelNodes = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model || node.model; });
+    var modelNodeIds = {}; modelNodes.forEach(function (node) { modelNodeIds[node.id] = true; });
+    var modelLinks = graph.links.filter(function (link) { return modelNodeIds[link.from] && modelNodeIds[link.to]; });
+    RV.layOutModels(JSON.stringify({ nodes: modelNodes, links: modelLinks })).then(
+      function (newLayout) { if (graph === graphAsked) draw(newLayout); },
+      function (error) { if (graph === graphAsked) message.textContent = 'The model could not be laid out: ' + error.message; });
+  }
+  function draw(newLayout) {
+    layout = newLayout; modelsHost.textContent = '';
+    layout.models.forEach(function (placedModel) { drawings.push(drawModel(placedModel)); });
+    resize();
+    if (elementToSelect) { var id = elementToSelect; elementToSelect = null; focus(id); }
+  }
+  function drawModel(placedModel) {
+    var model = nodesById[placedModel.id], section = add(modelsHost, 'section', 'mv-model');
+    add(section, 'h2', '', model.name); add(section, 'p', '', model.sentence);
+    var sized = add(add(section, 'div', 'mv-scroll'), 'div', 'mv-sized'), drawing = add(sized, 'div', 'mv-drawing');
+    drawing.style.width = placedModel.w + 'px'; drawing.style.height = placedModel.h + 'px';
+    placedModel.columns.forEach(function (column) { add(drawing, 'div', 'mv-column', COLUMN_TITLES[column.kind]).style.left = column.x + 'px'; });
+    var svg = addSvg(drawing, 'svg', { width: placedModel.w, height: placedModel.h }), markers = addSvg(svg, 'defs', {});
+    [Status.Unchanged, Status.Added, Status.Removed].forEach(function (status) {
+      var marker = addSvg(markers, 'marker', { id: 'mv-' + status, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' });
+      addSvg(marker, 'path', { d: 'M0 .8 L7.2 4 L0 7.2 z', fill: 'var(--' + (status === Status.Unchanged ? 'pale' : status) + ')' });
+    });
+    var drawn = { placedModel: placedModel, sized: sized, drawing: drawing, svg: svg, linksGroup: addSvg(svg, 'g', { 'class': 'mv-links' }), boxes: {}, links: [], keptLinks: [] };
+    // Links that share a stretch lie over each other: what the branch does is drawn last, on top.
+    var byImportance = placedModel.links.slice().sort(function (left, right) { return (statusOfLink(left) !== Status.Unchanged) - (statusOfLink(right) !== Status.Unchanged); });
+    byImportance.forEach(function (placedLink) {
+      var status = statusOfLink(placedLink), path = placedLink.points.map(function (point, index) { return (index ? 'L' : 'M') + point[0] + ' ' + point[1]; }).join(' ');
+      drawn.links.push({ from: placedLink.from, to: placedLink.to, line: addSvg(drawn.linksGroup, 'path', { d: path, 'class': 'mv-link ' + status, 'marker-end': 'url(#mv-' + status + ')' }) });
+    });
+    Object.keys(placedModel.elements).forEach(function (id) {
+      var element = nodesById[id], place = placedModel.elements[id], box = add(drawing, 'button', 'mv-element mv-' + element.kind + ' ' + element.status, element.name);
+      box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.w + 'px'; box.style.height = place.h + 'px';
+      box.dataset.element = id; box.onclick = function () { if (selectedId === id) clearSelection(); else select(id); };
+      drawn.boxes[id] = box;
+    });
+    var assumptions = nodesOf(model.id, NodeKind.Assumption);
+    if (assumptions.length) {
+      add(section, 'h3', '', 'Assumptions'); var list = add(section, 'ul');
+      assumptions.forEach(function (assumption) { add(list, 'li', assumption.status, assumption.sentence); });
+    }
+    return drawn;
+  }
+  function statusOfLink(placedLink) {
+    return graph.links.filter(function (link) { return link.from === placedLink.from && link.to === placedLink.to && link.kind === placedLink.kind; })[0].status;
+  }
+  function resize() {
+    drawings.forEach(function (drawn) {
+      var room = drawn.sized.parentNode.clientWidth; if (!room) return;
+      var scale = Math.max(SMALLEST_SCALE, Math.min(1, room / drawn.placedModel.w));
+      drawn.drawing.style.transform = 'scale(' + scale + ')';
+      drawn.sized.style.width = drawn.placedModel.w * scale + 'px'; drawn.sized.style.height = drawn.placedModel.h * scale + 'px';
+    });
+  }
+
+  // ---- selection --------------------------------------------------------------------------
+  function clearSelection() {
+    selectedId = null; sheet.hidden = true; pane.classList.remove('has-selection'); pane.style.paddingBottom = '';
+    [].forEach.call(modelsHost.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
+    drawings.forEach(function (drawn) { drawn.keptLinks.forEach(function (line) { line.remove(); }); drawn.keptLinks = [];
+      drawn.links.forEach(function (link) { drawn.linksGroup.appendChild(link.line); });
+    });
+  }
+  function select(id) {
+    clearSelection(); selectedId = id; pane.classList.add('has-selection');
+    var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
+    drawn.boxes[id].classList.add('selected', 'related');
+    drawn.links.forEach(function (link) {
+      if (link.from !== id && link.to !== id) return;
+      // Out of the group, which fades as a whole: links that share a stretch would add up if each faded alone.
+      drawn.svg.appendChild(link.line); link.line.classList.add('related'); drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
+    });
+    graph.links.forEach(function (link) {
+      if (link.kind !== LinkKind.KeptBy || (link.from !== id && link.to !== id)) return;
+      drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
+      drawn.keptLinks.push(drawKeptLink(drawn, link));
+    });
+    describe(nodesById[id]);
+  }
+  // From the action to the invariant it keeps, in a curve over the columns between them.
+  function drawKeptLink(drawn, link) {
+    var action = drawn.placedModel.elements[link.to], invariant = drawn.placedModel.elements[link.from];
+    var startX = action.x + action.w, startY = action.y + action.h / 2, endX = invariant.x, endY = invariant.y + invariant.h / 2, reach = (endX - startX) / 3;
+    return addSvg(drawn.svg, 'path', { d: 'M' + startX + ' ' + startY + ' C' + (startX + reach) + ' ' + startY + ' ' + (endX - reach) + ' ' + endY + ' ' + endX + ' ' + endY,
+      'class': 'mv-link mv-kept related ' + link.status, 'marker-end': 'url(#mv-' + link.status + ')' });
+  }
+  function focus(id) {
+    if (!layout) { elementToSelect = id; return; }
+    if (!nodesById[id]) return;
+    select(id);
+    var box = modelsHost.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center', inline: 'center' });
+  }
+
+  // ---- what is said of the element selected -------------------------------------------------
+  function describe(element) {
+    sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
+    var close = add(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
+    var title = add(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
+    add(title, 'small', element.status, KIND_NAMES[element.kind] + (status ? ' · ' + status : ''));
+    add(sheet, 'p', '', element.sentence);
+    if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
+    if (element.code) describeCode(element.code);
+    if (element.statedBy) describeTests(element);
+    pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
+  }
+  function describeCode(codeReferences) {
+    if (!codeReferences.length) return;
+    add(sheet, 'h3', '', 'Code'); var list = add(sheet, 'ul');
+    codeReferences.forEach(function (codeReference) {
+      var line = add(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
+      if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
+      else {
+        add(line, 'span', '', codeReference.reference);
+        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
+      }
+      if (codeReference.match === CodeMatch.NoItem || codeReference.match === CodeMatch.NoFile) add(line, 'span', 'mv-missing', codeReference.match === CodeMatch.NoFile ? ' no such file' : ' not in this file');
+    });
+  }
+  function addClassButton(parent, classId, text) {
+    var classNode = nodesById[classId], button = add(parent, 'button', classNode.status, text);
+    button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
+    if (STATUS_NAMES[classNode.status]) add(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
+  }
+  function describeTests(invariant) {
+    if (!invariant.statedBy.length) add(sheet, 'p', 'mv-missing', 'No test states this.');
+    else {
+      add(sheet, 'h3', '', 'Stated by'); var list = add(sheet, 'ul');
+      invariant.statedBy.forEach(function (testReference) { var line = add(list, 'li', '', testReference.reference); if (!testReference.fileExists) add(line, 'span', 'mv-missing', ' no such file'); });
+    }
+    if (invariant.tla) { add(sheet, 'h3', '', 'TLA+'); add(add(sheet, 'ul'), 'li', '', invariant.tla); }
+  }
+
+  RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
+  RV.startModels = start;
+  RV.modelsShown = resize;
+  RV.modelFocus = focus;
+  // The layout drawn, or null, for the page saved as one file.
+  RV.modelLayout = function () { return layout; };
 })();
 </script>
 <script>
@@ -1224,7 +1448,7 @@ RV.startCs = function (G) {
     var key = layoutKey(g, text);
     return kept(key).then(function (l) {
       if (l && l.version === LAYOUT_VERSION) return { layout: l, from: 'cache' };
-      return compute(text).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
+      return compute(text, Drawing.Map).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
     });
   }
 
@@ -1274,19 +1498,22 @@ RV.startCs = function (G) {
     }).catch(function () {});
   }
 
-  // The worker: one layout at a time; a newer one asked for replaces any still waiting.
-  var worker = null, running = null, waiting = null, jobs = 0;
-  function compute(text) {
+  // The worker: one layout at a time; a newer map asked for replaces any still waiting, and so
+  // does a newer drawing of the models.
+  var Drawing = Object.freeze({ Map: 'map', Models: 'models' });
+  var worker = null, running = null, waiting = { map: null, models: null }, jobs = 0;
+  function compute(text, drawing) {
     return new Promise(function (ok, fail) {
-      if (waiting) waiting.fail(REPLACED);
-      waiting = { id: ++jobs, text: text, ok: ok, fail: fail }; next();
+      if (waiting[drawing]) waiting[drawing].fail(REPLACED);
+      waiting[drawing] = { id: ++jobs, text: text, drawing: drawing, ok: ok, fail: fail }; next();
     });
   }
+  function takeWaiting() { var j = waiting.map || waiting.models; if (j) waiting[j.drawing] = null; return j; }
   function next() {
-    if (running || !waiting) return;
+    if (running || !(waiting.map || waiting.models)) return;
     if (!worker) {
       try { worker = new Worker('layout-worker.js'); } catch (e) { worker = null; }
-      if (!worker) { var w = waiting; waiting = null; w.fail(new Error('this browser cannot run the layout worker')); return; }
+      if (!worker) { for (var w = takeWaiting(); w; w = takeWaiting()) w.fail(new Error('this browser cannot run the layout worker')); return; }
       worker.onmessage = function (e) {
         var j = running; running = null;
         if (j && e.data.id === j.id) { if (e.data.error) j.fail(new Error(e.data.error)); else j.ok(e.data.layout); }
@@ -1294,17 +1521,18 @@ RV.startCs = function (G) {
       };
       worker.onerror = function (e) {
         e.preventDefault();
-        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running, w = waiting;
-        running = waiting = null; worker.terminate(); worker = null;
-        if (j) j.fail(why); if (w) w.fail(why);
+        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running;
+        running = null; worker.terminate(); worker = null;
+        if (j) j.fail(why); for (var w = takeWaiting(); w; w = takeWaiting()) w.fail(why);
       };
     }
-    running = waiting; waiting = null;
-    worker.postMessage({ id: running.id, graph: running.text });
+    running = takeWaiting();
+    worker.postMessage({ id: running.id, graph: running.text, drawing: running.drawing });
   }
 
   // ---- hand-overs with the rest of the review page -----------------------------------------
   RV.startMap = start;
+  RV.layOutModels = function (text) { return compute(text, Drawing.Models); };
   RV.mapSvg = svgText;
   RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
   RV.mapFocus = focusClass;
@@ -2109,7 +2337,8 @@ RV.startCs = function (G) {
 <script>
 // One project of a graph that holds several (docs/graph-format.md, "Projects"): its classes, the
 // packages above them, the libraries they use, the links between them, and the findings and
-// overlaps that concern them. Links to another project, such as a front end's requests to the back
+// overlaps that concern them. What belongs to no project (the functional model, a finding about
+// none of the code) stays in each. Links to another project, such as a front end's requests to the back
 // end, are left out. Used by the review page and its layout worker (both written by
 // build-review-app.py), so that a map is laid out for exactly what the page shows.
 function splitGraph(g, id) {
@@ -2124,7 +2353,8 @@ function splitGraph(g, id) {
   var top = by['pkg:'] && !by['pkg:'].lang && !g.nodes.some(function (n) { return n.kind === 'class' && keep[n.id] && n.parent === 'pkg:'; }) ? 'pkg:' : null;
   if (top) delete keep[top];
   g.links.forEach(function (l) { if (l.kind === 'uses') { anyUse = true; if (keep[l.from] && by[l.to] && by[l.to].kind === 'library') keep[l.to] = 2; } });
-  var nodes = g.nodes.filter(function (n) { return keep[n.id] || (n.kind === 'library' && !anyUse); }).map(function (n) {
+  function stays(n) { return n.kind === 'class' || n.kind === 'package' ? keep[n.id] : n.kind === 'library' ? keep[n.id] || !anyUse : true; }
+  var nodes = g.nodes.filter(stays).map(function (n) {
     if (top && n.parent === top) { var c = {}; for (var k in n) c[k] = n[k]; c.parent = null; return c; }
     return n;
   });
@@ -2137,7 +2367,8 @@ function splitGraph(g, id) {
   out.findings = g.findings && g.findings.filter(function (f) {
     var main = cls(f);
     if (main) return !!has[main];
-    return (f.evidence || []).some(function (e) { return has[cls(e)]; });
+    var places = (f.evidence || []).map(cls).filter(Boolean);
+    return !places.length || places.some(function (c) { return has[c]; });
   });
   out.overlaps = (g.overlaps || []).filter(function (o) { return o.libraries.filter(function (l) { return has[l] || has['lib:' + l]; }).length > 1; });
   out.projects = (g.projects || []).filter(function (p) { return p.id === id; });
@@ -2177,6 +2408,13 @@ function moduleLabel(by, id) {
   function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (r.status === 401) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function remember(key, value) { try { if (value == null) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } return null; }
 
+  // A class of any project of what is open, on the map of its project.
+  RV.openClass = function (id) {
+    var wanted = raw.g.nodes.filter(function (n) { return n.id === id; })[0]; if (!wanted) return;
+    if (projectsOf(raw.g).length && wanted.project !== subId) { subId = wanted.project; remember('shape-sub:' + (cur ? cur.name : raw.g.repo), subId); draw(); }
+    RV.tab('om'); RV.mapFocus(id);
+  };
+
   // ---------- start: one graph inlined, or repositories and their merge requests ----------
   if (inline) { single(); return; }
   function endpoint(route) { return 'api/' + route; }
@@ -2192,7 +2430,7 @@ function moduleLabel(by, id) {
   // One graph inlined without any list: no bar, straight into the tabs.
   function single() {
     document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
-    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
+    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), modelLayout: parse(text('rv-model-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
   }
   // The text of an inlined data element, or null.
   function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
@@ -2526,7 +2764,7 @@ function moduleLabel(by, id) {
     showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
     subs();
     var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
-    RV.show(showing.gtext, showing.ltext);
+    RV.show(showing.gtext, showing.ltext, raw.g, raw.modelLayout || null);
     if (mode === 'project') overview(g);
   }
 
@@ -2707,11 +2945,11 @@ function moduleLabel(by, id) {
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
     }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
   }
-  // The map's layout goes with it: the one given, else the one the map has worked out.
+  // The map's layout goes with it: the one given, else the one the map has worked out; and the model's.
   function pageWith(app, s) {
     function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
     var l = s.ltext || (RV.mapLayout && RV.mapLayout() ? JSON.stringify(RV.mapLayout()) : null);
-    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '');
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '') + (RV.modelLayout() ? data('rv-model-layout', JSON.stringify(RV.modelLayout())) : '');
     return app.slice(0, i) + add + app.slice(i);
   }
   // For checks from outside the page (mockups/test/check-page.mjs).

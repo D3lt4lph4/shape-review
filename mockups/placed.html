@@ -589,7 +589,7 @@
     var key = layoutKey(g, text);
     return kept(key).then(function (l) {
       if (l && l.version === LAYOUT_VERSION) return { layout: l, from: 'cache' };
-      return compute(text).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
+      return compute(text, Drawing.Map).then(function (l) { if (l.version === LAYOUT_VERSION) keep(key, l); return { layout: l, from: 'worker' }; });
     });
   }
 
@@ -639,19 +639,22 @@
     }).catch(function () {});
   }
 
-  // The worker: one layout at a time; a newer one asked for replaces any still waiting.
-  var worker = null, running = null, waiting = null, jobs = 0;
-  function compute(text) {
+  // The worker: one layout at a time; a newer map asked for replaces any still waiting, and so
+  // does a newer drawing of the models.
+  var Drawing = Object.freeze({ Map: 'map', Models: 'models' });
+  var worker = null, running = null, waiting = { map: null, models: null }, jobs = 0;
+  function compute(text, drawing) {
     return new Promise(function (ok, fail) {
-      if (waiting) waiting.fail(REPLACED);
-      waiting = { id: ++jobs, text: text, ok: ok, fail: fail }; next();
+      if (waiting[drawing]) waiting[drawing].fail(REPLACED);
+      waiting[drawing] = { id: ++jobs, text: text, drawing: drawing, ok: ok, fail: fail }; next();
     });
   }
+  function takeWaiting() { var j = waiting.map || waiting.models; if (j) waiting[j.drawing] = null; return j; }
   function next() {
-    if (running || !waiting) return;
+    if (running || !(waiting.map || waiting.models)) return;
     if (!worker) {
       try { worker = new Worker('layout-worker.js'); } catch (e) { worker = null; }
-      if (!worker) { var w = waiting; waiting = null; w.fail(new Error('this browser cannot run the layout worker')); return; }
+      if (!worker) { for (var w = takeWaiting(); w; w = takeWaiting()) w.fail(new Error('this browser cannot run the layout worker')); return; }
       worker.onmessage = function (e) {
         var j = running; running = null;
         if (j && e.data.id === j.id) { if (e.data.error) j.fail(new Error(e.data.error)); else j.ok(e.data.layout); }
@@ -659,17 +662,18 @@
       };
       worker.onerror = function (e) {
         e.preventDefault();
-        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running, w = waiting;
-        running = waiting = null; worker.terminate(); worker = null;
-        if (j) j.fail(why); if (w) w.fail(why);
+        var why = new Error(e.message || 'the layout worker could not be loaded'), j = running;
+        running = null; worker.terminate(); worker = null;
+        if (j) j.fail(why); for (var w = takeWaiting(); w; w = takeWaiting()) w.fail(why);
       };
     }
-    running = waiting; waiting = null;
-    worker.postMessage({ id: running.id, graph: running.text });
+    running = takeWaiting();
+    worker.postMessage({ id: running.id, graph: running.text, drawing: running.drawing });
   }
 
   // ---- hand-overs with the rest of the review page -----------------------------------------
   RV.startMap = start;
+  RV.layOutModels = function (text) { return compute(text, Drawing.Models); };
   RV.mapSvg = svgText;
   RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
   RV.mapFocus = focusClass;

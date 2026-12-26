@@ -1,0 +1,727 @@
+{
+  "version": 5,
+  "repo": "till",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "e7fbab2"
+  },
+  "nodes": [
+    {
+      "kind": "class",
+      "id": "cls:backend.balance.balance",
+      "name": "balance",
+      "status": "unchanged",
+      "parent": "pkg:backend.balance",
+      "file": "backend/src/balance.rs",
+      "lines": 1,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "module",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "",
+      "lang": "rust",
+      "project": "backend",
+      "module": "pkg:backend.balance",
+      "fields": [],
+      "methods": [
+        {
+          "name": "balance",
+          "signature": "balance(till: &Till) -> u32",
+          "kind": "operation",
+          "visibility": "public",
+          "static": true,
+          "constructor": false,
+          "callsSelf": [],
+          "callsSelfInLoop": [],
+          "complexity": {
+            "branches": 0,
+            "nesting": 0,
+            "loopDepth": 0
+          },
+          "summary": "The amount, less the float.",
+          "abstract": false,
+          "annotations": [],
+          "line": 3,
+          "lines": 1,
+          "status": "unchanged"
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "id": "cls:backend.till.Payment",
+      "name": "Payment",
+      "status": "unchanged",
+      "parent": "pkg:backend.till",
+      "file": "backend/src/till.rs",
+      "lines": 1,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "record",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "One payment of a customer.",
+      "lang": "rust",
+      "project": "backend",
+      "module": "pkg:backend.till",
+      "fields": [
+        {
+          "name": "amount",
+          "type": "u32",
+          "kind": "component",
+          "visibility": "public",
+          "static": false,
+          "final": false,
+          "annotations": [],
+          "status": "unchanged"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "id": "cls:backend.till.Till",
+      "name": "Till",
+      "status": "unchanged",
+      "parent": "pkg:backend.till",
+      "file": "backend/src/till.rs",
+      "lines": 1,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "record",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "What the till holds.",
+      "lang": "rust",
+      "project": "backend",
+      "module": "pkg:backend.till",
+      "fields": [
+        {
+          "name": "amount",
+          "type": "u32",
+          "kind": "component",
+          "visibility": "public",
+          "static": false,
+          "final": false,
+          "annotations": [],
+          "status": "unchanged"
+        },
+        {
+          "name": "payments",
+          "type": "Vec<Payment>",
+          "kind": "component",
+          "visibility": "public",
+          "static": false,
+          "final": false,
+          "annotations": [],
+          "status": "unchanged"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "id": "cls:backend.till.till",
+      "name": "till",
+      "status": "unchanged",
+      "parent": "pkg:backend.till",
+      "file": "backend/src/till.rs",
+      "lines": 3,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "module",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "",
+      "lang": "rust",
+      "project": "backend",
+      "module": "pkg:backend.till",
+      "fields": [
+        {
+          "name": "FLOAT",
+          "type": "u32",
+          "kind": "constant",
+          "visibility": "public",
+          "static": true,
+          "final": true,
+          "annotations": [],
+          "status": "unchanged"
+        }
+      ],
+      "methods": [
+        {
+          "name": "pay_in",
+          "signature": "pay_in(till: &mut Till, payment: Payment)",
+          "kind": "operation",
+          "visibility": "public",
+          "static": true,
+          "constructor": false,
+          "callsSelf": [],
+          "callsSelfInLoop": [],
+          "complexity": {
+            "branches": 1,
+            "nesting": 1,
+            "loopDepth": 0
+          },
+          "summary": "A customer pays.",
+          "abstract": false,
+          "annotations": [],
+          "line": 8,
+          "lines": 1,
+          "status": "unchanged"
+        },
+        {
+          "name": "empty",
+          "signature": "empty(till: &mut Till)",
+          "kind": "operation",
+          "visibility": "public",
+          "static": true,
+          "constructor": false,
+          "callsSelf": [],
+          "callsSelfInLoop": [],
+          "complexity": {
+            "branches": 0,
+            "nesting": 0,
+            "loopDepth": 0
+          },
+          "summary": "The owner empties the till.",
+          "abstract": false,
+          "annotations": [],
+          "line": 10,
+          "lines": 1,
+          "status": "unchanged"
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "id": "cls:frontend.Selection",
+      "name": "Selection",
+      "status": "unchanged",
+      "parent": "pkg:frontend",
+      "file": "frontend/src/selection.ts",
+      "lines": 1,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "interface",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "",
+      "lang": "typescript",
+      "project": "frontend",
+      "module": "pkg:frontend",
+      "fields": [
+        {
+          "name": "paymentIndex",
+          "type": "number | null",
+          "kind": "state",
+          "visibility": "public",
+          "static": false,
+          "final": false,
+          "annotations": [],
+          "status": "unchanged"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "kind": "class",
+      "id": "cls:frontend.selection",
+      "name": "selection",
+      "status": "unchanged",
+      "parent": "pkg:frontend",
+      "file": "frontend/src/selection.ts",
+      "lines": 1,
+      "linesAdded": 0,
+      "linesRemoved": 0,
+      "type": "module",
+      "abstract": false,
+      "annotations": [],
+      "role": "",
+      "summary": "",
+      "lang": "typescript",
+      "project": "frontend",
+      "module": "pkg:frontend",
+      "fields": [],
+      "methods": [
+        {
+          "name": "selectPayment",
+          "signature": "selectPayment(selection: Selection, paymentIndex: number): void",
+          "kind": "operation",
+          "visibility": "public",
+          "static": true,
+          "constructor": false,
+          "callsSelf": [],
+          "callsSelfInLoop": [],
+          "complexity": {
+            "branches": 0,
+            "nesting": 0,
+            "loopDepth": 0
+          },
+          "summary": "",
+          "abstract": false,
+          "annotations": [],
+          "line": 2,
+          "lines": 1,
+          "status": "unchanged"
+        }
+      ]
+    },
+    {
+      "kind": "package",
+      "id": "pkg:backend",
+      "name": "backend",
+      "status": "unchanged",
+      "parent": "pkg:",
+      "summary": "",
+      "lang": "rust"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:backend.balance",
+      "name": "balance",
+      "status": "unchanged",
+      "parent": "pkg:backend",
+      "summary": "",
+      "lang": "rust"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:backend.till",
+      "name": "till",
+      "status": "unchanged",
+      "parent": "pkg:backend",
+      "summary": "",
+      "lang": "rust"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:frontend",
+      "name": "frontend",
+      "status": "unchanged",
+      "parent": "pkg:",
+      "summary": "",
+      "lang": "typescript"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:",
+      "name": "(root)",
+      "status": "unchanged",
+      "parent": null,
+      "summary": ""
+    },
+    {
+      "kind": "library",
+      "id": "lib:npm:vue",
+      "name": "vue",
+      "status": "unchanged",
+      "group": "npm"
+    },
+    {
+      "kind": "model",
+      "id": "model:till",
+      "name": "till",
+      "status": "unchanged",
+      "sentence": "A till that keeps an amount and the payments it comes from."
+    },
+    {
+      "kind": "model",
+      "id": "model:display",
+      "name": "display",
+      "status": "unchanged",
+      "sentence": "What the page keeps for itself."
+    },
+    {
+      "kind": "variable",
+      "id": "variable:till/amount",
+      "name": "amount",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The money in the till.",
+      "code": [
+        {
+          "reference": "backend/src/till.rs::Till",
+          "match": "class",
+          "classes": [
+            "cls:backend.till.Till"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "variable",
+      "id": "variable:till/payments since the till was last emptied",
+      "name": "payments since the till was last emptied",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "Every payment, in the order they came.",
+      "code": [
+        {
+          "reference": "backend/src/till.rs::Till",
+          "match": "class",
+          "classes": [
+            "cls:backend.till.Till"
+          ]
+        },
+        {
+          "reference": "backend/src/till.rs::Payment",
+          "match": "class",
+          "classes": [
+            "cls:backend.till.Payment"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "variable",
+      "id": "variable:display/selection",
+      "name": "selection",
+      "status": "unchanged",
+      "model": "model:display",
+      "sentence": "The payment shown in detail, if any.",
+      "code": [
+        {
+          "reference": "frontend/src/selection.ts::Selection",
+          "match": "class",
+          "classes": [
+            "cls:frontend.Selection"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "action",
+      "id": "action:till/pay in",
+      "name": "pay in",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "A customer pays.",
+      "precondition": "The payment is above zero.",
+      "code": [
+        {
+          "reference": "backend/src/till.rs::pay_in",
+          "match": "member",
+          "classes": [
+            "cls:backend.till.till"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "action",
+      "id": "action:till/empty the till",
+      "name": "empty the till",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The owner takes everything but the float.",
+      "code": [
+        {
+          "reference": "backend/src/till.rs::empty",
+          "match": "member",
+          "classes": [
+            "cls:backend.till.till"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "action",
+      "id": "action:display/select a payment",
+      "name": "select a payment",
+      "status": "unchanged",
+      "model": "model:display",
+      "sentence": "The user picks a payment.",
+      "code": [
+        {
+          "reference": "frontend/src/selection.ts::selectPayment",
+          "match": "member",
+          "classes": [
+            "cls:frontend.selection"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:till/balance",
+      "name": "balance",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The amount, less the float.",
+      "code": [
+        {
+          "reference": "backend/src/balance.rs::balance",
+          "match": "member",
+          "classes": [
+            "cls:backend.balance.balance"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:till/largest payment",
+      "name": "largest payment",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The largest payment since the till was emptied.",
+      "code": [
+        {
+          "reference": "backend/src/balance.rs::largest_payment",
+          "match": "noItem"
+        }
+      ]
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:till/the balance is never negative",
+      "name": "the balance is never negative",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The till never holds less than the float.",
+      "statedBy": [
+        {
+          "reference": "backend/tests/till.rs::the_balance_is_never_negative",
+          "fileExists": true
+        }
+      ],
+      "tla": "model/tla/Till.tla::NeverNegative"
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:till/no payment above the balance",
+      "name": "no payment above the balance",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "The largest payment is never above the balance.",
+      "statedBy": []
+    },
+    {
+      "kind": "assumption",
+      "id": "assumption:till/Nobody takes money without saying so.",
+      "status": "unchanged",
+      "model": "model:till",
+      "sentence": "Nobody takes money without saying so."
+    }
+  ],
+  "links": [
+    {
+      "from": "cls:backend.balance.balance",
+      "to": "cls:backend.till.Till",
+      "kind": "depends",
+      "relations": [
+        "takes"
+      ],
+      "status": "unchanged"
+    },
+    {
+      "from": "cls:backend.till.Till",
+      "to": "cls:backend.till.Payment",
+      "kind": "depends",
+      "relations": [
+        "holds"
+      ],
+      "status": "unchanged"
+    },
+    {
+      "from": "cls:backend.till.till",
+      "to": "cls:backend.till.Payment",
+      "kind": "depends",
+      "relations": [
+        "takes"
+      ],
+      "status": "unchanged"
+    },
+    {
+      "from": "cls:backend.till.till",
+      "to": "cls:backend.till.Till",
+      "kind": "depends",
+      "relations": [
+        "takes"
+      ],
+      "status": "unchanged"
+    },
+    {
+      "from": "cls:frontend.selection",
+      "to": "cls:frontend.Selection",
+      "kind": "depends",
+      "relations": [
+        "takes"
+      ],
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/pay in",
+      "to": "variable:till/amount",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/pay in",
+      "to": "variable:till/payments since the till was last emptied",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/empty the till",
+      "to": "variable:till/amount",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/empty the till",
+      "to": "variable:till/payments since the till was last emptied",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:display/select a payment",
+      "to": "variable:display/selection",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:till/balance",
+      "to": "variable:till/amount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:till/largest payment",
+      "to": "variable:till/payments since the till was last emptied",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/the balance is never negative",
+      "to": "stateFunction:till/balance",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/the balance is never negative",
+      "to": "action:till/pay in",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/the balance is never negative",
+      "to": "action:till/empty the till",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/no payment above the balance",
+      "to": "stateFunction:till/balance",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/no payment above the balance",
+      "to": "stateFunction:till/largest payment",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:till/no payment above the balance",
+      "to": "action:till/empty the till",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:till/amount",
+      "to": "cls:backend.till.Till",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:till/payments since the till was last emptied",
+      "to": "cls:backend.till.Till",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:till/payments since the till was last emptied",
+      "to": "cls:backend.till.Payment",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:display/selection",
+      "to": "cls:frontend.Selection",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/pay in",
+      "to": "cls:backend.till.till",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:till/empty the till",
+      "to": "cls:backend.till.till",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:display/select a payment",
+      "to": "cls:frontend.selection",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:till/balance",
+      "to": "cls:backend.balance.balance",
+      "kind": "implementedBy",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [
+    {
+      "kind": "modelCodeMissing",
+      "text": "The model names code that does not exist (1 reference).",
+      "element": "stateFunction:till/largest payment",
+      "evidence": [
+        {
+          "text": "largest payment: no largest_payment in backend/src/balance.rs",
+          "element": "stateFunction:till/largest payment"
+        }
+      ]
+    },
+    {
+      "kind": "invariantWithoutTest",
+      "text": "No test states 1 invariant.",
+      "element": "invariant:till/no payment above the balance",
+      "evidence": [
+        {
+          "text": "no payment above the balance: The largest payment is never above the balance.",
+          "element": "invariant:till/no payment above the balance"
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "backend",
+      "path": "backend",
+      "lang": "rust",
+      "classes": 4
+    },
+    {
+      "id": "frontend",
+      "path": "frontend",
+      "lang": "typescript",
+      "classes": 2
+    }
+  ]
+}

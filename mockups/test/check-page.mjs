@@ -109,6 +109,34 @@ try {
       }
     }
 
+    // The Model tab, only there when the project states a model: every element drawn, and what is
+    // said of an action and of an invariant.
+    if (ix.project) {
+      const graph = await (await fetch(base + '/api/repos/' + repo + '/project/graph', { headers: { origin } })).json();
+      const elements = graph.nodes.filter((n) => ['variable', 'action', 'stateFunction', 'invariant'].includes(n.kind));
+      const tabShown = await run('getComputedStyle(document.querySelector(".rv-tabs [data-tab=md]")).display !== "none"');
+      check(tabShown === elements.length > 0, 'the Model tab is ' + (elements.length ? 'there' : 'not there, for want of a model'));
+      if (elements.length) {
+        await run('window.RV.tab("md")');
+        await until('document.querySelectorAll("#rv-md .mv-element").length > 0', 'the model to be laid out');
+        const drawn = await run('document.querySelectorAll("#rv-md .mv-element").length');
+        check(drawn === elements.length, 'the model has every element (' + drawn + ' of ' + elements.length + ')');
+        check(await run('[].every.call(document.querySelectorAll("#rv-md .mv-element"), function (e) { return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; })'), 'every name fits its box');
+        check(await run('document.documentElement.scrollWidth <= window.innerWidth'), 'nothing is wider than the screen');
+        await shot('model-' + name);
+        const said = async (element) => { await run('[].filter.call(document.querySelectorAll("#rv-md .mv-element"), function (e) { return e.dataset.element === ' + JSON.stringify(element.id) + '; })[0].click()'); return run('document.getElementById("mv-sheet").textContent'); };
+        const action = elements.find((e) => e.precondition), untested = elements.find((e) => e.statedBy && !e.statedBy.length), tested = elements.find((e) => e.statedBy && e.statedBy.length);
+        if (action) { const text = await said(action); check(text.includes(action.sentence) && text.includes(action.precondition), 'an action says its sentence and its precondition'); await shot('model-action-' + name); }
+        if (untested) check((await said(untested)).includes('No test states this.'), 'an invariant without a test says so');
+        if (tested) { check((await said(tested)).includes(tested.statedBy[0].reference), 'an invariant names the test that states it'); await shot('model-invariant-' + name); }
+        const implemented = elements.find((e) => (e.code || []).some((c) => (c.classes || []).length === 1));
+        if (implemented) {
+          await said(implemented); await run('document.querySelector("#mv-sheet li button").click()');
+          check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of an element leads to its class on the map');
+        }
+      }
+    }
+
     // A branch on its Map tab: boxes in the end, laid out in this browser as Node lays it out.
     await go('repo=' + repo + '&' + branch.hash);
     if (await until('!!(window.RV.exporting.current() && window.RV.exporting.current().g.base)', 'the branch ' + branch.id)) {

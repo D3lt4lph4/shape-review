@@ -57,6 +57,7 @@ pub fn diff_graph(
         overlaps: roles.overlaps_in(&head_snapshot),
         findings: vec![],
         projects: vec![],
+        model_refusal: comparison.model_refusal,
     };
     passes::run(&mut graph);
     Ok(graph)
@@ -86,6 +87,7 @@ pub fn snapshot_graph(
         overlaps: roles.overlaps_in(&snapshot),
         findings: vec![],
         projects: vec![],
+        model_refusal: comparison.model_refusal,
     };
     passes::run(&mut graph);
     Ok(graph)

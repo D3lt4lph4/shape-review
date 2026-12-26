@@ -81,7 +81,7 @@ fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
     ];
     all.extend(nodes);
     let mut g = Graph {
-        version: 4,
+        version: crate::model::FORMAT_VERSION,
         repo: "r".into(),
         base: Some(RevInfo {
             git_ref: "a".into(),
@@ -96,6 +96,7 @@ fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
         overlaps: vec![],
         findings: vec![],
         projects: vec![],
+        model_refusal: None,
     };
     crate::graph::stacks::annotate(&mut g);
     g

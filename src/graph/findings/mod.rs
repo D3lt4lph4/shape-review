@@ -13,6 +13,7 @@
 //! review page, a text report or a CI check never keep their own copy of a rule.
 
 mod complexity;
+mod functional_model;
 mod libraries;
 mod loops;
 mod modules;
@@ -196,7 +197,7 @@ impl<'g> View<'g> {
                 } => {
                     libraries.insert(id.as_str(), (name.as_str(), *status));
                 }
-                Node::Class { .. } => {}
+                _ => {}
             }
         }
         // The module of a class: below the topmost package of its chain that has a language.
@@ -367,6 +368,7 @@ impl<'g> View<'g> {
                 .and_then(|m| self.paths.get(&(class.to_string(), m.to_string())))
                 .cloned()
                 .unwrap_or_default(),
+            element: None,
         }
     }
 
@@ -383,7 +385,7 @@ impl<'g> View<'g> {
 
     /// What the branch changes, most important first.
     fn changes(&self) -> Vec<Finding> {
-        let mut found = Vec::new();
+        let mut found = self.functional_model();
         let cycles = self.new_cycles();
         let in_cycle: Vec<Vec<usize>> = cycles.iter().map(|(set, _)| set.clone()).collect();
         found.extend(cycles.into_iter().map(|(_, f)| f));
@@ -405,9 +407,19 @@ impl<'g> View<'g> {
         found
     }
 
+    /// What is wrong with the functional model, or with its place in the code.
+    fn functional_model(&self) -> Vec<Finding> {
+        self.refused_model_file()
+            .into_iter()
+            .chain(self.missing_code())
+            .chain(self.invariants_without_test())
+            .collect()
+    }
+
     /// What stands out in a single commit, most important first.
     fn standing(&self) -> Vec<Finding> {
-        let mut found = self.standing_cycles();
+        let mut found = self.functional_model();
+        found.extend(self.standing_cycles());
         let calls = self.loop_calls();
         found.extend(self.standing_loop_requests(&calls));
         found.extend(self.heaviest());

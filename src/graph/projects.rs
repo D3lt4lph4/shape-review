@@ -152,6 +152,7 @@ mod tests {
             overlaps: vec![],
             findings: vec![],
             projects: vec![],
+            model_refusal: None,
         };
         annotate(&mut g);
         g

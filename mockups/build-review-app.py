@@ -10,11 +10,13 @@
                       docs/graph-format.md, "Findings");
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
+- model-view.html     the Model tab, shown when the graph has a functional model, laid out in the
+                      browser by layout-worker.js;
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
 It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
-elkjs (mockups/node_modules, `npm install` in mockups), graph-split.js and placed-layout.mjs
-(mockups/test/layout-worker.test.mjs checks it against placed-layout.mjs run in Node). The service
+elkjs (mockups/node_modules, `npm install` in mockups), graph-split.js, placed-layout.mjs and
+model-layout.mjs (mockups/test/layout-worker.test.mjs checks it against the two layouts run in Node). The service
 serves both files (src/service/page.rs). The page saves itself as one file that opens with no
 network (its export "Whole page · HTML").
 
@@ -24,10 +26,11 @@ import os, re
 NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
-cs, mr, pm, fd, st, hp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html')
+cs, mr, pm, fd, st, hp, md = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
 layout_js = read('placed-layout.mjs')
+model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
 
 def parts(s):
@@ -48,6 +51,7 @@ pm_css, pm_html, pm_js = parts(pm)
 # The map keeps layouts in the browser under the version of the code that made them.
 pm_js = sub(pm_js, [('var LAYOUT_VERSION = 0;', 'var LAYOUT_VERSION = ' + LAYOUT_VERSION + ';')])
 fd_css, fd_html, fd_js = parts(fd)
+md_css, md_html, md_js = parts(md)
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -117,31 +121,37 @@ page = '''<!doctype html>
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .rv-tabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
-  #rv-fd, #rv-cs { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off { display: none; }
+  #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
+  .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
-  .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd { min-height: calc(100vh - var(--top)); }
+  .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
     body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
     body:not(.rv-listing) #rv-fd .fd { min-height: 100%; }
     body:not(.rv-listing) .rv-tabs { left: 400px; } .rv-tabs [data-tab="fd"] { display: none; }
-    body:not(.rv-listing) #rv-cs { margin-left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
+    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
   }
 </style>
 ''' + mr_html.strip() + '''
-<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
+<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
 <div id="rv-fd">''' + fd_html.strip() + '''</div>
+<div id="rv-md" class="off">''' + md_html.strip() + '''</div>
 <div id="rv-cs" class="off">''' + cs_html.strip() + '''</div>
 <div id="rv-om" class="off">''' + pm_html.strip() + '''</div>
 <script>
 // Bridge between the parts: tabs, starting every tab on a graph, and the hand-overs between them.
 var RV = (function () {
-  var RV = {}, at = {}, shown = 'fd', first = true, params = new URLSearchParams(location.search);
-  var panes = { fd: document.getElementById('rv-fd'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
-  // On a wide screen the first pane is always there, so it is never the tab shown.
+  var RV = {}, at = {}, shown = 'fd', first = true, hasModel = false, params = new URLSearchParams(location.search);
+  var panes = { fd: document.getElementById('rv-fd'), md: document.getElementById('rv-md'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
+  // On a wide screen the first pane is always there, so it is never the tab shown: the model is,
+  // else the map. The Model tab goes with the model.
   var wide = window.matchMedia('(min-width: 1100px)');
-  function settle() { if (wide.matches && shown === 'fd') RV.tab('om'); }
+  function settle() {
+    if (shown === 'md' && !hasModel) RV.tab('fd');
+    if (wide.matches && shown === 'fd') RV.tab(hasModel ? 'md' : 'om');
+  }
   if (wide.addEventListener) wide.addEventListener('change', settle);
   document.body.classList.add('rv-listing');
   RV.tab = function (name) {
@@ -150,15 +160,18 @@ var RV = (function () {
     Object.keys(panes).forEach(function (k) { panes[k].className = k === name ? '' : 'off'; });
     [].forEach.call(document.querySelectorAll('.rv-tabs button'), function (b) { b.setAttribute('aria-pressed', b.dataset.tab === name); });
     if (name === 'om' && RV.mapShown) RV.mapShown(); else window.scrollTo(0, at[name] || 0);
+    if (name === 'md') RV.modelsShown();
   };
   document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
-  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); });
+  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
   // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
-  RV.show = function (text, layout) {
+  // The models belong to no project: they are drawn from the whole graph, with their own layout.
+  RV.show = function (text, layout, wholeGraph, modelLayout) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
     RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
+    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph, modelLayout);
     settle();
   };
   RV.loaded = function () {
@@ -170,6 +183,8 @@ var RV = (function () {
 </script>
 <script>
 ''' + fd_js + '''</script>
+<script>
+''' + md_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>
@@ -196,14 +211,16 @@ import json
 elk_version = json.load(open(elk_dir + 'package.json', encoding='utf-8'))['version']
 layout_js = sub(layout_js, [("import ELK from 'elkjs';" + NL, ''), ("import { moduleLabel } from './graph-split.js';" + NL, '')])
 layout_js = re.sub(r'^export (const|async function) ', r'\1 ', layout_js, flags=re.M)
-assert not re.search(r'^\s*(import|export)\b', layout_js, re.M)
+model_layout_js = sub(model_layout_js, [("import ELK from 'elkjs';" + NL, '')])
+model_layout_js = re.sub(r'^export (const|async function) ', r'\1 ', model_layout_js, flags=re.M)
+assert not re.search(r'^\s*(import|export)\b', layout_js + model_layout_js, re.M)
 worker = '''/* The layout worker of the review page, written by mockups/build-review-app.py: do not edit.
  *
  * It holds elkjs ''' + elk_version + ''' unchanged (lib/elk.bundled.js), Copyright (c) 2017, 2021 Kiel
  * University and others, made available under the terms of the Eclipse Public License 2.0, which is
  * available at http://www.eclipse.org/legal/epl-2.0 (SPDX-License-Identifier: EPL-2.0); its
- * source is at https://github.com/kieler/elkjs. Then mockups/graph-split.js and
- * mockups/placed-layout.mjs, and the few lines that answer the page.
+ * source is at https://github.com/kieler/elkjs. Then mockups/graph-split.js,
+ * mockups/placed-layout.mjs and mockups/model-layout.mjs, and the few lines that answer the page.
  */
 (function () {
 // elkjs takes over self.onmessage when it sees no document, as if it were its own worker; a
@@ -212,11 +229,17 @@ var document = {};
 ''' + read('node_modules/elkjs/lib/elk.bundled.js') + '''
 }).call(self);
 ''' + split_js + layout_js + '''
-// The page sends { id, graph: the text of the graph to lay out } and gets { id, layout } back, or
+// The model layout keeps its names to itself: the map's layout has some of the same.
+var placeModels = (function () {
+''' + model_layout_js + '''
+return placeModels;
+})();
+
+// The page sends { id, graph: the text of the graph to lay out, drawing: 'map' or 'models' } and gets { id, layout } back, or
 // { id, error } when the layout fails.
 self.onmessage = function (e) {
   var q = e.data;
-  Promise.resolve().then(function () { return placeGraph(JSON.parse(q.graph)); }).then(
+  Promise.resolve().then(function () { return q.drawing === 'models' ? placeModels(JSON.parse(q.graph)) : placeGraph(JSON.parse(q.graph)); }).then(
     function (layout) { self.postMessage({ id: q.id, layout: layout }); },
     function (err) { self.postMessage({ id: q.id, error: String(err && err.message || err) }); });
 };

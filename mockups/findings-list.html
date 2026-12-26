@@ -22,11 +22,12 @@
 (function () {
   var host = document.getElementById('fd'), RV = window.RV;
   function el(to, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; to.appendChild(e); return e; }
-  // The ways to look at a spot: its call-stack step, and its class on the map.
+  // The ways to look at a spot: its call-stack step, its class on the map, its element of the model.
   function goes(to, spot) {
     var b;
     if (spot.path && spot.path.length) { b = el(to, 'button', '', 'stack'); b.onclick = function () { RV.openPath(spot.path); }; }
     if (spot['class']) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab('om'); RV.mapFocus(spot['class']); }; }
+    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab('md'); RV.modelFocus(spot.element); }; }
     return to;
   }
   function start(g) {
@@ -45,11 +46,11 @@
         var ul = el(item, 'ul', 'fd-ev');
         f.evidence.forEach(function (e) {
           var li = el(ul, 'li', '', e.text);
-          var mine = (e.path && e.path.length && e.path.join() !== (f.path || []).join()) || (e['class'] && e['class'] !== f['class']);
+          var mine = (e.path && e.path.length && e.path.join() !== (f.path || []).join()) || (e['class'] && e['class'] !== f['class']) || (e.element && e.element !== f.element);
           if (mine) goes(el(li, 'span', 'fd-go'), e);
         });
       }
-      if ((f.path && f.path.length) || f['class']) goes(el(item, 'div', 'fd-main'), f);
+      if ((f.path && f.path.length) || f['class'] || f.element) goes(el(item, 'div', 'fd-main'), f);
     });
   }
   RV.startFindings = start;

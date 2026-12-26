@@ -1,5 +1,6 @@
 //! Compares two snapshots and fills in the status of every node and link.
 
+mod functional_model;
 mod libraries;
 mod links;
 mod members;
@@ -8,13 +9,14 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
+use self::functional_model::{compare_model_files, FunctionalModelComparison};
 use self::libraries::{library_links, library_nodes};
 use self::links::class_links;
 use self::packages::{class_nodes, package_tree};
 pub use self::sources::{keep_sources, SourceMode};
 use crate::extract::Snapshot;
 use crate::hosting::git::LineCounts;
-use crate::model::{Link, Node};
+use crate::model::{Link, ModelRefusal, Node};
 use std::collections::HashMap;
 
 /// The nodes and links of the comparison, ready to go into a graph file.
@@ -22,6 +24,8 @@ use std::collections::HashMap;
 pub struct Comparison {
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
+    /// Why the model file is refused, when it is.
+    pub model_refusal: Option<ModelRefusal>,
 }
 
 /// Compares `base` with `head`. `numstat` gives the changed line counts per file path.
@@ -39,5 +43,13 @@ pub fn compare(
     nodes.extend(library_nodes(base, head));
     let mut links = class_links(base, head);
     links.extend(library_links(base, head));
-    Comparison { nodes, links }
+    let functional_model: FunctionalModelComparison =
+        compare_model_files(&base.model_file, &head.model_file);
+    nodes.extend(functional_model.nodes);
+    links.extend(functional_model.links);
+    Comparison {
+        nodes,
+        links,
+        model_refusal: functional_model.refusal,
+    }
 }

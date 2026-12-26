@@ -121,7 +121,7 @@ impl<'g> View<'g> {
                 text: capitalise(&text),
                 spot: Spot {
                     class: Some(self.classes[first.class].id.to_string()),
-                    path: Vec::new(),
+                    ..Spot::default()
                 },
                 evidence: if gone.len() == 1 {
                     Vec::new()

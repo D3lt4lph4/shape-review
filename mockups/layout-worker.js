@@ -3,8 +3,8 @@
  * It holds elkjs 0.9.3 unchanged (lib/elk.bundled.js), Copyright (c) 2017, 2021 Kiel
  * University and others, made available under the terms of the Eclipse Public License 2.0, which is
  * available at http://www.eclipse.org/legal/epl-2.0 (SPDX-License-Identifier: EPL-2.0); its
- * source is at https://github.com/kieler/elkjs. Then mockups/graph-split.js and
- * mockups/placed-layout.mjs, and the few lines that answer the page.
+ * source is at https://github.com/kieler/elkjs. Then mockups/graph-split.js,
+ * mockups/placed-layout.mjs and mockups/model-layout.mjs, and the few lines that answer the page.
  */
 (function () {
 // elkjs takes over self.onmessage when it sees no document, as if it were its own worker; a
@@ -6710,7 +6710,8 @@ module.exports = Worker;
 }).call(self);
 // One project of a graph that holds several (docs/graph-format.md, "Projects"): its classes, the
 // packages above them, the libraries they use, the links between them, and the findings and
-// overlaps that concern them. Links to another project, such as a front end's requests to the back
+// overlaps that concern them. What belongs to no project (the functional model, a finding about
+// none of the code) stays in each. Links to another project, such as a front end's requests to the back
 // end, are left out. Used by the review page and its layout worker (both written by
 // build-review-app.py), so that a map is laid out for exactly what the page shows.
 function splitGraph(g, id) {
@@ -6725,7 +6726,8 @@ function splitGraph(g, id) {
   var top = by['pkg:'] && !by['pkg:'].lang && !g.nodes.some(function (n) { return n.kind === 'class' && keep[n.id] && n.parent === 'pkg:'; }) ? 'pkg:' : null;
   if (top) delete keep[top];
   g.links.forEach(function (l) { if (l.kind === 'uses') { anyUse = true; if (keep[l.from] && by[l.to] && by[l.to].kind === 'library') keep[l.to] = 2; } });
-  var nodes = g.nodes.filter(function (n) { return keep[n.id] || (n.kind === 'library' && !anyUse); }).map(function (n) {
+  function stays(n) { return n.kind === 'class' || n.kind === 'package' ? keep[n.id] : n.kind === 'library' ? keep[n.id] || !anyUse : true; }
+  var nodes = g.nodes.filter(stays).map(function (n) {
     if (top && n.parent === top) { var c = {}; for (var k in n) c[k] = n[k]; c.parent = null; return c; }
     return n;
   });
@@ -6738,7 +6740,8 @@ function splitGraph(g, id) {
   out.findings = g.findings && g.findings.filter(function (f) {
     var main = cls(f);
     if (main) return !!has[main];
-    return (f.evidence || []).some(function (e) { return has[cls(e)]; });
+    var places = (f.evidence || []).map(cls).filter(Boolean);
+    return !places.length || places.some(function (c) { return has[c]; });
   });
   out.overlaps = (g.overlaps || []).filter(function (o) { return o.libraries.filter(function (l) { return has[l] || has['lib:' + l]; }).length > 1; });
   out.projects = (g.projects || []).filter(function (p) { return p.id === id; });
@@ -7103,11 +7106,135 @@ async function placeGraph(g) {
   };
 }
 
-// The page sends { id, graph: the text of the graph to lay out } and gets { id, layout } back, or
+// The model layout keeps its names to itself: the map's layout has some of the same.
+var placeModels = (function () {
+// The layout of the functional models of one graph file (docs/graph-format.md, "The model"), worked
+// out with elkjs, one drawing per model:
+//   import { placeModels } from './model-layout.mjs'; const layout = await placeModels(graph);
+//
+// Four columns: the actions, the variables they change, the state functions that read them, the
+// invariants built from those. What keeps an invariant is left out: those links would cross the
+// whole drawing, and the page draws the ones of the invariant or the action selected.
+
+const ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads', BuiltFrom: 'builtFrom', KeptBy: 'keptBy' });
+const ElementKind = Object.freeze({ Action: 'action', Variable: 'variable', StateFunction: 'stateFunction', Invariant: 'invariant' });
+
+const COLUMN_KINDS = [ElementKind.Action, ElementKind.Variable, ElementKind.StateFunction, ElementKind.Invariant];
+const ELEMENT_WIDTH = 176, LINE_HEIGHT = 18, HEIGHT_AROUND_NAME = 22;
+const LETTERS_PER_LINE = 20;     // of the widest letters a name is likely to have
+const COLUMN_TITLE_HEIGHT = 30, MARGIN = 6;
+const GAP_BETWEEN_ELEMENTS = 14, SMALLEST_GAP_BETWEEN_COLUMNS = 44, GAP_BESIDE_LANES = 20, GAP_BETWEEN_LANES = 8;
+
+/** How many lines a name takes in its box, broken between words and inside a word too long. */
+function lineCount(name) {
+  let lines = 1, lettersOnLine = 0;
+  name.split(' ').forEach((word) => {
+    const lettersWithSpace = lettersOnLine ? lettersOnLine + 1 + word.length : word.length;
+    if (lettersWithSpace <= LETTERS_PER_LINE) { lettersOnLine = lettersWithSpace; return; }
+    if (lettersOnLine) lines += 1;
+    lines += Math.ceil(word.length / LETTERS_PER_LINE) - 1;
+    lettersOnLine = word.length % LETTERS_PER_LINE || LETTERS_PER_LINE;
+  });
+  return lines;
+}
+
+/** The two ends of a link as it is drawn, from left to right: from what is read to what reads it. */
+function drawnEnds(link) {
+  return link.kind === ModelLinkKind.Changes ? { left: link.from, right: link.to } : { left: link.to, right: link.from };
+}
+
+/** The top of each element: elkjs orders the columns and sets each invariant beside what it is built from. */
+async function placeInColumns(elk, elements, drawnLinks) {
+  const drawing = await elk.layout({
+    id: 'model',
+    children: elements.map((element) => ({
+      id: element.id, width: ELEMENT_WIDTH, height: HEIGHT_AROUND_NAME + lineCount(element.name) * LINE_HEIGHT,
+      layoutOptions: { 'elk.partitioning.partition': String(COLUMN_KINDS.indexOf(element.kind)) },
+    })),
+    edges: drawnLinks.map((link, index) => ({ id: 'link' + index, sources: [drawnEnds(link).left], targets: [drawnEnds(link).right] })),
+    layoutOptions: {
+      'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.partitioning.activate': 'true',
+      'elk.separateConnectedComponents': 'false', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.spacing.nodeNode': String(GAP_BETWEEN_ELEMENTS),
+      'elk.padding': `[top=${COLUMN_TITLE_HEIGHT},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]`,
+    },
+  });
+  const boxes = drawing.children.map((box) => ({ id: box.id, y: Math.round(box.y), h: box.height }));
+  const kindOf = Object.fromEntries(elements.map((element) => [element.id, element.kind]));
+  const columns = COLUMN_KINDS.map((kind) => ({ kind, boxes: boxes.filter((box) => kindOf[box.id] === kind).sort((above, below) => above.y - below.y) }))
+    .filter((column) => column.boxes.length);
+  // elkjs centres the few variables on the many state functions that read them: the actions and the
+  // variables, which are read first, go back to the top.
+  columns.filter((column) => column.kind === ElementKind.Action || column.kind === ElementKind.Variable).forEach((column) => {
+    let top = COLUMN_TITLE_HEIGHT;
+    column.boxes.forEach((box) => { box.y = top; top += box.h + GAP_BETWEEN_ELEMENTS; });
+  });
+  return columns;
+}
+
+/**
+ * The links between two columns side by side. Those of one element leave it as one line, which goes
+ * up and down in a lane of its own; two lines share a lane when they do not meet.
+ */
+function routesBetween(leftBoxes, rightBoxes, links) {
+  const middleOf = Object.fromEntries([...leftBoxes, ...rightBoxes].map((box) => [box.id, box.y + box.h / 2]));
+  const lanes = [], routes = [];
+  leftBoxes.forEach((leftBox) => {
+    const itsLinks = links.filter((link) => drawnEnds(link).left === leftBox.id);
+    if (!itsLinks.length) return;
+    const heights = [middleOf[leftBox.id], ...itsLinks.map((link) => middleOf[drawnEnds(link).right])];
+    const span = { top: Math.min(...heights), bottom: Math.max(...heights) };
+    let laneIndex = lanes.findIndex((spans) => spans.every((other) => span.bottom < other.top - GAP_BETWEEN_LANES || span.top > other.bottom + GAP_BETWEEN_LANES));
+    if (laneIndex < 0) laneIndex = lanes.push([]) - 1;
+    lanes[laneIndex].push(span);
+    itsLinks.forEach((link) => routes.push({ link, laneIndex, startY: middleOf[leftBox.id], endY: middleOf[drawnEnds(link).right] }));
+  });
+  return { routes, width: Math.max(SMALLEST_GAP_BETWEEN_COLUMNS, 2 * GAP_BESIDE_LANES + (lanes.length - 1) * GAP_BETWEEN_LANES) };
+}
+
+async function placeModel(elk, model, graph) {
+  const elements = graph.nodes.filter((node) => node.model === model.id && COLUMN_KINDS.includes(node.kind));
+  const elementIds = new Set(elements.map((element) => element.id));
+  const drawnLinks = graph.links.filter((link) => elementIds.has(link.from) && elementIds.has(link.to) && link.kind !== ModelLinkKind.KeptBy);
+  const placedModel = { id: model.id, w: 0, h: 0, columns: [], elements: {}, links: [] };
+  if (!elements.length) return placedModel;
+
+  const columns = await placeInColumns(elk, elements, drawnLinks);
+  let columnX = MARGIN;
+  columns.forEach((column, index) => {
+    placedModel.columns.push({ kind: column.kind, x: columnX });
+    column.boxes.forEach((box) => {
+      placedModel.elements[box.id] = { x: columnX, y: box.y, w: ELEMENT_WIDTH, h: box.h };
+      placedModel.h = Math.max(placedModel.h, box.y + box.h + MARGIN);
+    });
+    const columnEnd = columnX + ELEMENT_WIDTH;
+    placedModel.w = columnEnd + MARGIN;
+    if (index === columns.length - 1) return;
+    const { routes, width } = routesBetween(column.boxes, columns[index + 1].boxes, drawnLinks);
+    columnX = columnEnd + width;
+    routes.forEach(({ link, laneIndex, startY, endY }) => {
+      const laneX = columnEnd + GAP_BESIDE_LANES + laneIndex * GAP_BETWEEN_LANES;
+      const points = startY === endY ? [[columnEnd, startY], [columnX, endY]] : [[columnEnd, startY], [laneX, startY], [laneX, endY], [columnX, endY]];
+      placedModel.links.push({ from: link.from, to: link.to, kind: link.kind, points });
+    });
+  });
+  return placedModel;
+}
+
+/** Every model of the graph with the place of its elements and links, in the order of the graph. */
+async function placeModels(graph) {
+  const elk = new ELK(), placedModels = [];
+  for (const model of graph.nodes.filter((node) => node.kind === 'model')) placedModels.push(await placeModel(elk, model, graph));
+  return { models: placedModels };
+}
+
+return placeModels;
+})();
+
+// The page sends { id, graph: the text of the graph to lay out, drawing: 'map' or 'models' } and gets { id, layout } back, or
 // { id, error } when the layout fails.
 self.onmessage = function (e) {
   var q = e.data;
-  Promise.resolve().then(function () { return placeGraph(JSON.parse(q.graph)); }).then(
+  Promise.resolve().then(function () { return q.drawing === 'models' ? placeModels(JSON.parse(q.graph)) : placeGraph(JSON.parse(q.graph)); }).then(
     function (layout) { self.postMessage({ id: q.id, layout: layout }); },
     function (err) { self.postMessage({ id: q.id, error: String(err && err.message || err) }); });
 };

@@ -91,7 +91,7 @@ pub(crate) fn call(method: &str, from: &str, status: Status) -> CallInfo {
 
 pub(crate) fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
     Graph {
-        version: 4,
+        version: crate::model::FORMAT_VERSION,
         repo: "r".into(),
         base: Some(RevInfo {
             git_ref: "a".into(),
@@ -106,6 +106,7 @@ pub(crate) fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
         overlaps: vec![],
         findings: vec![],
         projects: vec![],
+        model_refusal: None,
     }
 }
 

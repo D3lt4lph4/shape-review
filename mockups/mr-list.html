@@ -165,6 +165,13 @@
   function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (r) { if (r.status === 401) location.assign('auth/login'); if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function remember(key, value) { try { if (value == null) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage blocked */ } return null; }
 
+  // A class of any project of what is open, on the map of its project.
+  RV.openClass = function (id) {
+    var wanted = raw.g.nodes.filter(function (n) { return n.id === id; })[0]; if (!wanted) return;
+    if (projectsOf(raw.g).length && wanted.project !== subId) { subId = wanted.project; remember('shape-sub:' + (cur ? cur.name : raw.g.repo), subId); draw(); }
+    RV.tab('om'); RV.mapFocus(id);
+  };
+
   // ---------- start: one graph inlined, or repositories and their merge requests ----------
   if (inline) { single(); return; }
   function endpoint(route) { return 'api/' + route; }
@@ -180,7 +187,7 @@
   // One graph inlined without any list: no bar, straight into the tabs.
   function single() {
     document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
-    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
+    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), modelLayout: parse(text('rv-model-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
   }
   // The text of an inlined data element, or null.
   function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
@@ -514,7 +521,7 @@
     showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
     subs();
     var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
-    RV.show(showing.gtext, showing.ltext);
+    RV.show(showing.gtext, showing.ltext, raw.g, raw.modelLayout || null);
     if (mode === 'project') overview(g);
   }
 
@@ -695,11 +702,11 @@
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
     }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
   }
-  // The map's layout goes with it: the one given, else the one the map has worked out.
+  // The map's layout goes with it: the one given, else the one the map has worked out; and the model's.
   function pageWith(app, s) {
     function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
     var l = s.ltext || (RV.mapLayout && RV.mapLayout() ? JSON.stringify(RV.mapLayout()) : null);
-    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '');
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '') + (RV.modelLayout() ? data('rv-model-layout', JSON.stringify(RV.modelLayout())) : '');
     return app.slice(0, i) + add + app.slice(i);
   }
   // For checks from outside the page (mockups/test/check-page.mjs).

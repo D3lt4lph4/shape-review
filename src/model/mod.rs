@@ -3,13 +3,18 @@
 //! The format is described in `docs/graph-format.md`. Field names follow it exactly, so a few
 //! fields carry an explicit `#[serde(rename = ...)]`.
 
+mod functional_model;
 mod language;
 
+pub use self::functional_model::{
+    Action, Assumption, CodeMatch, CodeReference, Invariant, Model, ModelElement, ModelRefusal,
+    RefusedCommit, StateFunction, TestReference, Variable,
+};
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -93,6 +98,13 @@ pub enum Node {
         status: Status,
         group: String,
     },
+    Model(Model),
+    Variable(Variable),
+    Action(Action),
+    #[serde(rename = "stateFunction")]
+    StateFunction(StateFunction),
+    Invariant(Invariant),
+    Assumption(Assumption),
 }
 
 impl Node {
@@ -100,6 +112,27 @@ impl Node {
     pub fn id(&self) -> &str {
         match self {
             Node::Package { id, .. } | Node::Class { id, .. } | Node::Library { id, .. } => id,
+            Node::Model(model) => &model.id,
+            Node::Variable(variable) => &variable.element.id,
+            Node::Action(action) => &action.element.id,
+            Node::StateFunction(state_function) => &state_function.element.id,
+            Node::Invariant(invariant) => &invariant.element.id,
+            Node::Assumption(assumption) => &assumption.id,
+        }
+    }
+
+    /// The name of the node, whatever its kind; for an assumption, which has none, its sentence.
+    pub fn name(&self) -> &str {
+        match self {
+            Node::Package { name, .. } | Node::Class { name, .. } | Node::Library { name, .. } => {
+                name
+            }
+            Node::Model(model) => &model.name,
+            Node::Variable(variable) => &variable.element.name,
+            Node::Action(action) => &action.element.name,
+            Node::StateFunction(state_function) => &state_function.element.name,
+            Node::Invariant(invariant) => &invariant.element.name,
+            Node::Assumption(assumption) => &assumption.sentence,
         }
     }
 
@@ -109,16 +142,64 @@ impl Node {
             Node::Package { status, .. }
             | Node::Class { status, .. }
             | Node::Library { status, .. } => *status,
+            Node::Model(model) => model.status,
+            Node::Variable(variable) => variable.element.status,
+            Node::Action(action) => action.element.status,
+            Node::StateFunction(state_function) => state_function.element.status,
+            Node::Invariant(invariant) => invariant.element.status,
+            Node::Assumption(assumption) => assumption.status,
+        }
+    }
+
+    /// The same node with another status.
+    pub fn with_status(mut self, new_status: Status) -> Node {
+        let status: &mut Status = match &mut self {
+            Node::Package { status, .. }
+            | Node::Class { status, .. }
+            | Node::Library { status, .. } => status,
+            Node::Model(model) => &mut model.status,
+            Node::Variable(variable) => &mut variable.element.status,
+            Node::Action(action) => &mut action.element.status,
+            Node::StateFunction(state_function) => &mut state_function.element.status,
+            Node::Invariant(invariant) => &mut invariant.element.status,
+            Node::Assumption(assumption) => &mut assumption.status,
+        };
+        *status = new_status;
+        self
+    }
+
+    /// Where the model file says a variable, an action or a state function is in the code; empty
+    /// for every other kind of node.
+    pub fn code_references(&self) -> &[CodeReference] {
+        match self {
+            Node::Variable(variable) => &variable.code,
+            Node::Action(action) => &action.code,
+            Node::StateFunction(state_function) => &state_function.code,
+            _ => &[],
         }
     }
 }
 
-/// What a link means: a class depends on a class, or a package uses a library.
+/// What a link means: a class depends on a class or uses a library, or how an element of the
+/// functional model relates to another or to the code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LinkKind {
     Depends,
     Uses,
+    /// An action changes a variable.
+    Changes,
+    /// A state function reads a variable.
+    Reads,
+    /// An invariant is built from a state function.
+    #[serde(rename = "builtFrom")]
+    BuiltFrom,
+    /// An invariant is kept by an action.
+    #[serde(rename = "keptBy")]
+    KeptBy,
+    /// A variable, an action or a state function is implemented by a class.
+    #[serde(rename = "implementedBy")]
+    ImplementedBy,
 }
 
 /// Why one class depends on another. The derived `Ord` follows the declaration order, which is
@@ -448,10 +529,16 @@ pub enum FindingKind {
     Moved,
     /// The heaviest methods (a single commit only).
     Heaviest,
+    /// A model file that breaks a rule of its format.
+    ModelRefused,
+    /// Code that the model file names and that does not exist.
+    ModelCodeMissing,
+    /// Invariants that no test states.
+    InvariantWithoutTest,
 }
 
-/// Where a finding, or one line of its evidence, can be looked at: a class on the map, and the
-/// path of call-stack steps from an entry point down to a method.
+/// Where a finding, or one line of its evidence, can be looked at: a class on the map, the path of
+/// call-stack steps from an entry point down to a method, or an element of the functional model.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Spot {
     /// The class id (`cls:...`) to show on the map.
@@ -461,6 +548,9 @@ pub struct Spot {
     /// included; empty when no entry point reaches it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<String>,
+    /// The id of a variable, an action, a state function or an invariant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<String>,
 }
 
 /// One line of evidence behind a finding.
@@ -501,6 +591,13 @@ pub struct Graph {
     /// written before graphs had projects.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<Project>,
+    /// Present when the repository's model file is refused.
+    #[serde(
+        rename = "modelRefusal",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model_refusal: Option<ModelRefusal>,
 }
 
 /// One project of the repository: the classes of one language below one folder, such as a Java
