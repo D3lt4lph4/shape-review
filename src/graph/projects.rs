@@ -153,6 +153,7 @@ mod tests {
             findings: vec![],
             projects: vec![],
             model_refusal: None,
+            model_faults: vec![],
         };
         annotate(&mut g);
         g

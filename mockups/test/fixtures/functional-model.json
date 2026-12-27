@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "repo": "till",
   "base": null,
   "head": {
@@ -344,7 +344,9 @@
       "id": "variable:till/amount",
       "name": "amount",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The money in the till.",
       "code": [
         {
@@ -361,7 +363,9 @@
       "id": "variable:till/payments since the till was last emptied",
       "name": "payments since the till was last emptied",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "Every payment, in the order they came.",
       "code": [
         {
@@ -385,7 +389,9 @@
       "id": "variable:display/selection",
       "name": "selection",
       "status": "unchanged",
-      "model": "model:display",
+      "models": [
+        "model:display"
+      ],
       "sentence": "The payment shown in detail, if any.",
       "code": [
         {
@@ -402,7 +408,9 @@
       "id": "action:till/pay in",
       "name": "pay in",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "A customer pays.",
       "precondition": "The payment is above zero.",
       "code": [
@@ -420,7 +428,9 @@
       "id": "action:till/empty the till",
       "name": "empty the till",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The owner takes everything but the float.",
       "code": [
         {
@@ -437,7 +447,9 @@
       "id": "action:display/select a payment",
       "name": "select a payment",
       "status": "unchanged",
-      "model": "model:display",
+      "models": [
+        "model:display"
+      ],
       "sentence": "The user picks a payment.",
       "code": [
         {
@@ -454,7 +466,9 @@
       "id": "stateFunction:till/balance",
       "name": "balance",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The amount, less the float.",
       "code": [
         {
@@ -471,7 +485,9 @@
       "id": "stateFunction:till/largest payment",
       "name": "largest payment",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The largest payment since the till was emptied.",
       "code": [
         {
@@ -485,12 +501,14 @@
       "id": "invariant:till/the balance is never negative",
       "name": "the balance is never negative",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The till never holds less than the float.",
       "statedBy": [
         {
           "reference": "backend/tests/till.rs::the_balance_is_never_negative",
-          "fileExists": true
+          "match": "text"
         }
       ],
       "tla": "model/tla/Till.tla::NeverNegative"
@@ -500,7 +518,9 @@
       "id": "invariant:till/no payment above the balance",
       "name": "no payment above the balance",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "The largest payment is never above the balance.",
       "statedBy": []
     },
@@ -508,7 +528,9 @@
       "kind": "assumption",
       "id": "assumption:till/Nobody takes money without saying so.",
       "status": "unchanged",
-      "model": "model:till",
+      "models": [
+        "model:till"
+      ],
       "sentence": "Nobody takes money without saying so."
     }
   ],

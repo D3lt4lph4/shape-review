@@ -9,8 +9,8 @@
 
 pub mod assemble;
 pub mod contract;
+pub mod functional_model;
 pub mod java;
-pub mod model_file;
 pub mod rust;
 pub mod syntax;
 pub mod typescript;
@@ -98,7 +98,7 @@ pub fn read_snapshot(
     for &lang in langs {
         assembly_rules(lang, tables).link_across(&mut whole);
     }
-    whole.model_file = model_file::read(repo, &entries, &whole)?;
+    whole.stated_model = functional_model::read(repo, &entries, &whole)?;
     Ok(whole)
 }
 

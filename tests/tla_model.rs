@@ -1,0 +1,157 @@
+//! Integration test: the TLA+ files of a small git repository, from the commits to the graph file
+//! that `shape` writes.
+
+mod common;
+
+use common::{
+    commit, diff_of_new_commit, finding, git, link_status, node, snapshot, write, TempDir,
+};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+const TILL_PATH: &str = "model/tla/Till.tla";
+
+const TILL_MODULE: &str = r"---- MODULE Till ----
+(* A till that keeps an amount. *)
+EXTENDS Naturals
+
+VARIABLE amount     \* What is in the till. @ is not a mark here.
+
+\* A customer pays.
+\* @code src/till.rs::pay_in
+PayIn(payment) == amount' = amount + payment
+
+Next == \E payment \in 1..9 : PayIn(payment)
+
+\* The amount is never below zero.
+\* @test tests/till.rs::the_amount_is_never_negative
+NeverNegative == amount >= 0
+====
+";
+
+fn till_repository(folder: &TempDir) -> PathBuf {
+    let repo: PathBuf = folder.path().join("till");
+    std::fs::create_dir_all(&repo).expect("creates the repository's folder");
+    git(&repo, &["init", "-q", "-b", "main"]);
+    write(&repo, "Cargo.toml", "[package]\nname = \"till\"\n");
+    write(&repo, "src/lib.rs", "pub mod till;\n");
+    write(
+        &repo,
+        "src/till.rs",
+        "pub fn pay_in(amount: u32, payment: u32) -> u32 { amount + payment }\n",
+    );
+    write(
+        &repo,
+        "tests/till.rs",
+        "#[test]\nfn the_amount_is_never_negative() {}\n",
+    );
+    write(&repo, TILL_PATH, TILL_MODULE);
+    write(
+        &repo,
+        "model/tla/Till.cfg",
+        "INIT Init\nNEXT Next\nINVARIANT NeverNegative\n",
+    );
+    commit(&repo);
+    repo
+}
+
+/// The graph of a branch where `written` is replaced by `replacement` in the module.
+fn diff_after_replacing(folder: &TempDir, repo: &Path, written: &str, replacement: &str) -> Value {
+    assert!(TILL_MODULE.contains(written), "the module holds {written}");
+    write(repo, TILL_PATH, &TILL_MODULE.replace(written, replacement));
+    diff_of_new_commit(folder, repo)
+}
+
+#[test]
+fn the_tla_files_become_elements_linked_to_the_code() {
+    let folder: TempDir = TempDir::new("tla-elements");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value = snapshot(&folder, &repo);
+    let action: &Value = node(&graph, "action:Till/PayIn");
+    assert_eq!(action["code"][0]["match"], "member");
+    assert_eq!(action["cover"], "checked");
+    assert_eq!(action["place"]["file"], TILL_PATH);
+    assert_eq!(action["place"]["line"], 9);
+    let class_id: &str = action["code"][0]["classes"][0].as_str().expect("a class");
+    assert_eq!(
+        link_status(&graph, "action:Till/PayIn", class_id),
+        Some("unchanged")
+    );
+    assert_eq!(
+        node(&graph, "invariant:Till/NeverNegative")["statedBy"][0]["match"],
+        "text"
+    );
+    assert!(graph.get("modelFaults").is_none());
+}
+
+#[test]
+fn the_model_file_is_not_read_beside_tla_files() {
+    let folder: TempDir = TempDir::new("tla-first");
+    let repo: PathBuf = till_repository(&folder);
+    write(&repo, "model/model.toml", "format = 2\n");
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    assert!(graph.get("modelRefusal").is_none());
+    assert_eq!(node(&graph, "model:Till")["status"], "unchanged");
+}
+
+#[test]
+fn a_file_in_a_folder_below_is_not_a_part_of_the_model() {
+    let folder: TempDir = TempDir::new("tla-below");
+    let repo: PathBuf = till_repository(&folder);
+    write(&repo, "model/tla/answers/Other.tla", "not a module");
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    assert!(graph.get("modelFaults").is_none());
+}
+
+#[test]
+fn an_element_that_only_moves_in_its_file_is_unchanged() {
+    let folder: TempDir = TempDir::new("tla-moved");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value = diff_after_replacing(
+        &folder,
+        &repo,
+        "EXTENDS Naturals\n",
+        "\n\nEXTENDS Naturals\n",
+    );
+    let action: &Value = node(&graph, "action:Till/PayIn");
+    assert_eq!(action["place"]["line"], 11);
+    assert_eq!(action["status"], "unchanged");
+}
+
+#[test]
+fn an_invariant_with_another_body_is_changed() {
+    let folder: TempDir = TempDir::new("tla-body");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value = diff_after_replacing(&folder, &repo, "amount >= 0", "amount >= 1");
+    let invariant: &Value = node(&graph, "invariant:Till/NeverNegative");
+    assert_eq!(invariant["status"], "changed");
+    assert_eq!(invariant["definition"], "amount >= 1");
+    assert_eq!(node(&graph, "action:Till/PayIn")["status"], "unchanged");
+}
+
+#[test]
+fn a_test_that_is_not_in_its_file_is_a_finding() {
+    let folder: TempDir = TempDir::new("tla-test");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value =
+        diff_after_replacing(&folder, &repo, "::the_amount_is_never_negative", "::gone");
+    let missing: &Value = finding(&graph, "modelCodeMissing").expect("a finding");
+    assert_eq!(
+        missing["evidence"][0]["text"],
+        "NeverNegative: no gone in tests/till.rs"
+    );
+}
+
+#[test]
+fn what_the_reader_does_not_classify_is_a_finding_with_its_place() {
+    let folder: TempDir = TempDir::new("tla-faults");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value = diff_after_replacing(&folder, &repo, "@code", "@cdoe");
+    let unclassified: &Value = finding(&graph, "modelUnclassified").expect("a finding");
+    assert_eq!(
+        unclassified["evidence"][0]["text"],
+        "model/tla/Till.tla:8: the mark @cdoe does not exist"
+    );
+    assert_eq!(graph["modelFaults"][0]["kind"], "unknownMark");
+    assert_eq!(node(&graph, "action:Till/PayIn")["name"], "PayIn");
+}

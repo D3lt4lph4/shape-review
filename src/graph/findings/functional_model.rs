@@ -1,12 +1,13 @@
-//! Findings about the functional model: a model file that is refused, code it names that is not
-//! there, and an invariant that no test states.
+//! Findings about the functional model: a model file that is refused, what the reader of the TLA+
+//! files does not classify, code the model names that is not there, and an invariant that no test
+//! states.
 
 use super::words::{capped, plural};
 use super::View;
-use crate::extract::model_file::MODEL_FILE_PATH;
+use crate::extract::functional_model::model_file::MODEL_FILE_PATH;
 use crate::model::{
-    CodeMatch, CodeReference, Evidence, Finding, FindingKind, Invariant, ModelRefusal, Node,
-    RefusedCommit, Spot, Status,
+    CodeMatch, CodeReference, Evidence, Finding, FindingKind, Invariant, ModelFault, ModelRefusal,
+    Node, RefusedCommit, Spot, Status, TestReference,
 };
 
 impl View<'_> {
@@ -24,7 +25,7 @@ impl View<'_> {
         let evidence: Vec<Evidence> = refusal
             .reasons
             .iter()
-            .map(|reason| Evidence {
+            .map(|reason: &String| Evidence {
                 text: reason.clone(),
                 spot: Spot::default(),
             })
@@ -37,17 +38,42 @@ impl View<'_> {
         })
     }
 
-    /// Code references of the model that lead nowhere at head, whoever broke them.
+    /// What the reader of the TLA+ files reports instead of guessing. Every line is kept, however
+    /// many: what is left out here is nowhere else.
+    pub(super) fn unclassified_model(&self) -> Option<Finding> {
+        let faults: &[ModelFault] = &self.graph.model_faults;
+        if faults.is_empty() {
+            return None;
+        }
+        let evidence: Vec<Evidence> = faults
+            .iter()
+            .map(|fault: &ModelFault| Evidence {
+                text: format!("{}:{}: {}", fault.place.file, fault.place.line, fault.text),
+                spot: Spot::default(),
+            })
+            .collect();
+        Some(Finding {
+            kind: FindingKind::ModelUnclassified,
+            text: format!(
+                "The TLA+ model holds {} that could not be classified.",
+                plural(faults.len(), "thing", "things")
+            ),
+            spot: Spot::default(),
+            evidence,
+        })
+    }
+
+    /// Code and test references of the model that lead nowhere at head, whoever broke them.
     pub(super) fn missing_code(&self) -> Option<Finding> {
         let mut evidence: Vec<Evidence> = Vec::new();
         for node in &self.graph.nodes {
             if node.status() == Status::Removed {
                 continue;
             }
-            for reference in node.code_references() {
-                if !reference.code_match.exists() {
+            for (reference, code_match) in references_of(node) {
+                if !code_match.exists() {
                     evidence.push(Evidence {
-                        text: format!("{}: {}", node.name(), what_is_missing(reference)),
+                        text: format!("{}: {}", node.name(), code_match.what_is_missing(reference)),
                         spot: element_spot(node),
                     });
                 }
@@ -109,11 +135,20 @@ fn element_spot(node: &Node) -> Spot {
     }
 }
 
-fn what_is_missing(reference: &CodeReference) -> String {
-    let written: &str = &reference.reference;
-    match (reference.code_match, written.split_once("::")) {
-        (CodeMatch::NoItem, Some((path, item_name))) => format!("no {item_name} in {path}"),
-        (_, Some((path, _))) => format!("no file {path}"),
-        (_, None) => format!("no file {written}"),
+/// The references of an element to its code, then to its tests, with what each leads to.
+fn references_of(node: &Node) -> Vec<(&str, CodeMatch)> {
+    let mut references: Vec<(&str, CodeMatch)> = node
+        .code_references()
+        .iter()
+        .map(|code: &CodeReference| (code.reference.as_str(), code.code_match))
+        .collect();
+    if let Node::Invariant(invariant) = node {
+        references.extend(
+            invariant
+                .stated_by
+                .iter()
+                .map(|test: &TestReference| (test.reference.as_str(), test.test_match)),
+        );
     }
+    references
 }

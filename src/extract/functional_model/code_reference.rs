@@ -1,6 +1,6 @@
-//! What a code reference of the model file (`path::Item`, or `path`) leads to at its commit.
+//! What a code or test reference of the model (`path::Item`, or `path`) leads to at its commit.
 
-use crate::extract::{ClassInfo, Snapshot};
+use crate::extract::{ClassInfo, MethodDecl, Snapshot};
 use crate::hosting::git::{self, TreeEntry};
 use crate::model::{ClassType, CodeMatch, CodeReference, TestReference};
 use anyhow::Result;
@@ -24,7 +24,7 @@ impl<'a> CodeAtCommit<'a> {
             repo,
             blob_by_path: files
                 .iter()
-                .map(|file| (file.path.as_str(), file.blob.as_str()))
+                .map(|file: &TreeEntry| (file.path.as_str(), file.blob.as_str()))
                 .collect(),
             classes_by_path,
         }
@@ -51,20 +51,32 @@ impl<'a> CodeAtCommit<'a> {
             code_match,
             classes: matched_classes
                 .iter()
-                .map(|class| format!("cls:{}", class.fqn))
+                .map(|class: &&ClassInfo| format!("cls:{}", class.fqn))
                 .collect(),
         })
     }
 
-    /// Looks up the file of a test. Tests are not read, so the test itself is not looked for.
-    pub fn test_reference(&self, reference: &str) -> TestReference {
-        let path: &str = reference
-            .split_once("::")
-            .map_or(reference, |(path, _)| path);
-        TestReference {
+    /// Looks up a test. The graph does not describe tests: only its name is looked for in its file.
+    pub fn test_reference(&self, reference: &str) -> Result<TestReference> {
+        let (path, test_name): (&str, Option<&str>) = match reference.split_once("::") {
+            Some((path, test_name)) => (path, Some(test_name)),
+            None => (reference, None),
+        };
+        let test_match: CodeMatch = match (self.blob_by_path.get(path), test_name) {
+            (None, _) => CodeMatch::NoFile,
+            (Some(_), None) => CodeMatch::File,
+            (Some(blob), Some(test_name)) => {
+                if holds_name(&git::read_blob(self.repo, blob)?, test_name) {
+                    CodeMatch::Text
+                } else {
+                    CodeMatch::NoItem
+                }
+            }
+        };
+        Ok(TestReference {
             reference: reference.to_string(),
-            file_exists: self.blob_by_path.contains_key(path),
-        }
+            test_match,
+        })
     }
 
     /// Looks for a name that no class node has or lists. The node of a TypeScript file stands for
@@ -81,7 +93,7 @@ impl<'a> CodeAtCommit<'a> {
         }
         let file_nodes: Vec<&ClassInfo> = classes
             .iter()
-            .filter(|class| class.name == item_name)
+            .filter(|class: &&&ClassInfo| class.name == item_name)
             .copied()
             .collect();
         Ok((CodeMatch::Text, file_nodes))
@@ -96,13 +108,16 @@ fn item_in<'a>(classes: &[&'a ClassInfo], item_name: &str) -> Option<(CodeMatch,
     let gathers_functions = |class: &&&ClassInfo| class.kind == ClassType::Module;
     let named_class: Option<&&ClassInfo> = classes
         .iter()
-        .filter(|class| !gathers_functions(class))
-        .find(|class| class.name == item_name);
+        .filter(|class: &&&ClassInfo| !gathers_functions(class))
+        .find(|class: &&&ClassInfo| class.name == item_name);
     if let Some(class) = named_class {
         return Some((CodeMatch::Class, class));
     }
     let has_member = |class: &&&ClassInfo| {
-        class.methods.iter().any(|method| method.name == item_name)
+        class
+            .methods
+            .iter()
+            .any(|method: &MethodDecl| method.name == item_name)
             || class.fields.iter().any(|field| field.name == item_name)
     };
     let class_with_member: Option<&&ClassInfo> = classes
@@ -110,14 +125,14 @@ fn item_in<'a>(classes: &[&'a ClassInfo], item_name: &str) -> Option<(CodeMatch,
         .filter(gathers_functions)
         .find(has_member)
         .or_else(|| classes.iter().find(has_member));
-    class_with_member.map(|class| (CodeMatch::Member, *class))
+    class_with_member.map(|class: &&ClassInfo| (CodeMatch::Member, *class))
 }
 
 /// Whether `text` holds `name` as a whole word.
 fn holds_name(text: &str, name: &str) -> bool {
     let in_a_name = |letter: char| letter.is_alphanumeric() || letter == '_';
     !name.is_empty()
-        && text.match_indices(name).any(|(start, _)| {
+        && text.match_indices(name).any(|(start, _): (usize, &str)| {
             let before: Option<char> = text[..start].chars().next_back();
             let after: Option<char> = text[start + name.len()..].chars().next();
             !before.is_some_and(in_a_name) && !after.is_some_and(in_a_name)

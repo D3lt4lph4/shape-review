@@ -1,4 +1,4 @@
-# Graph file format (version 5)
+# Graph file format (version 6)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -28,6 +28,8 @@ Version 4 adds, without changing anything else, how complex each method is (`com
 
 Version 5 adds the functional model of the repository (see "The model"): six kinds of node, five kinds of link, `modelRefusal` on the graph, and `element` on findings and their evidence. A repository without a model file has none of them. A reader keeps the kinds of node it does not know, or at least does not fail on them.
 
+Version 6 reads that model from the TLA+ files of the repository (see "The model"). It adds the `part` nodes and the `holds` links, `cover`, `definition` and `place` on the elements, `modelFaults` on the graph and the finding `modelUnclassified`; actions and invariants have `reads` links and state functions have `builtFrom` links. Two fields changed: an element has `models`, a list, in place of `model`, since models may share a definition; and a test in `statedBy` has `match`, as a code reference does, in place of `fileExists`.
+
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
 ## Nodes
@@ -39,7 +41,7 @@ Every node has `id`, `kind`, `name` and `status`.
 | `package` | `pkg:<full package name>` | `parent`, `summary` |
 | `class` | `cls:<fully qualified name>` | see below |
 | `library` | `lib:<group>:<artifact>` | `group` |
-| `model`, `variable`, `action`, `stateFunction`, `invariant`, `assumption` | see "The model" | see "The model" |
+| `model`, `variable`, `part`, `action`, `stateFunction`, `invariant`, `assumption` | see "The model" | see "The model" |
 
 Class and package nodes also carry `lang`: `java`, `rust` or `typescript`, the language of the class (of the classes below the package). It is absent on the common top of a graph with several languages, and a reader of an older file should take a missing `lang` on a class as `java`.
 
@@ -207,22 +209,36 @@ Links between packages are not stored. The viewer derives them from the class li
 
 ## The model
 
-A repository may state its functional model in the file `model/model.toml`, read at each commit like the code. It uses four words of TLA+. A **variable** is something the system keeps. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. An **assumption** is what the model takes for granted about the outside. A file may hold several models, such as a back end's and the small state of its front end.
+A repository may state its functional model in TLA+, in `model/tla/*.tla` with the `.cfg` files that TLC runs (not in the folders below), read at each commit like the code. A **variable** is something the system keeps, and a **part** is what a variable is made of, with its fields. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. An **assumption** is what the model takes for granted about the outside. There may be several models, such as a back end's and the small state of its front end.
 
 | kind | id | extra fields |
 |---|---|---|
 | `model` | `model:<name>` | `sentence` |
-| `variable` | `variable:<model>/<name>` | `model`, `sentence`, `code` |
-| `action` | `action:<model>/<name>` | `model`, `sentence`, `code`, `precondition` when it has one |
-| `stateFunction` | `stateFunction:<model>/<name>` | `model`, `sentence`, `code` |
-| `invariant` | `invariant:<model>/<name>` | `model`, `sentence`, `statedBy`, `tla` when it has one |
-| `assumption` | `assumption:<model>/<sentence>` | `model`, `sentence`; it has no `name` |
+| `variable` | `variable:<module>/<name>` | `code` |
+| `part` | `part:<module>/<name>` | `code`, `fields` |
+| `action` | `action:<module>/<name>` | `code`, `precondition` when it has one |
+| `stateFunction` | `stateFunction:<module>/<name>` | `code` |
+| `invariant` | `invariant:<module>/<name>` | `statedBy`, `code` when it has some |
+| `assumption` | `assumption:<module>/<sentence>` | it has no `name` |
 
-`model` is the id of the model the element belongs to.
+`<module>` is the TLA+ module the element is written in. A model is a module that declares variables; a module without any holds what the models that extend it share.
+
+All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All but `assumption` have a `name`. In a model written in TLA+ every one of these nodes has `place`, and all but `model` and `assumption` have `cover`:
+
+- `cover` is how far the element is verified: `checked` (an invariant that a `.cfg` runs, whatever it is built from, and the actions of the steps that `.cfg` takes), `tested` (not checked, and it is an invariant that a test states, or something such an invariant is built from) or `declared` (neither);
+- `definition` is the body of the definition on one line, without its comments. A variable has none, nor has an element that is only declared, as a constant operator;
+- `place` is the `file` and the `line` it is written at.
+
+```json
+"cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/Till.tla", "line": 63 }
+"fields": [ { "name": "customers", "set": "SUBSET Customer" } ]
+```
+
+`set` is the set the values of a field are from, as the file writes it.
 
 ```json
 "code": [ { "reference": "src/till.rs::pay_in", "match": "member", "classes": ["cls:crate.till"] } ],
-"statedBy": [ { "reference": "tests/till.rs::the_balance_is_never_negative", "fileExists": true } ]
+"statedBy": [ { "reference": "tests/till.rs::the_balance_is_never_negative", "match": "text" } ]
 ```
 
 `code` says where the element is in the code: `reference` as the file writes it (`path::Item`, or `path` for a whole file), `classes` the class nodes it leads to (absent when there are none), and `match` what was found at the commit:
@@ -234,19 +250,48 @@ A repository may state its functional model in the file `model/model.toml`, read
 - `noItem`: the file exists and does not hold the name;
 - `noFile`: the file does not exist.
 
-`statedBy` lists the tests that state an invariant. Tests are not in the graph, so only the existence of the file is checked.
+`statedBy` lists the tests that state an invariant. Tests are not in the graph, so `match` is only ever `text`, `noItem` or `noFile`.
 
 The links have a `status` and neither `relations` nor `calls`:
 
 | kind | from | to |
 |---|---|---|
 | `changes` | action | variable |
-| `reads` | state function | variable |
-| `builtFrom` | invariant | state function |
-| `keptBy` | invariant | action |
-| `implementedBy` | variable, action, state function | class, once for all the references that lead to it |
+| `holds` | variable, part | part named in the set of the variable or of a field |
+| `reads` | state function, action, invariant | variable |
+| `builtFrom` | invariant, state function | state function |
+| `keptBy` | invariant | action that changes a variable the invariant reads |
+| `implementedBy` | variable, part, action, state function, invariant | class, once for all the references that lead to it |
 
-The status of an element is `changed` when what the file says of it differs (its sentence, its precondition, its references, the elements it names) or when a reference leads elsewhere, for example to code that is gone. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
+In TLA+ nobody writes these links but the last: they are read from the bodies of the definitions, `reads` and `changes` also through the definitions a body names, `builtFrom` only for the state functions it names itself.
+
+The status of an element is `changed` when what the files say of it differs (its sentence, its body, its precondition, its fields, its references, its cover, the elements it is linked to) or when a reference leads elsewhere, for example to code that is gone. An element that only moves to another line is `unchanged`. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
+
+What the reader cannot classify in the TLA+ files of the head, it reports and never guesses. The rest of the model is read all the same:
+
+```json
+"modelFaults": [ { "kind": "unknownMark", "text": "the mark @cdoe does not exist", "place": { "file": "model/tla/Till.tla", "line": 8 } } ]
+```
+
+| `kind` | what it reports |
+|---|---|
+| `unknownMark` | a mark that does not exist, or that is not written as it must be |
+| `misplacedMark` | a mark on something it says nothing of |
+| `wrongNameInMark` | a name after `@reads`, `@changes` or `@built_from` that stands for nothing, or for something of another kind |
+| `missingCode` | code named above a definition that is not an element, and that does not exist (for an element, `match` says so) |
+| `undefinedInvariant` | a name to check in a `.cfg` that no module defines |
+| `unfollowedNext` | an alternative of `Next` that is not a definition named alone |
+| `nameDefinedTwice` | two definitions of one name in the modules of one model |
+| `changeOutsideNext` | a definition that changes a variable and is not an alternative of `Next` |
+| `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
+| `noModel` | a module that belongs to no model, or a `.cfg` that belongs to no module |
+| `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |
+
+`modelFaults` is absent when there is none.
+
+### Without TLA+ files
+
+A repository without any `model/tla/*.tla` may state its model in the file `model/model.toml`, which is not read otherwise. Its models have the names it gives them, in place of `<module>` in the ids. It has no parts, and its elements have neither `cover`, `definition` nor `place`; an invariant may have `tla`, the TLA+ operator that states the same thing. Its links are those it writes.
 
 A file that breaks a rule of its format is refused as a whole. The graph then has `modelRefusal` and is otherwise complete:
 
@@ -566,7 +611,7 @@ Each entry names a job and the libraries present at head that do it. Only jobs d
 
 A **module** here is a package right below the root of a language's tree (`action` below `com.btlr`, `views` below `frontend`, `extract` below `crate`); the classes declared in the root itself form a module named after the root. Two modules of the same name in two languages are told apart by the last part of their root (`btlr.auth`, `frontend.auth`). Module A depends on module B when a class of A links to a class of B (any `depends` link); the `requests` links between languages are left out. "At base" counts the links that are not `added`, "at head" those that are not `removed`.
 
-What concerns the model comes first in every graph: `modelRefused` (the file is refused, with the reasons as evidence), `modelCodeMissing` (code references that lead nowhere at head, whether the branch broke them or not) and `invariantWithoutTest` (invariants without `statedBy`; in a comparison, only those the branch adds or changes). They have an `element` in place of `class` and `path`: the id of the element of the model.
+What concerns the model comes first in every graph: `modelRefused` (the model file is refused, with the reasons as evidence), `modelUnclassified` (the `modelFaults`, all of them as evidence, each with its file and line), `modelCodeMissing` (code and test references that lead nowhere at head, whether the branch broke them or not) and `invariantWithoutTest` (invariants without `statedBy`; in a comparison, only those the branch adds or changes). The last two have an `element` in place of `class` and `path`: the id of the element of the model.
 
 A comparison then gets what the branch changes, in this order:
 

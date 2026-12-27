@@ -9,14 +9,14 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
-use self::functional_model::{compare_model_files, FunctionalModelComparison};
+use self::functional_model::{compare_stated_models, FunctionalModelComparison};
 use self::libraries::{library_links, library_nodes};
 use self::links::class_links;
 use self::packages::{class_nodes, package_tree};
 pub use self::sources::{keep_sources, SourceMode};
 use crate::extract::Snapshot;
 use crate::hosting::git::LineCounts;
-use crate::model::{Link, ModelRefusal, Node};
+use crate::model::{Link, ModelFault, ModelRefusal, Node};
 use std::collections::HashMap;
 
 /// The nodes and links of the comparison, ready to go into a graph file.
@@ -26,6 +26,8 @@ pub struct Comparison {
     pub links: Vec<Link>,
     /// Why the model file is refused, when it is.
     pub model_refusal: Option<ModelRefusal>,
+    /// What the reader of the TLA+ model does not classify at head.
+    pub model_faults: Vec<ModelFault>,
 }
 
 /// Compares `base` with `head`. `numstat` gives the changed line counts per file path.
@@ -44,12 +46,13 @@ pub fn compare(
     let mut links = class_links(base, head);
     links.extend(library_links(base, head));
     let functional_model: FunctionalModelComparison =
-        compare_model_files(&base.model_file, &head.model_file);
+        compare_stated_models(&base.stated_model, &head.stated_model);
     nodes.extend(functional_model.nodes);
     links.extend(functional_model.links);
     Comparison {
         nodes,
         links,
         model_refusal: functional_model.refusal,
+        model_faults: functional_model.faults,
     }
 }

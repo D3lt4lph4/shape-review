@@ -2,7 +2,7 @@
 //! files they come from.
 
 use crate::extract::contract::{Language, MethodDecl, ParsedFile};
-use crate::extract::model_file::ModelFile;
+use crate::extract::functional_model::StatedModel;
 use crate::model::{ClassType, Field, Relation};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,5 +70,5 @@ pub struct Snapshot {
     /// a library it uses (see [`libraries`](super::libraries)).
     pub uses: BTreeSet<(String, String)>,
     /// The functional model the repository states, if it states one.
-    pub model_file: ModelFile,
+    pub stated_model: StatedModel,
 }

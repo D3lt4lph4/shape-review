@@ -7,14 +7,15 @@ mod functional_model;
 mod language;
 
 pub use self::functional_model::{
-    Action, Assumption, CodeMatch, CodeReference, Invariant, Model, ModelElement, ModelRefusal,
-    RefusedCommit, StateFunction, TestReference, Variable,
+    Action, Assumption, CodeMatch, CodeReference, Cover, Invariant, Model, ModelElement,
+    ModelFault, ModelFaultKind, ModelRefusal, Part, PartField, RefusedCommit, StateFunction,
+    TestReference, TlaPlace, Variable,
 };
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -100,6 +101,7 @@ pub enum Node {
     },
     Model(Model),
     Variable(Variable),
+    Part(Part),
     Action(Action),
     #[serde(rename = "stateFunction")]
     StateFunction(StateFunction),
@@ -114,6 +116,7 @@ impl Node {
             Node::Package { id, .. } | Node::Class { id, .. } | Node::Library { id, .. } => id,
             Node::Model(model) => &model.id,
             Node::Variable(variable) => &variable.element.id,
+            Node::Part(part) => &part.element.id,
             Node::Action(action) => &action.element.id,
             Node::StateFunction(state_function) => &state_function.element.id,
             Node::Invariant(invariant) => &invariant.element.id,
@@ -129,6 +132,7 @@ impl Node {
             }
             Node::Model(model) => &model.name,
             Node::Variable(variable) => &variable.element.name,
+            Node::Part(part) => &part.element.name,
             Node::Action(action) => &action.element.name,
             Node::StateFunction(state_function) => &state_function.element.name,
             Node::Invariant(invariant) => &invariant.element.name,
@@ -144,6 +148,7 @@ impl Node {
             | Node::Library { status, .. } => *status,
             Node::Model(model) => model.status,
             Node::Variable(variable) => variable.element.status,
+            Node::Part(part) => part.element.status,
             Node::Action(action) => action.element.status,
             Node::StateFunction(state_function) => state_function.element.status,
             Node::Invariant(invariant) => invariant.element.status,
@@ -159,6 +164,7 @@ impl Node {
             | Node::Library { status, .. } => status,
             Node::Model(model) => &mut model.status,
             Node::Variable(variable) => &mut variable.element.status,
+            Node::Part(part) => &mut part.element.status,
             Node::Action(action) => &mut action.element.status,
             Node::StateFunction(state_function) => &mut state_function.element.status,
             Node::Invariant(invariant) => &mut invariant.element.status,
@@ -168,13 +174,30 @@ impl Node {
         self
     }
 
-    /// Where the model file says a variable, an action or a state function is in the code; empty
-    /// for every other kind of node.
+    /// The same node without its place in the TLA+ files, which moves when a line is added above it.
+    pub fn without_place(mut self) -> Node {
+        let place: &mut Option<TlaPlace> = match &mut self {
+            Node::Package { .. } | Node::Class { .. } | Node::Library { .. } => return self,
+            Node::Model(model) => &mut model.place,
+            Node::Variable(variable) => &mut variable.element.place,
+            Node::Part(part) => &mut part.element.place,
+            Node::Action(action) => &mut action.element.place,
+            Node::StateFunction(state_function) => &mut state_function.element.place,
+            Node::Invariant(invariant) => &mut invariant.element.place,
+            Node::Assumption(assumption) => &mut assumption.place,
+        };
+        *place = None;
+        self
+    }
+
+    /// Where the model says one of its elements is in the code; empty for a node of the code.
     pub fn code_references(&self) -> &[CodeReference] {
         match self {
             Node::Variable(variable) => &variable.code,
+            Node::Part(part) => &part.code,
             Node::Action(action) => &action.code,
             Node::StateFunction(state_function) => &state_function.code,
+            Node::Invariant(invariant) => &invariant.code,
             _ => &[],
         }
     }
@@ -189,15 +212,17 @@ pub enum LinkKind {
     Uses,
     /// An action changes a variable.
     Changes,
-    /// A state function reads a variable.
+    /// An action, a state function or an invariant reads a variable.
     Reads,
-    /// An invariant is built from a state function.
+    /// A variable or a part holds a part.
+    Holds,
+    /// An invariant or a state function is built from a state function.
     #[serde(rename = "builtFrom")]
     BuiltFrom,
     /// An invariant is kept by an action.
     #[serde(rename = "keptBy")]
     KeptBy,
-    /// A variable, an action or a state function is implemented by a class.
+    /// An element of the model is implemented by a class.
     #[serde(rename = "implementedBy")]
     ImplementedBy,
 }
@@ -531,7 +556,9 @@ pub enum FindingKind {
     Heaviest,
     /// A model file that breaks a rule of its format.
     ModelRefused,
-    /// Code that the model file names and that does not exist.
+    /// Parts of the TLA+ model that its reader does not classify.
+    ModelUnclassified,
+    /// Code or tests that the model names and that do not exist.
     ModelCodeMissing,
     /// Invariants that no test states.
     InvariantWithoutTest,
@@ -548,7 +575,7 @@ pub struct Spot {
     /// included; empty when no entry point reaches it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<String>,
-    /// The id of a variable, an action, a state function or an invariant.
+    /// The id of an element of the functional model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub element: Option<String>,
 }
@@ -598,6 +625,9 @@ pub struct Graph {
         skip_serializing_if = "Option::is_none"
     )]
     pub model_refusal: Option<ModelRefusal>,
+    /// What the reader of the TLA+ model does not classify at head.
+    #[serde(rename = "modelFaults", default, skip_serializing_if = "Vec::is_empty")]
+    pub model_faults: Vec<ModelFault>,
 }
 
 /// One project of the repository: the classes of one language below one folder, such as a Java

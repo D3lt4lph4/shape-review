@@ -18,7 +18,7 @@ pub use self::rules::{AssemblyRules, Declared};
 pub use self::snapshot::{CallTarget, ClassInfo, LinkInfo, Snapshot, Unit};
 use crate::extract::assemble::roles::{ClassRoles, MemberKinds};
 use crate::extract::contract::TypeDecl;
-use crate::extract::model_file::ModelFile;
+use crate::extract::functional_model::StatedModel;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Builds the snapshot from the parsed files of one language: one class per top-level type,
@@ -104,7 +104,7 @@ pub fn assemble(
         links,
         externals,
         uses: BTreeSet::new(),
-        model_file: ModelFile::Absent,
+        stated_model: StatedModel::Absent,
     }
 }
 

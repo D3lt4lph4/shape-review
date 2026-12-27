@@ -1,50 +1,57 @@
 //! The functional model of a comparison: every element of either commit, with its status.
 
-use crate::extract::model_file::{FunctionalModel, ModelFile};
-use crate::model::{Link, ModelRefusal, Node, RefusedCommit, Status};
+use crate::extract::functional_model::{FunctionalModel, StatedModel};
+use crate::model::{Link, ModelFault, ModelRefusal, Node, RefusedCommit, Status};
 
-/// The part of a comparison that comes from the model files of the two commits.
+/// The part of a comparison that comes from the models the two commits state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct FunctionalModelComparison {
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
     pub refusal: Option<ModelRefusal>,
+    /// Those of the head, whichever commit brought them.
+    pub faults: Vec<ModelFault>,
 }
 
-/// Compares the model files of two commits. A refused file cannot be compared: refused at head,
+/// Compares the models of two commits. A refused model file cannot be compared: refused at head,
 /// the graph holds no model; refused at base, it holds the model of the head with nothing marked.
-pub(super) fn compare_model_files(base: &ModelFile, head: &ModelFile) -> FunctionalModelComparison {
+pub(super) fn compare_stated_models(
+    base: &StatedModel,
+    head: &StatedModel,
+) -> FunctionalModelComparison {
     let no_model: FunctionalModel = FunctionalModel::default();
-    let refused_at = |commit: RefusedCommit, reasons: &[String]| {
+    let refused_at = |commit: RefusedCommit, reasons: &[String]| -> Option<ModelRefusal> {
         Some(ModelRefusal {
             commit,
             reasons: reasons.to_vec(),
         })
     };
     match (base, head) {
-        (_, ModelFile::Refused(reasons)) => FunctionalModelComparison {
+        (_, StatedModel::Refused(reasons)) => FunctionalModelComparison {
             refusal: refused_at(RefusedCommit::Head, reasons),
             ..FunctionalModelComparison::default()
         },
-        (ModelFile::Refused(reasons), ModelFile::Accepted(model)) => FunctionalModelComparison {
-            refusal: refused_at(RefusedCommit::Base, reasons),
-            ..compare_models(model, model)
-        },
-        (ModelFile::Accepted(base), ModelFile::Accepted(head)) => compare_models(base, head),
-        (ModelFile::Accepted(base), ModelFile::Absent) => compare_models(base, &no_model),
-        (ModelFile::Absent, ModelFile::Accepted(head)) => compare_models(&no_model, head),
-        (ModelFile::Absent | ModelFile::Refused(_), ModelFile::Absent) => {
+        (StatedModel::Refused(reasons), StatedModel::Accepted(model)) => {
+            FunctionalModelComparison {
+                refusal: refused_at(RefusedCommit::Base, reasons),
+                ..compare_models(model, model)
+            }
+        }
+        (StatedModel::Accepted(base), StatedModel::Accepted(head)) => compare_models(base, head),
+        (StatedModel::Accepted(base), StatedModel::Absent) => compare_models(base, &no_model),
+        (StatedModel::Absent, StatedModel::Accepted(head)) => compare_models(&no_model, head),
+        (StatedModel::Absent | StatedModel::Refused(_), StatedModel::Absent) => {
             FunctionalModelComparison::default()
         }
     }
 }
 
-/// What the model file says `node` changes, reads, is built from, is kept by or is implemented by.
+/// What the model says `node` changes, reads, holds, is built from, is kept by or is implemented by.
 fn links_of<'a>(model: &'a FunctionalModel, node: &Node) -> Vec<&'a Link> {
     model
         .links
         .iter()
-        .filter(|link| link.from == node.id())
+        .filter(|link: &&Link| link.from == node.id())
         .collect()
 }
 
@@ -52,11 +59,15 @@ fn links_of<'a>(model: &'a FunctionalModel, node: &Node) -> Vec<&'a Link> {
 fn compare_models(base: &FunctionalModel, head: &FunctionalModel) -> FunctionalModelComparison {
     let mut nodes: Vec<Node> = Vec::new();
     for node in &head.nodes {
-        let node_at_base: Option<&Node> = base.nodes.iter().find(|other| other.id() == node.id());
+        let node_at_base: Option<&Node> = base
+            .nodes
+            .iter()
+            .find(|other: &&Node| other.id() == node.id());
         let status: Status = match node_at_base {
             None => Status::Added,
             Some(node_at_base)
-                if node_at_base == node && links_of(base, node) == links_of(head, node) =>
+                if node_at_base.clone().without_place() == node.clone().without_place()
+                    && links_of(base, node) == links_of(head, node) =>
             {
                 Status::Unchanged
             }
@@ -65,7 +76,11 @@ fn compare_models(base: &FunctionalModel, head: &FunctionalModel) -> FunctionalM
         nodes.push(node.clone().with_status(status));
     }
     for node in &base.nodes {
-        if !head.nodes.iter().any(|other| other.id() == node.id()) {
+        if !head
+            .nodes
+            .iter()
+            .any(|other: &Node| other.id() == node.id())
+        {
             nodes.push(node.clone().with_status(Status::Removed));
         }
     }
@@ -94,5 +109,6 @@ fn compare_models(base: &FunctionalModel, head: &FunctionalModel) -> FunctionalM
         nodes,
         links,
         refusal: None,
+        faults: head.faults.clone(),
     }
 }

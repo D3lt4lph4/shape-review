@@ -6,7 +6,7 @@
 pub mod test_db;
 
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Runs a git command in `dir` and fails the test if it does not succeed.
@@ -137,4 +137,53 @@ pub fn files_holding(dir: &Path, needle: &str) -> Vec<std::path::PathBuf> {
 pub fn read_json(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("graph file exists"))
         .expect("graph file is JSON")
+}
+
+/// Commits everything in the folder of `repo`.
+pub fn commit(repo: &Path) {
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "a commit"]);
+}
+
+/// The graph of the last commit.
+pub fn snapshot(folder: &TempDir, repo: &Path) -> Value {
+    let graph_file: PathBuf = folder.path().join("snapshot.json");
+    run_shape(&[
+        "snapshot",
+        "--repo",
+        repo.to_str().expect("utf-8 path"),
+        "--rev",
+        "HEAD",
+        "--out",
+        graph_file.to_str().expect("utf-8 path"),
+    ]);
+    read_json(&graph_file)
+}
+
+/// Commits what is in the folder on a branch, and compares the branch with `main`.
+pub fn diff_of_new_commit(folder: &TempDir, repo: &Path) -> Value {
+    git(repo, &["checkout", "-q", "-b", "feature"]);
+    commit(repo);
+    let graph_file: PathBuf = folder.path().join("diff.json");
+    run_shape(&[
+        "diff",
+        "--repo",
+        repo.to_str().expect("utf-8 path"),
+        "--base",
+        "main",
+        "--head",
+        "feature",
+        "--out",
+        graph_file.to_str().expect("utf-8 path"),
+    ]);
+    read_json(&graph_file)
+}
+
+/// The first finding of a kind.
+pub fn finding<'a>(graph: &'a Value, kind: &str) -> Option<&'a Value> {
+    graph["findings"]
+        .as_array()
+        .expect("findings is an array")
+        .iter()
+        .find(|finding| finding["kind"] == kind)
 }

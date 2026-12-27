@@ -1,5 +1,6 @@
 //! The model file as it is written: one type per table, with the keys of format 1 and no other.
 
+use crate::extract::functional_model::element_kind::ElementKind;
 use crate::model::LinkKind;
 use serde::Deserialize;
 
@@ -79,37 +80,6 @@ pub(super) struct InvariantDeclaration {
 pub(super) struct AssumptionDeclaration {
     pub model: String,
     pub sentence: String,
-}
-
-/// The kinds of element that have a name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ElementKind {
-    Variable,
-    Action,
-    StateFunction,
-    Invariant,
-}
-
-impl ElementKind {
-    /// The kind in a sentence, with its article.
-    pub fn with_article(self) -> &'static str {
-        match self {
-            ElementKind::Variable => "a variable",
-            ElementKind::Action => "an action",
-            ElementKind::StateFunction => "a state function",
-            ElementKind::Invariant => "an invariant",
-        }
-    }
-
-    /// What the id of such an element starts with.
-    pub fn id_prefix(self) -> &'static str {
-        match self {
-            ElementKind::Variable => "variable",
-            ElementKind::Action => "action",
-            ElementKind::StateFunction => "stateFunction",
-            ElementKind::Invariant => "invariant",
-        }
-    }
 }
 
 /// A key by which an element names other elements of its model.

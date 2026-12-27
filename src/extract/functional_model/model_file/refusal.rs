@@ -1,7 +1,8 @@
 //! Why a model file whose keys are right is still refused: a name that stands for nothing, for
 //! something of another kind, or for two things.
 
-use super::declaration::{ElementKind, ModelFileDeclaration, NamedElement, NamingKey};
+use super::declaration::{ModelFileDeclaration, NamedElement, NamingKey};
+use crate::extract::functional_model::element_kind::ElementKind;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -97,6 +97,7 @@ fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
         findings: vec![],
         projects: vec![],
         model_refusal: None,
+        model_faults: vec![],
     };
     crate::graph::stacks::annotate(&mut g);
     g

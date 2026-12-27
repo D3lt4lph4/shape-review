@@ -58,6 +58,7 @@ pub fn diff_graph(
         findings: vec![],
         projects: vec![],
         model_refusal: comparison.model_refusal,
+        model_faults: comparison.model_faults,
     };
     passes::run(&mut graph);
     Ok(graph)
@@ -88,6 +89,7 @@ pub fn snapshot_graph(
         findings: vec![],
         projects: vec![],
         model_refusal: comparison.model_refusal,
+        model_faults: comparison.model_faults,
     };
     passes::run(&mut graph);
     Ok(graph)

@@ -3,19 +3,20 @@
 //! links of the graph; a file that breaks a rule of the format is refused as a whole, with every
 //! reason.
 
-mod code_reference;
 mod declaration;
 mod refusal;
 #[cfg(test)]
 mod tests;
 
-use self::code_reference::CodeAtCommit;
-use self::declaration::{ElementKind, ModelFileDeclaration, NamedElement};
-use crate::extract::Snapshot;
+use self::declaration::{ModelFileDeclaration, NamedElement};
+use super::code_reference::CodeAtCommit;
+use super::element_kind::{assumption_id, element_id, model_id, ElementKind};
+use super::model_links::ModelLinks;
+use super::{FunctionalModel, StatedModel};
 use crate::hosting::git::{self, TreeEntry};
 use crate::model::{
-    Action, Assumption, CodeReference, Invariant, Link, LinkKind, Model, ModelElement, Node,
-    StateFunction, Status, Variable,
+    Action, Assumption, CodeReference, Invariant, Model, ModelElement, Node, StateFunction, Status,
+    TestReference, Variable,
 };
 use anyhow::Result;
 use std::path::Path;
@@ -26,35 +27,15 @@ pub const MODEL_FILE_PATH: &str = "model/model.toml";
 /// The only format of the model file there is.
 const MODEL_FILE_FORMAT: i64 = 1;
 
-/// What one commit says of its functional model.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum ModelFile {
-    /// The commit has no model file.
-    #[default]
-    Absent,
-    /// The file breaks these rules of its format.
-    Refused(Vec<String>),
-    Accepted(FunctionalModel),
-}
-
-/// The elements of the models of one commit and the links between them and to the classes that
-/// implement them. Nothing is compared yet: every status is `unchanged`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct FunctionalModel {
-    pub nodes: Vec<Node>,
-    pub links: Vec<Link>,
-}
-
-/// Reads the model file among `files`, the files of the commit whose code is `snapshot`.
-pub fn read(repo: &Path, files: &[TreeEntry], snapshot: &Snapshot) -> Result<ModelFile> {
+/// Reads the model file among `files`, the files of the commit whose code is `code`.
+pub(super) fn read(repo: &Path, files: &[TreeEntry], code: &CodeAtCommit) -> Result<StatedModel> {
     let Some(file) = files.iter().find(|file| file.path == MODEL_FILE_PATH) else {
-        return Ok(ModelFile::Absent);
+        return Ok(StatedModel::Absent);
     };
     let text: String = git::read_blob(repo, &file.blob)?;
-    let code: CodeAtCommit = CodeAtCommit::new(repo, files, snapshot);
     match parse(&text) {
-        Ok(declaration) => Ok(ModelFile::Accepted(functional_model(&declaration, &code)?)),
-        Err(reasons) => Ok(ModelFile::Refused(reasons)),
+        Ok(declaration) => Ok(StatedModel::Accepted(functional_model(&declaration, code)?)),
+        Err(reasons) => Ok(StatedModel::Refused(reasons)),
     }
 }
 
@@ -93,21 +74,16 @@ fn reason(text: &str, error: &toml::de::Error) -> String {
     }
 }
 
-fn model_id(model_name: &str) -> String {
-    format!("model:{model_name}")
-}
-
-fn element_id(kind: ElementKind, model_name: &str, name: &str) -> String {
-    format!("{}:{model_name}/{name}", kind.id_prefix())
-}
-
 fn model_element(kind: ElementKind, model_name: &str, name: &str, sentence: &str) -> ModelElement {
     ModelElement {
         id: element_id(kind, model_name, name),
         name: name.to_string(),
         status: Status::Unchanged,
-        model: model_id(model_name),
+        models: vec![model_id(model_name)],
         sentence: sentence.to_string(),
+        cover: None,
+        definition: None,
+        place: None,
     }
 }
 
@@ -117,9 +93,13 @@ fn functional_model(
     code: &CodeAtCommit,
 ) -> Result<FunctionalModel> {
     let nodes: Vec<Node> = nodes(declaration, code)?;
-    let mut links: Vec<Link> = links_between_elements(&declaration.named_elements());
-    links.extend(links_to_code(&nodes));
-    Ok(FunctionalModel { nodes, links })
+    let mut links: ModelLinks = links_between_elements(&declaration.named_elements());
+    links.add_links_to_code(&nodes);
+    Ok(FunctionalModel {
+        nodes,
+        links: links.into_links(),
+        faults: vec![],
+    })
 }
 
 fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<Node>> {
@@ -136,6 +116,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             name: model.name.clone(),
             status: Status::Unchanged,
             sentence: model.sentence.clone(),
+            place: None,
         }));
     }
     for variable in &declaration.variables {
@@ -184,28 +165,29 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 .stated_by
                 .iter()
                 .map(|reference| code.test_reference(reference))
-                .collect(),
+                .collect::<Result<Vec<TestReference>>>()?,
+            code: vec![],
             tla: invariant.tla.clone(),
         }));
     }
     for assumption in &declaration.assumptions {
         nodes.push(Node::Assumption(Assumption {
-            id: format!("assumption:{}/{}", assumption.model, assumption.sentence),
+            id: assumption_id(&assumption.model, &assumption.sentence),
             status: Status::Unchanged,
-            model: model_id(&assumption.model),
+            models: vec![model_id(&assumption.model)],
             sentence: assumption.sentence.clone(),
+            place: None,
         }));
     }
     Ok(nodes)
 }
 
-fn links_between_elements(named_elements: &[NamedElement]) -> Vec<Link> {
-    let mut links: Vec<Link> = Vec::new();
+fn links_between_elements(named_elements: &[NamedElement]) -> ModelLinks {
+    let mut links: ModelLinks = ModelLinks::default();
     for element in named_elements {
         for (key, names) in &element.named_elements {
             for name in *names {
-                add_link(
-                    &mut links,
+                links.add(
                     element_id(element.kind, element.model, element.name),
                     element_id(key.named_kind(), element.model, name),
                     key.link_kind(),
@@ -214,37 +196,4 @@ fn links_between_elements(named_elements: &[NamedElement]) -> Vec<Link> {
         }
     }
     links
-}
-
-fn links_to_code(nodes: &[Node]) -> Vec<Link> {
-    let mut links: Vec<Link> = Vec::new();
-    for node in nodes {
-        for reference in node.code_references() {
-            for class_id in &reference.classes {
-                add_link(
-                    &mut links,
-                    node.id().to_string(),
-                    class_id.clone(),
-                    LinkKind::ImplementedBy,
-                );
-            }
-        }
-    }
-    links
-}
-
-/// Adds a link unless it is there already: a name may be written twice, and two references may
-/// lead to one class.
-fn add_link(links: &mut Vec<Link>, from: String, to: String, kind: LinkKind) {
-    let link: Link = Link {
-        from,
-        to,
-        kind,
-        relations: vec![],
-        calls: vec![],
-        status: Status::Unchanged,
-    };
-    if !links.contains(&link) {
-        links.push(link);
-    }
 }

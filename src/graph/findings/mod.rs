@@ -411,6 +411,7 @@ impl<'g> View<'g> {
     fn functional_model(&self) -> Vec<Finding> {
         self.refused_model_file()
             .into_iter()
+            .chain(self.unclassified_model())
             .chain(self.missing_code())
             .chain(self.invariants_without_test())
             .collect()

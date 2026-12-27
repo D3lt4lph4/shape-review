@@ -36,6 +36,8 @@
   .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
+  .mv-part { padding: 4px 0; } .mv-part summary { cursor: pointer; font-weight: 600; color: var(--status, var(--text)); } .mv-part summary small { margin-left: 6px; font: 400 12px var(--mono); color: var(--muted); }
+  .mv-part ul { padding: 2px 0 4px 14px; } .mv-part p { padding-left: 14px; color: var(--muted); } .mv-part li { padding: 2px 0; }
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
@@ -47,12 +49,13 @@
 // mockups/model-layout.mjs), and a page saved as one file carries it inlined.
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
-  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
-  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
+  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
+  var LinkKind = Object.freeze({ KeptBy: 'keptBy', Holds: 'holds' });
   var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
   var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
-  var KIND_NAMES = { action: 'action', variable: 'variable', stateFunction: 'state function', invariant: 'invariant' };
+  var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
+  var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   // Below this scale the names are too small to read: the drawing scrolls sideways instead.
   var SMALLEST_SCALE = 0.8;
@@ -61,7 +64,8 @@
 
   function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
   function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
-  function nodesOf(modelId, kind) { return graph.nodes.filter(function (node) { return node.model === modelId && node.kind === kind; }); }
+  // Those that several models share are shown once, with the first of them.
+  function nodesOf(modelId, kind) { return graph.nodes.filter(function (node) { return node.kind === kind && node.models[0] === modelId; }); }
 
   // ---- drawing ----------------------------------------------------------------------------
   function start(newGraph, givenLayout) {
@@ -75,7 +79,7 @@
     if (window.RV_DATA) { add(modelsHost, 'p', 'mv-none', 'This file holds no drawing of the model.'); return; }
     var graphAsked = graph, message = add(modelsHost, 'p', 'mv-none', 'Laying out the model…');
     // The worker needs the models alone, not the code.
-    var modelNodes = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model || node.model; });
+    var modelNodes = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model || node.models; });
     var modelNodeIds = {}; modelNodes.forEach(function (node) { modelNodeIds[node.id] = true; });
     var modelLinks = graph.links.filter(function (link) { return modelNodeIds[link.from] && modelNodeIds[link.to]; });
     RV.layOutModels(JSON.stringify({ nodes: modelNodes, links: modelLinks })).then(
@@ -142,6 +146,11 @@
   function select(id) {
     clearSelection(); selectedId = id; pane.classList.add('has-selection');
     var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
+    if (drawn) highlight(drawn, id);
+    describe(nodesById[id]);
+  }
+  // A part has no box of its own: a finding may still lead to it.
+  function highlight(drawn, id) {
     drawn.boxes[id].classList.add('selected', 'related');
     drawn.links.forEach(function (link) {
       if (link.from !== id && link.to !== id) return;
@@ -149,11 +158,10 @@
       drawn.svg.appendChild(link.line); link.line.classList.add('related'); drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
     });
     graph.links.forEach(function (link) {
-      if (link.kind !== LinkKind.KeptBy || (link.from !== id && link.to !== id)) return;
+      if ((link.from !== id && link.to !== id) || !drawn.boxes[link.from] || !drawn.boxes[link.to]) return;
       drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
-      drawn.keptLinks.push(drawKeptLink(drawn, link));
+      if (link.kind === LinkKind.KeptBy) drawn.keptLinks.push(drawKeptLink(drawn, link));
     });
-    describe(nodesById[id]);
   }
   // From the action to the invariant it keeps, in a curve over the columns between them.
   function drawKeptLink(drawn, link) {
@@ -174,12 +182,38 @@
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = add(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
     var title = add(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
-    add(title, 'small', element.status, KIND_NAMES[element.kind] + (status ? ' · ' + status : ''));
+    add(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
     add(sheet, 'p', '', element.sentence);
+    if (element.models.length > 1) { add(sheet, 'h3', '', 'Models'); add(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
+    if (element.kind === NodeKind.Variable) describeParts(element);
+    if (element.kind === NodeKind.Part) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
     if (element.code) describeCode(element.code);
     if (element.statedBy) describeTests(element);
+    describeTlaPlace(element);
     pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
+  }
+  // The parts a variable holds, each followed by the parts it holds itself, and each once.
+  function describeParts(variable) {
+    var parts = partsHeldBy(variable.id, []); if (!parts.length) return;
+    add(sheet, 'h3', '', 'Parts');
+    parts.forEach(function (part) {
+      var details = add(sheet, 'details', 'mv-part ' + part.status), summary = add(details, 'summary', '', part.name);
+      add(summary, 'small', '', COVER_NAMES[part.cover]);
+      if (part.sentence) add(details, 'p', '', part.sentence);
+      addFields(details, part);
+    });
+  }
+  function addFields(parent, part) {
+    var list = add(parent, 'ul'); part.fields.forEach(function (field) { add(add(list, 'li', '', field.name), 'small', '', ' ' + field.set); });
+  }
+  function partsHeldBy(id, found) {
+    graph.links.forEach(function (link) {
+      if (link.kind !== LinkKind.Holds || link.from !== id || link.status === Status.Removed) return;
+      var part = nodesById[link.to]; if (found.indexOf(part) >= 0) return;
+      found.push(part); partsHeldBy(part.id, found);
+    });
+    return found;
   }
   function describeCode(codeReferences) {
     if (!codeReferences.length) return;
@@ -191,8 +225,12 @@
         add(line, 'span', '', codeReference.reference);
         classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
       }
-      if (codeReference.match === CodeMatch.NoItem || codeReference.match === CodeMatch.NoFile) add(line, 'span', 'mv-missing', codeReference.match === CodeMatch.NoFile ? ' no such file' : ' not in this file');
+      addWhatIsMissing(line, codeReference.match);
     });
+  }
+  function addWhatIsMissing(line, match) {
+    if (match === CodeMatch.NoFile) add(line, 'span', 'mv-missing', ' no such file');
+    if (match === CodeMatch.NoItem) add(line, 'span', 'mv-missing', ' not in this file');
   }
   function addClassButton(parent, classId, text) {
     var classNode = nodesById[classId], button = add(parent, 'button', classNode.status, text);
@@ -203,9 +241,12 @@
     if (!invariant.statedBy.length) add(sheet, 'p', 'mv-missing', 'No test states this.');
     else {
       add(sheet, 'h3', '', 'Stated by'); var list = add(sheet, 'ul');
-      invariant.statedBy.forEach(function (testReference) { var line = add(list, 'li', '', testReference.reference); if (!testReference.fileExists) add(line, 'span', 'mv-missing', ' no such file'); });
+      invariant.statedBy.forEach(function (testReference) { var line = add(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
     }
-    if (invariant.tla) { add(sheet, 'h3', '', 'TLA+'); add(add(sheet, 'ul'), 'li', '', invariant.tla); }
+  }
+  function describeTlaPlace(element) {
+    var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
+    add(sheet, 'h3', '', 'TLA+'); add(add(sheet, 'ul'), 'li', '', written);
   }
 
   RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };

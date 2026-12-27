@@ -98,7 +98,7 @@ fn a_java_and_vue_repository_makes_one_graph_with_two_trees() {
         "snapshot", "--repo", repo_arg, "--rev", "main", "--out", snap_arg, "--roles", missing,
     ]);
     let snap = read_json(&snap_out);
-    assert_eq!(snap["version"], 5);
+    assert_eq!(snap["version"], 6);
     assert_eq!(
         ids(&snap, "class"),
         [

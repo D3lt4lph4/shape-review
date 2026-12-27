@@ -1,5 +1,6 @@
-//! The functional model of a repository, as its own file (`model/model.toml`) states it: what the
-//! system keeps, the actions that change it, what is computed from it and what must always hold.
+//! The functional model of a repository, as its TLA+ files state it (or, without them, the file
+//! `model/model.toml`): what the system keeps, the parts of what it keeps, the actions that change it,
+//! what is computed from it and what must always hold.
 //! Each of these is a node of the graph, described in `docs/graph-format.md`, "The model".
 
 use super::Status;
@@ -13,17 +14,49 @@ pub struct Model {
     pub name: String,
     pub status: Status,
     pub sentence: String,
+    /// Where the TLA+ module starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<TlaPlace>,
 }
 
-/// What a variable, an action, a state function and an invariant all have.
+/// A line of a file of the TLA+ model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TlaPlace {
+    /// The path from the root of the repository.
+    pub file: String,
+    pub line: usize,
+}
+
+/// How far an element of the model is verified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Cover {
+    /// TLC checks it: it is an invariant that a `.cfg` file runs, something such an invariant is
+    /// built from, or an action of a model that is checked.
+    Checked,
+    /// A test states it, or states an invariant built from it.
+    Tested,
+    /// Neither.
+    Declared,
+}
+
+/// What a variable, a part, an action, a state function and an invariant all have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelElement {
     pub id: String,
     pub name: String,
     pub status: Status,
-    /// The id of the [`Model`] it belongs to.
-    pub model: String,
+    /// The ids of the models it belongs to: several for a definition that models share.
+    pub models: Vec<String>,
     pub sentence: String,
+    /// Absent when the model is not written in TLA+, as are the two below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
+    /// The body of its TLA+ definition without its comments; absent also when it has no body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<TlaPlace>,
 }
 
 /// Something the system keeps.
@@ -32,6 +65,22 @@ pub struct Variable {
     #[serde(flatten)]
     pub element: ModelElement,
     pub code: Vec<CodeReference>,
+}
+
+/// What a variable is made of: a set of records with these fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    #[serde(flatten)]
+    pub element: ModelElement,
+    pub fields: Vec<PartField>,
+    pub code: Vec<CodeReference>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartField {
+    pub name: String,
+    /// The set its values are from, as the TLA+ file writes it.
+    pub set: String,
 }
 
 /// One of the only ways the variables change.
@@ -61,6 +110,8 @@ pub struct Invariant {
     /// The tests that state it; empty when none does.
     #[serde(rename = "statedBy")]
     pub stated_by: Vec<TestReference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code: Vec<CodeReference>,
     /// The TLA+ file and operator that state the same thing, as the model file writes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tla: Option<String>,
@@ -71,15 +122,17 @@ pub struct Invariant {
 pub struct Assumption {
     pub id: String,
     pub status: Status,
-    /// The id of the [`Model`] it belongs to.
-    pub model: String,
+    /// The ids of the models it belongs to.
+    pub models: Vec<String>,
     pub sentence: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<TlaPlace>,
 }
 
-/// Where the model file says an element is in the code, and what is there at the commit.
+/// Where the model says an element is in the code, and what is there at the commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CodeReference {
-    /// As written in the model file: `path::Item`, or `path` for a whole file.
+    /// As the model writes it: `path::Item`, or `path` for a whole file.
     pub reference: String,
     #[serde(rename = "match")]
     pub code_match: CodeMatch,
@@ -89,7 +142,7 @@ pub struct CodeReference {
     pub classes: Vec<String>,
 }
 
-/// What a code reference leads to at the commit its model file is in.
+/// What a reference leads to at the commit its model is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CodeMatch {
@@ -113,16 +166,61 @@ impl CodeMatch {
     pub fn exists(self) -> bool {
         !matches!(self, CodeMatch::NoItem | CodeMatch::NoFile)
     }
+
+    /// What is not there, for a reference that leads nowhere.
+    pub fn what_is_missing(self, reference: &str) -> String {
+        match (self, reference.split_once("::")) {
+            (CodeMatch::NoItem, Some((path, item_name))) => format!("no {item_name} in {path}"),
+            (_, Some((path, _))) => format!("no file {path}"),
+            (_, None) => format!("no file {reference}"),
+        }
+    }
 }
 
 /// A test that states an invariant. Tests are not nodes of the graph, so it is kept as written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TestReference {
-    /// As written in the model file: `path::test_name`.
+    /// As the model writes it: `path::test_name`.
     pub reference: String,
-    /// Whether the test's file exists at the commit.
-    #[serde(rename = "fileExists")]
-    pub file_exists: bool,
+    /// What is there at the commit: the file with the name of the test (`text`), the file alone or
+    /// nothing.
+    #[serde(rename = "match")]
+    pub test_match: CodeMatch,
+}
+
+/// Something of the TLA+ model that its reader does not classify, and reports instead of guessing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFault {
+    pub kind: ModelFaultKind,
+    pub text: String,
+    pub place: TlaPlace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelFaultKind {
+    /// A mark that does not exist, or that is not written as it must be.
+    UnknownMark,
+    /// A mark on something it says nothing of.
+    MisplacedMark,
+    /// A mark that names an element that does not exist, or one of another kind.
+    WrongNameInMark,
+    /// Code named above a definition that is not an element, and that does not exist.
+    MissingCode,
+    /// A name under `INVARIANTS` or `PROPERTIES` that no module defines.
+    UndefinedInvariant,
+    /// An alternative of `Next` that is not a named definition.
+    UnfollowedNext,
+    /// Two definitions of one name in the modules of one model.
+    NameDefinedTwice,
+    /// A definition that changes a variable and is not an alternative of `Next`.
+    ChangeOutsideNext,
+    /// A constant operator without the mark that says its kind.
+    ConstantWithoutKind,
+    /// A module that belongs to no model, or a configuration that belongs to no module.
+    NoModel,
+    /// Text that the reader does not read.
+    UnreadText,
 }
 
 /// Why the model file of a commit is refused. None of its elements is then in the graph.

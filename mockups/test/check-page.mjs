@@ -125,10 +125,14 @@ try {
         check(await run('document.documentElement.scrollWidth <= window.innerWidth'), 'nothing is wider than the screen');
         await shot('model-' + name);
         const said = async (element) => { await run('[].filter.call(document.querySelectorAll("#rv-md .mv-element"), function (e) { return e.dataset.element === ' + JSON.stringify(element.id) + '; })[0].click()'); return run('document.getElementById("mv-sheet").textContent'); };
-        const action = elements.find((e) => e.precondition), untested = elements.find((e) => e.statedBy && !e.statedBy.length), tested = elements.find((e) => e.statedBy && e.statedBy.length);
-        if (action) { const text = await said(action); check(text.includes(action.sentence) && text.includes(action.precondition), 'an action says its sentence and its precondition'); await shot('model-action-' + name); }
+        const action = elements.find((e) => e.precondition) || elements.find((e) => e.kind === 'action'), untested = elements.find((e) => e.statedBy && !e.statedBy.length), tested = elements.find((e) => e.statedBy && e.statedBy.length);
+        if (action) { const text = await said(action); check(text.includes(action.sentence) && text.includes(action.precondition || ''), 'an action says its sentence, and its precondition when it has one'); await shot('model-action-' + name); }
         if (untested) check((await said(untested)).includes('No test states this.'), 'an invariant without a test says so');
         if (tested) { check((await said(tested)).includes(tested.statedBy[0].reference), 'an invariant names the test that states it'); await shot('model-invariant-' + name); }
+        const covered = elements.find((e) => e.cover === 'checked');
+        if (covered) check((await said(covered)).includes('checked by TLC'), 'an element says how far it is verified');
+        const holding = graph.links.find((l) => l.kind === 'holds' && elements.some((e) => e.id === l.from));
+        if (holding) { const heldPart = graph.nodes.find((n) => n.id === holding.to); check((await said({ id: holding.from })).includes(heldPart.name), 'a variable shows its parts'); await shot('model-parts-' + name); }
         const implemented = elements.find((e) => (e.code || []).some((c) => (c.classes || []).length === 1));
         if (implemented) {
           await said(implemented); await run('document.querySelector("#mv-sheet li button").click()');

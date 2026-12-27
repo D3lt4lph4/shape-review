@@ -1,11 +1,13 @@
-//! Integration test: the model file of a small git repository, from the commits to the graph file
-//! that `shape` writes.
+//! Integration test: the model file (`model/model.toml`) of a small git repository, from the commits
+//! to the graph file that `shape` writes.
 
 mod common;
 
-use common::{git, link_status, node, read_json, run_shape, write, TempDir};
+use common::{
+    commit, diff_of_new_commit, finding, git, link_status, node, snapshot, write, TempDir,
+};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const TILL_CODE: &str = "/// The till.\npub struct Till { pub amount: u32 }\npub type Payment = u32;\npub const FLOAT: u32 = 50;\npub fn pay_in(till: &mut Till, payment: Payment) { till.amount += payment; }\n";
 
@@ -66,52 +68,6 @@ fn till_repository(folder: &TempDir, model_file: Option<&str>) -> PathBuf {
     repo
 }
 
-fn commit(repo: &Path) {
-    git(repo, &["add", "-A"]);
-    git(repo, &["commit", "-q", "-m", "a commit"]);
-}
-
-fn snapshot(folder: &TempDir, repo: &Path) -> Value {
-    let graph_file: PathBuf = folder.path().join("snapshot.json");
-    run_shape(&[
-        "snapshot",
-        "--repo",
-        repo.to_str().expect("utf-8 path"),
-        "--rev",
-        "HEAD",
-        "--out",
-        graph_file.to_str().expect("utf-8 path"),
-    ]);
-    read_json(&graph_file)
-}
-
-/// Commits what is in the folder on a branch, and compares the branch with `main`.
-fn diff_of_new_commit(folder: &TempDir, repo: &Path) -> Value {
-    git(repo, &["checkout", "-q", "-b", "feature"]);
-    commit(repo);
-    let graph_file: PathBuf = folder.path().join("diff.json");
-    run_shape(&[
-        "diff",
-        "--repo",
-        repo.to_str().expect("utf-8 path"),
-        "--base",
-        "main",
-        "--head",
-        "feature",
-        "--out",
-        graph_file.to_str().expect("utf-8 path"),
-    ]);
-    read_json(&graph_file)
-}
-
-fn finding<'a>(graph: &'a Value, kind: &str) -> Option<&'a Value> {
-    graph["findings"]
-        .as_array()
-        .expect("findings is an array")
-        .iter()
-        .find(|finding| finding["kind"] == kind)
-}
-
 fn has_model_nodes(graph: &Value) -> bool {
     graph["nodes"]
         .as_array()
@@ -139,7 +95,7 @@ fn every_element_of_the_model_file_is_a_node_linked_to_the_others() {
     assert_eq!(node(&graph, model_id)["kind"], "model");
     let action: &Value = node(&graph, "action:till/pay in");
     assert_eq!(action["kind"], "action");
-    assert_eq!(action["model"], model_id);
+    assert_eq!(action["models"][0], model_id);
     assert_eq!(action["precondition"], "The payment is above zero.");
     assert_eq!(
         node(&graph, "stateFunction:till/balance")["kind"],
@@ -237,18 +193,23 @@ fn code_that_does_not_exist_is_a_finding() {
 }
 
 #[test]
-fn an_invariant_says_whether_the_file_of_its_test_exists() {
+fn an_invariant_says_whether_its_test_exists() {
     let folder: TempDir = TempDir::new("model-tests");
     let repo: PathBuf = till_repository(&folder, Some(MODEL_FILE));
     let stated: Value = snapshot(&folder, &repo);
     let test_reference: &Value = &node(&stated, "invariant:till/never negative")["statedBy"][0];
-    assert_eq!(test_reference["fileExists"], true);
+    assert_eq!(test_reference["match"], "text");
     assert!(finding(&stated, "invariantWithoutTest").is_none());
 
     std::fs::remove_file(repo.join("tests/till.rs")).expect("removes the test");
     let graph: Value = diff_of_new_commit(&folder, &repo);
     let invariant: &Value = node(&graph, "invariant:till/never negative");
-    assert_eq!(invariant["statedBy"][0]["fileExists"], false);
+    assert_eq!(invariant["statedBy"][0]["match"], "noFile");
+    let missing: &Value = finding(&graph, "modelCodeMissing").expect("a finding");
+    assert_eq!(
+        missing["evidence"][0]["text"],
+        "never negative: no file tests/till.rs"
+    );
 }
 
 #[test]

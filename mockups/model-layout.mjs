@@ -3,8 +3,9 @@
 //   import { placeModels } from './model-layout.mjs'; const layout = await placeModels(graph);
 //
 // Four columns: the actions, the variables they change, the state functions that read them, the
-// invariants built from those. What keeps an invariant is left out: those links would cross the
-// whole drawing, and the page draws the ones of the invariant or the action selected.
+// invariants built from those. An element that several models share stands in the first of them.
+// Only the links from one column to the next are drawn. What keeps an invariant would cross the whole
+// drawing: the page draws those links for the invariant or the action selected.
 import ELK from 'elkjs';
 
 export const ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads', BuiltFrom: 'builtFrom', KeptBy: 'keptBy' });
@@ -27,6 +28,13 @@ function lineCount(name) {
     lettersOnLine = word.length % LETTERS_PER_LINE || LETTERS_PER_LINE;
   });
   return lines;
+}
+
+/** Whether a link goes from one column to the next, by the kinds of the element it leaves and of the one it reaches. */
+function isDrawn(link, fromKind, toKind) {
+  if (link.kind === ModelLinkKind.Reads) return fromKind === ElementKind.StateFunction;
+  if (link.kind === ModelLinkKind.BuiltFrom) return fromKind === ElementKind.Invariant && toKind === ElementKind.StateFunction;
+  return link.kind === ModelLinkKind.Changes;
 }
 
 /** The two ends of a link as it is drawn, from left to right: from what is read to what reads it. */
@@ -83,9 +91,9 @@ function routesBetween(leftBoxes, rightBoxes, links) {
 }
 
 async function placeModel(elk, model, graph) {
-  const elements = graph.nodes.filter((node) => node.model === model.id && COLUMN_KINDS.includes(node.kind));
-  const elementIds = new Set(elements.map((element) => element.id));
-  const drawnLinks = graph.links.filter((link) => elementIds.has(link.from) && elementIds.has(link.to) && link.kind !== ModelLinkKind.KeptBy);
+  const elements = graph.nodes.filter((node) => node.models && node.models[0] === model.id && COLUMN_KINDS.includes(node.kind));
+  const kindOf = Object.fromEntries(elements.map((element) => [element.id, element.kind]));
+  const drawnLinks = graph.links.filter((link) => kindOf[link.from] && kindOf[link.to] && isDrawn(link, kindOf[link.from], kindOf[link.to]));
   const placedModel = { id: model.id, w: 0, h: 0, columns: [], elements: {}, links: [] };
   if (!elements.length) return placedModel;
 
