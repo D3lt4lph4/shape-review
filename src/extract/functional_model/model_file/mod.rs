@@ -127,6 +127,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 &variable.name,
                 &variable.sentence,
             ),
+            held_parts: vec![],
             code: code_references(&variable.code)?,
         }));
     }

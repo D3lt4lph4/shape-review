@@ -1,8 +1,9 @@
 //! The nodes and links of the graph that the classified statements become.
 
-use super::body_names::sets_holding;
+use super::body_names::{sets_holding, HoldingSet};
 use super::classification::{fault_at, Classification, ClassifiedStatements};
 use super::cover::CoveredStatements;
+use super::held_names::{held_names, HeldName};
 use super::mark::{Mark, MarkKind};
 use super::module::{Definition, Module};
 use super::module_set::{Heading, ModuleSet, StatementId, StatementKind};
@@ -15,9 +16,9 @@ use crate::extract::functional_model::element_kind::{
 };
 use crate::extract::functional_model::model_links::ModelLinks;
 use crate::model::{
-    Action, Assumption, CodeReference, Invariant, LinkKind, Model, ModelElement, ModelFault,
-    ModelFaultKind, Node, Part, PartField, StateFunction, Status, TestReference, TlaPlace,
-    Variable,
+    Action, Assumption, CodeReference, HeldPart, Invariant, LinkKind, Model, ModelElement,
+    ModelFault, ModelFaultKind, Multiplicity, Node, Part, PartField, StateFunction, Status,
+    TestReference, TlaPlace, Variable,
 };
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -130,10 +131,14 @@ impl ModelElements<'_, '_> {
             .map(|mark: &Mark| self.code.code_reference(&mark.content))
             .collect::<Result<Vec<CodeReference>>>()?;
         Ok(match kind {
-            ElementKind::Variable => Node::Variable(Variable { element, code }),
+            ElementKind::Variable => Node::Variable(Variable {
+                element,
+                held_parts: self.parts_held_by_variable(id),
+                code,
+            }),
             ElementKind::Part => Node::Part(Part {
                 element,
-                fields: part_fields(body.unwrap_or_default()),
+                fields: self.part_fields(id),
                 code,
             }),
             ElementKind::Action => Node::Action(Action {
@@ -250,22 +255,47 @@ impl ModelElements<'_, '_> {
     }
 
     fn add_parts_of_part(&self, links: &mut ModelLinks, id: StatementId) {
-        let Some(definition) = self.module_set.definition(id) else {
-            return;
-        };
-        for field in record_fields(&definition.body).unwrap_or_default() {
-            self.add_links(
-                links,
-                id,
-                self.parts_named(id.module_index, field.set),
-                LinkKind::Holds,
-            );
+        let held_parts: Vec<HeldPart> = self
+            .part_fields(id)
+            .into_iter()
+            .flat_map(|field: PartField| field.held_parts)
+            .collect();
+        self.add_held_parts(links, self.element_id(id, ElementKind::Part), held_parts);
+    }
+
+    fn add_parts_of_variable(&self, links: &mut ModelLinks, id: StatementId) {
+        self.add_held_parts(
+            links,
+            self.element_id(id, ElementKind::Variable),
+            self.parts_held_by_variable(id),
+        );
+    }
+
+    fn add_held_parts(&self, links: &mut ModelLinks, holder_id: String, held_parts: Vec<HeldPart>) {
+        for held_part in held_parts {
+            links.add(holder_id.clone(), held_part.part_id, LinkKind::Holds);
         }
+    }
+
+    fn part_fields(&self, id: StatementId) -> Vec<PartField> {
+        let Some(definition) = self.module_set.definition(id) else {
+            return vec![];
+        };
+        record_fields(&definition.body)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|field: RecordField| PartField {
+                name: field.name.to_string(),
+                set: written_on_one_line(field.set),
+                held_parts: self.parts_named(id.module_index, field.set),
+            })
+            .collect()
     }
 
     /// A variable holds the parts named by a set it is said to be in: `variable \in [Ids -> Part]`,
     /// at the start, in a step or in an invariant.
-    fn add_parts_of_variable(&self, links: &mut ModelLinks, variable_id: StatementId) {
+    fn parts_held_by_variable(&self, variable_id: StatementId) -> Vec<HeldPart> {
+        let mut held_parts: Vec<HeldPart> = Vec::new();
         let variable_name: &str = self.module_set.heading(variable_id).name;
         for id in self.classified_statements.classification_by_id.keys() {
             let Some(definition) = self.module_set.definition(*id) else {
@@ -282,26 +312,44 @@ impl ModelElements<'_, '_> {
             {
                 continue;
             }
-            for set in sets_holding(&definition.body, variable_name) {
-                self.add_links(
-                    links,
-                    variable_id,
-                    self.parts_named(id.module_index, set),
-                    LinkKind::Holds,
+            for holding_set in sets_holding(&definition.body, variable_name) {
+                let parts_held_by_set: Vec<HeldPart> = match holding_set {
+                    HoldingSet::ValueOf(set) => self.parts_named(id.module_index, set),
+                    HoldingSet::SubsetOf(set) => self
+                        .parts_named(id.module_index, set)
+                        .into_iter()
+                        .map(|held_part: HeldPart| HeldPart {
+                            multiplicity: Multiplicity::Many,
+                            ..held_part
+                        })
+                        .collect(),
+                };
+                for held_part in parts_held_by_set {
+                    add_held_part(&mut held_parts, held_part);
+                }
+            }
+        }
+        held_parts
+    }
+
+    fn parts_named(&self, module_index: usize, set: &[Token]) -> Vec<HeldPart> {
+        let mut held_parts: Vec<HeldPart> = Vec::new();
+        for HeldName { name, multiplicity } in held_names(set) {
+            let Some(named_id) = self.module_set.find(module_index, name) else {
+                continue;
+            };
+            if self.classified_statements.element_kind(named_id) == Some(ElementKind::Part) {
+                let part_id: String = self.element_id(named_id, ElementKind::Part);
+                add_held_part(
+                    &mut held_parts,
+                    HeldPart {
+                        part_id,
+                        multiplicity,
+                    },
                 );
             }
         }
-    }
-
-    fn parts_named(&self, module_index: usize, set: &[Token]) -> Vec<StatementId> {
-        super::body_names::body_names(set)
-            .read
-            .into_iter()
-            .filter_map(|name: &str| self.module_set.find(module_index, name))
-            .filter(|named_id: &StatementId| {
-                self.classified_statements.element_kind(*named_id) == Some(ElementKind::Part)
-            })
-            .collect()
+        held_parts
     }
 
     /// The code named above what is not shown, where it does not exist: no node says so.
@@ -342,13 +390,13 @@ fn place(module: &Module, line: usize) -> TlaPlace {
     }
 }
 
-fn part_fields(body: &[Token]) -> Vec<PartField> {
-    record_fields(body)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|field: RecordField| PartField {
-            name: field.name.to_string(),
-            set: written_on_one_line(field.set),
-        })
-        .collect()
+/// Adds a part unless it is there: named twice, it is held as many times as the widest set says.
+fn add_held_part(held_parts: &mut Vec<HeldPart>, held_part: HeldPart) {
+    let same_held_part: Option<&mut HeldPart> = held_parts
+        .iter_mut()
+        .find(|other: &&mut HeldPart| other.part_id == held_part.part_id);
+    match same_held_part {
+        Some(other) => other.multiplicity = other.multiplicity.max(held_part.multiplicity),
+        None => held_parts.push(held_part),
+    }
 }

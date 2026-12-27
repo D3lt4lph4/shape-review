@@ -64,6 +64,10 @@ pub struct ModelElement {
 pub struct Variable {
     #[serde(flatten)]
     pub element: ModelElement,
+    /// The parts named by the sets it is said to be in: its root part, or several when it can be one
+    /// or another. Empty when no set says it, and in a model that is not written in TLA+.
+    #[serde(rename = "heldParts", default, skip_serializing_if = "Vec::is_empty")]
+    pub held_parts: Vec<HeldPart>,
     pub code: Vec<CodeReference>,
 }
 
@@ -81,6 +85,30 @@ pub struct PartField {
     pub name: String,
     /// The set its values are from, as the TLA+ file writes it.
     pub set: String,
+    /// The parts that set names, each once.
+    #[serde(rename = "heldParts", default, skip_serializing_if = "Vec::is_empty")]
+    pub held_parts: Vec<HeldPart>,
+}
+
+/// A part that a variable or a field holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldPart {
+    /// The id of the part.
+    #[serde(rename = "part")]
+    pub part_id: String,
+    pub multiplicity: Multiplicity,
+}
+
+/// How many of a part one value holds, from the narrowest to the widest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Multiplicity {
+    /// Also when the set does not say it in a way the reader knows.
+    One,
+    /// One or none: `Part \cup {None}`.
+    Optional,
+    /// Any number: a set, a sequence or a function of them.
+    Many,
 }
 
 /// One of the only ways the variables change.

@@ -5,7 +5,8 @@ use super::super::FunctionalModel;
 use super::{functional_model, TlaFile};
 use crate::extract::Snapshot;
 use crate::model::{
-    Cover, Link, LinkKind, ModelElement, ModelFault, ModelFaultKind, Node, PartField, TlaPlace,
+    Cover, HeldPart, Link, LinkKind, ModelElement, ModelFault, ModelFaultKind, Multiplicity, Node,
+    PartField, TlaPlace,
 };
 use std::path::Path;
 
@@ -192,19 +193,108 @@ fn a_set_of_records_is_a_part_with_its_fields() {
     let Node::Part(drawer) = node(&model, "part:Till/Drawer") else {
         panic!("a part");
     };
-    let field = |name: &str, set: &str| PartField {
+    let field = |name: &str, set: &str, held_parts: Vec<HeldPart>| PartField {
         name: name.to_string(),
         set: set.to_string(),
+        held_parts,
     };
     assert_eq!(
         drawer.fields,
         [
-            field("number", "Drawers"),
-            field("customers", "SUBSET Customer"),
-            field("history", "[Drawers -> Seq(Payment)]"),
+            field("number", "Drawers", vec![]),
+            field(
+                "customers",
+                "SUBSET Customer",
+                vec![held_part("part:Till/Customer", Multiplicity::Many)]
+            ),
+            field(
+                "history",
+                "[Drawers -> Seq(Payment)]",
+                vec![held_part("part:TillAmounts/Payment", Multiplicity::Many)]
+            ),
         ]
     );
     assert_eq!(drawer.element.sentence, "A drawer that is open.");
+}
+
+fn held_part(part_id: &str, multiplicity: Multiplicity) -> HeldPart {
+    HeldPart {
+        part_id: part_id.to_string(),
+        multiplicity,
+    }
+}
+
+fn parts_held_by_variable<'m>(model: &'m FunctionalModel, id: &str) -> &'m [HeldPart] {
+    let Node::Variable(variable) = node(model, id) else {
+        panic!("a variable");
+    };
+    &variable.held_parts
+}
+
+/// The multiplicity of the part `Payment` in a field whose values are from `set`.
+fn multiplicity_in(set: &str) -> Multiplicity {
+    let customer: String = TILL_FILES[1].1.replace(
+        "lastPayment : Payment \\cup {[amount |-> 0, byCard |-> FALSE]}",
+        &format!("lastPayment : {set}"),
+    );
+    let model: FunctionalModel = model_of(
+        &[TILL_FILES[0], ("Till.tla", &customer), TILL_FILES[2]],
+        &[],
+    );
+    let Node::Part(customer) = node(&model, "part:Till/Customer") else {
+        panic!("a part");
+    };
+    let last_payment: &PartField = &customer.fields[1];
+    assert_eq!(last_payment.set, set);
+    assert_eq!(last_payment.held_parts.len(), 1, "{set} holds one part");
+    last_payment.held_parts[0].multiplicity
+}
+
+#[test]
+fn a_set_a_sequence_or_a_function_of_a_part_holds_many() {
+    for set in [
+        "SUBSET Payment",
+        "Seq(Payment)",
+        "[Drawers -> Payment]",
+        "SUBSET (Payment \\cup {None})",
+        "Seq(Payment \\cup {None})",
+        "SUBSET Payment \\cup {None}",
+        "[last : SUBSET Payment]",
+    ] {
+        assert_eq!(multiplicity_in(set), Multiplicity::Many, "{set}");
+    }
+}
+
+#[test]
+fn a_part_or_none_is_optional() {
+    for set in [
+        "Payment \\cup {None}",
+        "{None} \\cup Payment",
+        "(Payment \\cup {None})",
+        "Payment \\cup {None} \\cup {Nobody}",
+    ] {
+        assert_eq!(multiplicity_in(set), Multiplicity::Optional, "{set}");
+    }
+}
+
+#[test]
+fn a_part_that_no_set_repeats_is_held_once() {
+    for set in [
+        "Payment",
+        "Payment \\cup {[amount |-> 0]}",
+        "{payment \\in Payment : payment.byCard}",
+        "[drawers : SUBSET Drawers, last : Payment]",
+    ] {
+        assert_eq!(multiplicity_in(set), Multiplicity::One, "{set}");
+    }
+}
+
+#[test]
+fn a_part_named_twice_in_a_set_is_held_as_the_widest_says() {
+    assert_eq!(
+        multiplicity_in("Payment \\cup Seq(Payment)"),
+        Multiplicity::Many
+    );
 }
 
 #[test]
@@ -235,6 +325,39 @@ fn a_variable_holds_the_parts_of_the_set_it_is_said_to_be_in() {
         linked_from(&model, "variable:Safe/lastPayments", LinkKind::Holds),
         ["part:TillAmounts/Payment"]
     );
+}
+
+#[test]
+fn a_variable_says_how_many_of_its_root_part_it_holds() {
+    let model: FunctionalModel = till();
+    assert_eq!(
+        parts_held_by_variable(&model, "variable:Till/drawer"),
+        [held_part("part:Till/Drawer", Multiplicity::One)]
+    );
+    assert_eq!(
+        parts_held_by_variable(&model, "variable:Till/payments"),
+        [held_part("part:TillAmounts/Payment", Multiplicity::Many)]
+    );
+}
+
+#[test]
+fn a_variable_that_is_a_subset_of_a_part_holds_many() {
+    let till: String = TILL_FILES[1]
+        .1
+        .replace("payments \\in Seq(Payment)", "payments \\subseteq Payment");
+    let model: FunctionalModel = model_of(
+        &[TILL_FILES[0], ("Till.tla", &till), TILL_FILES[2]],
+        &[TILL_CONFIGURATION],
+    );
+    assert_eq!(
+        parts_held_by_variable(&model, "variable:Till/payments"),
+        [held_part("part:TillAmounts/Payment", Multiplicity::Many)]
+    );
+}
+
+#[test]
+fn a_variable_in_a_set_that_names_no_part_has_no_root_part() {
+    assert_eq!(parts_held_by_variable(&till(), "variable:Till/amount"), []);
 }
 
 #[test]

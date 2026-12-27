@@ -1,4 +1,4 @@
-# Graph file format (version 6)
+# Graph file format (version 7)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -29,6 +29,8 @@ Version 4 adds, without changing anything else, how complex each method is (`com
 Version 5 adds the functional model of the repository (see "The model"): six kinds of node, five kinds of link, `modelRefusal` on the graph, and `element` on findings and their evidence. A repository without a model file has none of them. A reader keeps the kinds of node it does not know, or at least does not fail on them.
 
 Version 6 reads that model from the TLA+ files of the repository (see "The model"). It adds the `part` nodes and the `holds` links, `cover`, `definition` and `place` on the elements, `modelFaults` on the graph and the finding `modelUnclassified`; actions and invariants have `reads` links and state functions have `builtFrom` links. Two fields changed: an element has `models`, a list, in place of `model`, since models may share a definition; and a test in `statedBy` has `match`, as a code reference does, in place of `fileExists`.
+
+Version 7 adds `heldParts` on variables and on the fields of parts: the parts each holds, and how many. Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -214,7 +216,7 @@ A repository may state its functional model in TLA+, in `model/tla/*.tla` with t
 | kind | id | extra fields |
 |---|---|---|
 | `model` | `model:<name>` | `sentence` |
-| `variable` | `variable:<module>/<name>` | `code` |
+| `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some |
 | `part` | `part:<module>/<name>` | `code`, `fields` |
 | `action` | `action:<module>/<name>` | `code`, `precondition` when it has one |
 | `stateFunction` | `stateFunction:<module>/<name>` | `code` |
@@ -231,10 +233,14 @@ All but `model` also have `models`, the ids of the models the element belongs to
 
 ```json
 "cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/Till.tla", "line": 63 }
-"fields": [ { "name": "customers", "set": "SUBSET Customer" } ]
+"fields": [ { "name": "customers", "set": "SUBSET Customer", "heldParts": [ { "part": "part:Till/Customer", "multiplicity": "many" } ] } ]
 ```
 
-`set` is the set the values of a field are from, as the file writes it.
+`set` is the set the values of a field are from, as the file writes it. `heldParts` are the parts that set names, each once and absent when it names none; those of a variable are the parts named by the sets it is said to be in (`variable \in Set` or `variable \subseteq Set`, at the start, in a step or in an invariant), usually one, its root part. A set that a definition other than a part stands for is not followed. `multiplicity` is how many of the part one value holds:
+
+- `many`: inside `SUBSET`, `Seq(...)` or `[... -> ...]`, or after `\subseteq`;
+- `optional`: beside `{None}`, as in `Part \cup {None}`; the name `None` is what stands for something absent;
+- `one`: otherwise, also when an operator the reader does not know stands around the part.
 
 ```json
 "code": [ { "reference": "src/till.rs::pay_in", "match": "member", "classes": ["cls:crate.till"] } ],

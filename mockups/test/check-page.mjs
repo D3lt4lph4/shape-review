@@ -109,8 +109,8 @@ try {
       }
     }
 
-    // The Model tab, only there when the project states a model: every element drawn, and what is
-    // said of an action and of an invariant.
+    // The Model tab, only there when the project states a model: every element drawn, what is said of
+    // an action and of an invariant, and a variable opened into its parts.
     if (ix.project) {
       const graph = await (await fetch(base + '/api/repos/' + repo + '/project/graph', { headers: { origin } })).json();
       const elements = graph.nodes.filter((n) => ['variable', 'action', 'stateFunction', 'invariant'].includes(n.kind));
@@ -129,11 +129,28 @@ try {
         if (action) { const text = await said(action); check(text.includes(action.sentence) && text.includes(action.precondition || ''), 'an action says its sentence, and its precondition when it has one'); await shot('model-action-' + name); }
         if (untested) check((await said(untested)).includes('No test states this.'), 'an invariant without a test says so');
         if (tested) { check((await said(tested)).includes(tested.statedBy[0].reference), 'an invariant names the test that states it'); await shot('model-invariant-' + name); }
-        const covered = elements.find((e) => e.cover === 'checked');
+        // A tap on a variable made of parts opens it instead of saying something of it.
+        const isMadeOfParts = (e) => (e.heldParts || []).length > 0;
+        const covered = elements.find((e) => e.cover === 'checked' && !isMadeOfParts(e));
         if (covered) check((await said(covered)).includes('checked by TLC'), 'an element says how far it is verified');
-        const holding = graph.links.find((l) => l.kind === 'holds' && elements.some((e) => e.id === l.from));
-        if (holding) { const heldPart = graph.nodes.find((n) => n.id === holding.to); check((await said({ id: holding.from })).includes(heldPart.name), 'a variable shows its parts'); await shot('model-parts-' + name); }
-        const implemented = elements.find((e) => (e.code || []).some((c) => (c.classes || []).length === 1));
+        const nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n])), leadsToOneClass = (e) => (e.code || []).some((c) => (c.classes || []).length === 1);
+        for (const variable of elements.filter(isMadeOfParts)) {
+          const reached = new Set(), waiting = variable.heldParts.map((held) => held.part);
+          while (waiting.length) { const partId = waiting.pop(); if (!reached.has(partId)) { reached.add(partId); nodesById[partId].fields.forEach((f) => (f.heldParts || []).forEach((held) => waiting.push(held.part))); } }
+          await said(variable);
+          const shown = await run('[].map.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element; })');
+          check(shown.length === reached.size && shown.every((partId) => reached.has(partId)), variable.name + ' opens into its parts (' + shown.length + ' of ' + reached.size + ')');
+          check(await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-variable .vp-box"), function (e) { return e.getBoundingClientRect(); }); return document.documentElement.scrollWidth <= window.innerWidth && boxes.every(function (box, i) { return !i || box.top >= boxes[i - 1].bottom; }); })()'), 'no part covers another and nothing is wider than the screen');
+          await shot('model-parts-' + variable.name + '-' + name);
+          const implementedPart = [...reached].map((partId) => nodesById[partId]).find(leadsToOneClass);
+          if (implementedPart) {
+            await run('[].filter.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element === ' + JSON.stringify(implementedPart.id) + '; })[0].click()');
+            check(await run('!!document.querySelector("#mv-sheet li button")'), 'the part ' + implementedPart.name + ' says its code');
+          }
+          await run('document.querySelector(".vp-back").click()');
+          check(await run('document.getElementById("mv-variable").hidden && document.getElementById("mv-sheet").hidden && document.querySelector("#rv-md .mv-element").offsetWidth > 0'), 'one tap leads back to the whole model');
+        }
+        const implemented = elements.find((e) => leadsToOneClass(e) && !isMadeOfParts(e));
         if (implemented) {
           await said(implemented); await run('document.querySelector("#mv-sheet li button").click()');
           check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of an element leads to its class on the map');

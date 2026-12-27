@@ -6,7 +6,7 @@ mod common;
 use common::{
     commit, diff_of_new_commit, finding, git, link_status, node, snapshot, write, TempDir,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 const TILL_PATH: &str = "model/tla/Till.tla";
@@ -16,16 +16,23 @@ const TILL_MODULE: &str = r"---- MODULE Till ----
 EXTENDS Naturals
 
 VARIABLE amount     \* What is in the till. @ is not a mark here.
+VARIABLE payments   \* Every payment.
+
+Payment == [amount : Nat, refundOf : Refund \cup {None}]
+Refund == [reason : Reasons]
 
 \* A customer pays.
 \* @code src/till.rs::pay_in
-PayIn(payment) == amount' = amount + payment
+PayIn(payment) == amount' = amount + payment /\ UNCHANGED payments
 
 Next == \E payment \in 1..9 : PayIn(payment)
 
 \* The amount is never below zero.
 \* @test tests/till.rs::the_amount_is_never_negative
 NeverNegative == amount >= 0
+
+\* @invariant
+TypeOk == payments \in Seq(Payment)
 ====
 ";
 
@@ -71,7 +78,7 @@ fn the_tla_files_become_elements_linked_to_the_code() {
     assert_eq!(action["code"][0]["match"], "member");
     assert_eq!(action["cover"], "checked");
     assert_eq!(action["place"]["file"], TILL_PATH);
-    assert_eq!(action["place"]["line"], 9);
+    assert_eq!(action["place"]["line"], 13);
     let class_id: &str = action["code"][0]["classes"][0].as_str().expect("a class");
     assert_eq!(
         link_status(&graph, "action:Till/PayIn", class_id),
@@ -82,6 +89,28 @@ fn the_tla_files_become_elements_linked_to_the_code() {
         "text"
     );
     assert!(graph.get("modelFaults").is_none());
+}
+
+#[test]
+fn a_variable_and_a_field_name_the_parts_they_hold_with_how_many() {
+    let folder: TempDir = TempDir::new("tla-parts");
+    let repo: PathBuf = till_repository(&folder);
+    let graph: Value = snapshot(&folder, &repo);
+    assert_eq!(
+        node(&graph, "variable:Till/payments")["heldParts"],
+        json!([{ "part": "part:Till/Payment", "multiplicity": "many" }])
+    );
+    assert_eq!(
+        node(&graph, "part:Till/Payment")["fields"],
+        json!([
+            { "name": "amount", "set": "Nat" },
+            {
+                "name": "refundOf",
+                "set": "Refund \\cup {None}",
+                "heldParts": [{ "part": "part:Till/Refund", "multiplicity": "optional" }]
+            }
+        ])
+    );
 }
 
 #[test]
@@ -114,7 +143,7 @@ fn an_element_that_only_moves_in_its_file_is_unchanged() {
         "\n\nEXTENDS Naturals\n",
     );
     let action: &Value = node(&graph, "action:Till/PayIn");
-    assert_eq!(action["place"]["line"], 11);
+    assert_eq!(action["place"]["line"], 15);
     assert_eq!(action["status"], "unchanged");
 }
 
@@ -150,7 +179,7 @@ fn what_the_reader_does_not_classify_is_a_finding_with_its_place() {
     let unclassified: &Value = finding(&graph, "modelUnclassified").expect("a finding");
     assert_eq!(
         unclassified["evidence"][0]["text"],
-        "model/tla/Till.tla:8: the mark @cdoe does not exist"
+        "model/tla/Till.tla:12: the mark @cdoe does not exist"
     );
     assert_eq!(graph["modelFaults"][0]["kind"], "unknownMark");
     assert_eq!(node(&graph, "action:Till/PayIn")["name"], "PayIn");

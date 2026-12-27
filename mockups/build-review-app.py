@@ -12,6 +12,8 @@
                       (RV.startCs, started on each graph shown);
 - model-view.html     the Model tab, shown when the graph has a functional model, laid out in the
                       browser by layout-worker.js;
+- variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
+                      under which: variable-parts.js);
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
 It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
@@ -26,9 +28,11 @@ import os, re
 NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
-cs, mr, pm, fd, st, hp, md = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html')
+cs, mr, pm, fd, st, hp, md, vp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
+variable_parts_js = read('variable-parts.js').replace('export { partsUnderVariable, setInSigns };' + NL, '')
+assert 'export' not in variable_parts_js
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
@@ -52,6 +56,8 @@ pm_css, pm_html, pm_js = parts(pm)
 pm_js = sub(pm_js, [('var LAYOUT_VERSION = 0;', 'var LAYOUT_VERSION = ' + LAYOUT_VERSION + ';')])
 fd_css, fd_html, fd_js = parts(fd)
 md_css, md_html, md_js = parts(md)
+vp_css, vp_html, vp_js = parts(vp)
+assert not vp_html.strip()
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -125,7 +131,7 @@ page = '''<!doctype html>
   .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
     body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
@@ -184,7 +190,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + md_js + '''</script>
+''' + md_js + variable_parts_js + vp_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

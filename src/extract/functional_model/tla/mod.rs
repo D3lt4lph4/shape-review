@@ -11,6 +11,7 @@ mod configuration;
 mod configured_check;
 mod cover;
 mod element_comment;
+mod held_names;
 mod mark;
 mod model_elements;
 mod module;

@@ -107,7 +107,7 @@ fn opening_index(body: &[Token], closing_index: usize) -> usize {
 
 /// Whether the name at `index` stands for a value, and not for a field, for a name of another module
 /// or for the variables a temporal formula is subscripted with.
-fn stands_for_a_value(body: &[Token], index: usize) -> bool {
+pub(super) fn stands_for_a_value(body: &[Token], index: usize) -> bool {
     let previous_is = |written: &str| index > 0 && body[index - 1].is(written);
     let next_is = |written: &str| {
         body.get(index + 1)
@@ -150,13 +150,22 @@ fn ends_expression(token: &Token) -> bool {
     }
 }
 
+/// A set that a body says something of a variable with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HoldingSet<'t, 'a> {
+    /// `variable \in Set`: the variable is one value of the set.
+    ValueOf(&'t [Token<'a>]),
+    /// `variable \subseteq Set`: the variable is several values of the set.
+    SubsetOf(&'t [Token<'a>]),
+}
+
 /// The sets that a body says a variable is in, or is a part of: what follows `variable \in`,
 /// `variable \subseteq` or the same with a prime, up to the end of that condition.
 pub(super) fn sets_holding<'t, 'a>(
     body: &'t [Token<'a>],
     variable_name: &str,
-) -> Vec<&'t [Token<'a>]> {
-    let mut sets: Vec<&[Token]> = Vec::new();
+) -> Vec<HoldingSet<'t, 'a>> {
+    let mut holding_sets: Vec<HoldingSet> = Vec::new();
     for (index, token) in body.iter().enumerate() {
         if !token.is(variable_name) || !stands_for_a_value(body, index) {
             continue;
@@ -167,12 +176,9 @@ pub(super) fn sets_holding<'t, 'a>(
                 body.get(after_name)
                     .is_some_and(|next: &Token| next.is("'")),
             );
-        if !body
-            .get(after_prime)
-            .is_some_and(|next: &Token| next.is("\\in") || next.is("\\subseteq"))
-        {
+        let Some(relation) = body.get(after_prime) else {
             continue;
-        }
+        };
         let set_start: usize = after_prime + 1;
         let mut set_end: usize = set_start;
         while set_end < body.len() && !ends_condition(&body[set_end]) {
@@ -181,9 +187,14 @@ pub(super) fn sets_holding<'t, 'a>(
             }
             set_end += 1;
         }
-        sets.push(&body[set_start..set_end.min(body.len())]);
+        let set: &[Token] = &body[set_start..set_end.min(body.len())];
+        if relation.is("\\in") {
+            holding_sets.push(HoldingSet::ValueOf(set));
+        } else if relation.is("\\subseteq") {
+            holding_sets.push(HoldingSet::SubsetOf(set));
+        }
     }
-    sets
+    holding_sets
 }
 
 fn ends_condition(token: &Token) -> bool {

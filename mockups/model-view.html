@@ -36,21 +36,20 @@
   .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
-  .mv-part { padding: 4px 0; } .mv-part summary { cursor: pointer; font-weight: 600; color: var(--status, var(--text)); } .mv-part summary small { margin-left: 6px; font: 400 12px var(--mono); color: var(--muted); }
-  .mv-part ul { padding: 2px 0 4px 14px; } .mv-part p { padding-left: 14px; color: var(--muted); } .mv-part li { padding: 2px 0; }
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
-<div class="mv"><div id="mv-models"></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
+<div class="mv"><div id="mv-models"></div><div id="mv-variable" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
 <script>
 // The functional models of one graph (graph format, "The model"): each drawn on its own, and for
-// the element selected its sentence and the code or the test behind it. Started by
+// the element selected its sentence and the code or the test behind it. A variable made of parts opens
+// into their class diagram (variable-parts.html), which takes the place of the models. Started by
 // RV.startModels(graph, layout or null); the layout is worked out by layout-worker.js (built from
 // mockups/model-layout.mjs), and a page saved as one file carries it inlined.
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
-  var LinkKind = Object.freeze({ KeptBy: 'keptBy', Holds: 'holds' });
+  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
   var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
   var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
@@ -59,8 +58,8 @@
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   // Below this scale the names are too small to read: the drawing scrolls sideways instead.
   var SMALLEST_SCALE = 0.8;
-  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), sheet = document.getElementById('mv-sheet');
-  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null;
+  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), variableHost = document.getElementById('mv-variable'), sheet = document.getElementById('mv-sheet');
+  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null, scrollBeforeVariable = 0;
 
   function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
   function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
@@ -72,7 +71,7 @@
     // Another project of the same graph was picked: the models are the same.
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base) && layout) return;
     graph = newGraph; layout = null; nodesById = {}; drawings = []; elementToSelect = null;
-    clearSelection(); modelsHost.textContent = '';
+    showModels(); modelsHost.textContent = '';
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
     if (!RV.hasModel(graph)) return;
     if (givenLayout) { draw(givenLayout); return; }
@@ -113,7 +112,7 @@
     Object.keys(placedModel.elements).forEach(function (id) {
       var element = nodesById[id], place = placedModel.elements[id], box = add(drawing, 'button', 'mv-element mv-' + element.kind + ' ' + element.status, element.name);
       box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.w + 'px'; box.style.height = place.h + 'px';
-      box.dataset.element = id; box.onclick = function () { if (selectedId === id) clearSelection(); else select(id); };
+      box.dataset.element = id; box.onclick = function () { if ((element.heldParts || []).length) openVariable(element); else toggleSelection(id); };
       drawn.boxes[id] = box;
     });
     var assumptions = nodesOf(model.id, NodeKind.Assumption);
@@ -135,21 +134,36 @@
     });
   }
 
+  // ---- a variable opened into its parts ------------------------------------------------------
+  function openVariable(variable) {
+    clearSelection(); scrollBeforeVariable = window.scrollY;
+    modelsHost.hidden = true; variableHost.hidden = false;
+    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
+    window.scrollTo(0, 0);
+  }
+  function closeVariable() { showModels(); window.scrollTo(0, scrollBeforeVariable); }
+  function showModels() {
+    clearSelection(); variableHost.hidden = true; variableHost.textContent = '';
+    modelsHost.hidden = false; resize();
+  }
+
   // ---- selection --------------------------------------------------------------------------
   function clearSelection() {
     selectedId = null; sheet.hidden = true; pane.classList.remove('has-selection'); pane.style.paddingBottom = '';
-    [].forEach.call(modelsHost.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
+    [].forEach.call(pane.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
     drawings.forEach(function (drawn) { drawn.keptLinks.forEach(function (line) { line.remove(); }); drawn.keptLinks = [];
       drawn.links.forEach(function (link) { drawn.linksGroup.appendChild(link.line); });
     });
   }
+  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
   function select(id) {
     clearSelection(); selectedId = id; pane.classList.add('has-selection');
     var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
     if (drawn) highlight(drawn, id);
+    [].forEach.call(variableHost.querySelectorAll('.vp-box'), function (box) { box.classList.toggle('selected', box.dataset.element === id); });
     describe(nodesById[id]);
   }
-  // A part has no box of its own: a finding may still lead to it.
+  // A part has no box among the models: a finding may still lead to it.
   function highlight(drawn, id) {
     drawn.boxes[id].classList.add('selected', 'related');
     drawn.links.forEach(function (link) {
@@ -173,7 +187,7 @@
   function focus(id) {
     if (!layout) { elementToSelect = id; return; }
     if (!nodesById[id]) return;
-    select(id);
+    showModels(); select(id);
     var box = modelsHost.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center', inline: 'center' });
   }
 
@@ -186,34 +200,15 @@
     add(sheet, 'p', '', element.sentence);
     if (element.models.length > 1) { add(sheet, 'h3', '', 'Models'); add(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
-    if (element.kind === NodeKind.Variable) describeParts(element);
-    if (element.kind === NodeKind.Part) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
+    // The diagram of a variable shows the fields itself.
+    if (element.kind === NodeKind.Part && variableHost.hidden) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
     if (element.code) describeCode(element.code);
     if (element.statedBy) describeTests(element);
     describeTlaPlace(element);
     pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
-  // The parts a variable holds, each followed by the parts it holds itself, and each once.
-  function describeParts(variable) {
-    var parts = partsHeldBy(variable.id, []); if (!parts.length) return;
-    add(sheet, 'h3', '', 'Parts');
-    parts.forEach(function (part) {
-      var details = add(sheet, 'details', 'mv-part ' + part.status), summary = add(details, 'summary', '', part.name);
-      add(summary, 'small', '', COVER_NAMES[part.cover]);
-      if (part.sentence) add(details, 'p', '', part.sentence);
-      addFields(details, part);
-    });
-  }
   function addFields(parent, part) {
     var list = add(parent, 'ul'); part.fields.forEach(function (field) { add(add(list, 'li', '', field.name), 'small', '', ' ' + field.set); });
-  }
-  function partsHeldBy(id, found) {
-    graph.links.forEach(function (link) {
-      if (link.kind !== LinkKind.Holds || link.from !== id || link.status === Status.Removed) return;
-      var part = nodesById[link.to]; if (found.indexOf(part) >= 0) return;
-      found.push(part); partsHeldBy(part.id, found);
-    });
-    return found;
   }
   function describeCode(codeReferences) {
     if (!codeReferences.length) return;

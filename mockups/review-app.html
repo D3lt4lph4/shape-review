@@ -424,10 +424,29 @@
   .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
-  .mv-part { padding: 4px 0; } .mv-part summary { cursor: pointer; font-weight: 600; color: var(--status, var(--text)); } .mv-part summary small { margin-left: 6px; font: 400 12px var(--mono); color: var(--muted); }
-  .mv-part ul { padding: 2px 0 4px 14px; } .mv-part p { padding-left: 14px; color: var(--muted); } .mv-part li { padding: 2px 0; }
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
+  .vp { --arm: 32px; --arm-height: 30px; --stroke: 1.4px solid var(--pale); padding-top: 2px; overflow-x: auto; }
+  .vp-bar { position: sticky; top: var(--top, 0px); z-index: 2; margin: -10px -14px 6px; padding: 8px 14px; background: var(--ground); }
+  .mv .vp-back { padding: 7px 14px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; }
+  .mv .vp-box { display: block; width: 100%; min-width: 200px; max-width: 320px; padding: 0; text-align: left; font-size: 12.5px; line-height: 18px;
+                --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 1.5px solid var(--status); border-radius: 6px; }
+  .mv .vp-box.vp-variable { border-width: 3px; }
+  .mv .vp-box.vp-declared { border-style: dashed; }
+  .mv .vp-box.removed .vp-name { text-decoration: line-through; }
+  .mv .vp-box.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .vp-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 10px; padding: 5px 10px; }
+  .vp-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .vp-cover { font: 400 11px var(--mono); color: var(--muted); }
+  .vp-fields { display: block; padding: 5px 10px 6px; border-top: 1px solid color-mix(in srgb, var(--status) 45%, transparent); }
+  .vp-field { display: block; padding-left: 14px; text-indent: -14px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; } .vp-set { color: var(--muted); }
+  /* The line from an owner goes down its left side, with an arm to each part it holds. */
+  .vp-parts { margin-left: 10px; }
+  .vp-part { position: relative; padding: 14px 0 0 var(--arm); }
+  .vp-part:not(:last-child) { border-left: var(--stroke); } .vp-part:last-child { margin-left: 1.4px; }
+  .vp-part::before { content: ""; position: absolute; left: -1.4px; top: 0; width: calc(var(--arm) - 4px); height: var(--arm-height); border-left: var(--stroke); border-bottom: var(--stroke); }
+  .vp-part::after { content: ""; position: absolute; left: calc(var(--arm) - 8px); top: calc(var(--arm-height) - 5px); border: 4px solid transparent; border-left: 7px solid var(--pale); border-right: 0; }
+  .vp-multiplicity { position: absolute; left: 3px; top: 13px; font: 500 11px/14px var(--mono); color: var(--text); }
   #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
@@ -450,7 +469,7 @@
 <div class="mr-list" id="mr-list"></div>
 <div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
-<div id="rv-md" class="off"><div class="mv"><div id="mv-models"></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
+<div id="rv-md" class="off"><div class="mv"><div id="mv-models"></div><div id="mv-variable" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
 <div id="rv-om" class="off"><div class="pm" id="pm">
   <div class="pm-world" id="pm-world"></div>
@@ -542,13 +561,14 @@ var RV = (function () {
 </script>
 <script>
 // The functional models of one graph (graph format, "The model"): each drawn on its own, and for
-// the element selected its sentence and the code or the test behind it. Started by
+// the element selected its sentence and the code or the test behind it. A variable made of parts opens
+// into their class diagram (variable-parts.html), which takes the place of the models. Started by
 // RV.startModels(graph, layout or null); the layout is worked out by layout-worker.js (built from
 // mockups/model-layout.mjs), and a page saved as one file carries it inlined.
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
-  var LinkKind = Object.freeze({ KeptBy: 'keptBy', Holds: 'holds' });
+  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
   var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
   var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
@@ -557,8 +577,8 @@ var RV = (function () {
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   // Below this scale the names are too small to read: the drawing scrolls sideways instead.
   var SMALLEST_SCALE = 0.8;
-  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), sheet = document.getElementById('mv-sheet');
-  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null;
+  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), variableHost = document.getElementById('mv-variable'), sheet = document.getElementById('mv-sheet');
+  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null, scrollBeforeVariable = 0;
 
   function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
   function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
@@ -570,7 +590,7 @@ var RV = (function () {
     // Another project of the same graph was picked: the models are the same.
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base) && layout) return;
     graph = newGraph; layout = null; nodesById = {}; drawings = []; elementToSelect = null;
-    clearSelection(); modelsHost.textContent = '';
+    showModels(); modelsHost.textContent = '';
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
     if (!RV.hasModel(graph)) return;
     if (givenLayout) { draw(givenLayout); return; }
@@ -611,7 +631,7 @@ var RV = (function () {
     Object.keys(placedModel.elements).forEach(function (id) {
       var element = nodesById[id], place = placedModel.elements[id], box = add(drawing, 'button', 'mv-element mv-' + element.kind + ' ' + element.status, element.name);
       box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.w + 'px'; box.style.height = place.h + 'px';
-      box.dataset.element = id; box.onclick = function () { if (selectedId === id) clearSelection(); else select(id); };
+      box.dataset.element = id; box.onclick = function () { if ((element.heldParts || []).length) openVariable(element); else toggleSelection(id); };
       drawn.boxes[id] = box;
     });
     var assumptions = nodesOf(model.id, NodeKind.Assumption);
@@ -633,21 +653,36 @@ var RV = (function () {
     });
   }
 
+  // ---- a variable opened into its parts ------------------------------------------------------
+  function openVariable(variable) {
+    clearSelection(); scrollBeforeVariable = window.scrollY;
+    modelsHost.hidden = true; variableHost.hidden = false;
+    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
+    window.scrollTo(0, 0);
+  }
+  function closeVariable() { showModels(); window.scrollTo(0, scrollBeforeVariable); }
+  function showModels() {
+    clearSelection(); variableHost.hidden = true; variableHost.textContent = '';
+    modelsHost.hidden = false; resize();
+  }
+
   // ---- selection --------------------------------------------------------------------------
   function clearSelection() {
     selectedId = null; sheet.hidden = true; pane.classList.remove('has-selection'); pane.style.paddingBottom = '';
-    [].forEach.call(modelsHost.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
+    [].forEach.call(pane.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
     drawings.forEach(function (drawn) { drawn.keptLinks.forEach(function (line) { line.remove(); }); drawn.keptLinks = [];
       drawn.links.forEach(function (link) { drawn.linksGroup.appendChild(link.line); });
     });
   }
+  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
   function select(id) {
     clearSelection(); selectedId = id; pane.classList.add('has-selection');
     var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
     if (drawn) highlight(drawn, id);
+    [].forEach.call(variableHost.querySelectorAll('.vp-box'), function (box) { box.classList.toggle('selected', box.dataset.element === id); });
     describe(nodesById[id]);
   }
-  // A part has no box of its own: a finding may still lead to it.
+  // A part has no box among the models: a finding may still lead to it.
   function highlight(drawn, id) {
     drawn.boxes[id].classList.add('selected', 'related');
     drawn.links.forEach(function (link) {
@@ -671,7 +706,7 @@ var RV = (function () {
   function focus(id) {
     if (!layout) { elementToSelect = id; return; }
     if (!nodesById[id]) return;
-    select(id);
+    showModels(); select(id);
     var box = modelsHost.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center', inline: 'center' });
   }
 
@@ -684,34 +719,15 @@ var RV = (function () {
     add(sheet, 'p', '', element.sentence);
     if (element.models.length > 1) { add(sheet, 'h3', '', 'Models'); add(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
-    if (element.kind === NodeKind.Variable) describeParts(element);
-    if (element.kind === NodeKind.Part) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
+    // The diagram of a variable shows the fields itself.
+    if (element.kind === NodeKind.Part && variableHost.hidden) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
     if (element.code) describeCode(element.code);
     if (element.statedBy) describeTests(element);
     describeTlaPlace(element);
     pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
-  // The parts a variable holds, each followed by the parts it holds itself, and each once.
-  function describeParts(variable) {
-    var parts = partsHeldBy(variable.id, []); if (!parts.length) return;
-    add(sheet, 'h3', '', 'Parts');
-    parts.forEach(function (part) {
-      var details = add(sheet, 'details', 'mv-part ' + part.status), summary = add(details, 'summary', '', part.name);
-      add(summary, 'small', '', COVER_NAMES[part.cover]);
-      if (part.sentence) add(details, 'p', '', part.sentence);
-      addFields(details, part);
-    });
-  }
   function addFields(parent, part) {
     var list = add(parent, 'ul'); part.fields.forEach(function (field) { add(add(list, 'li', '', field.name), 'small', '', ' ' + field.set); });
-  }
-  function partsHeldBy(id, found) {
-    graph.links.forEach(function (link) {
-      if (link.kind !== LinkKind.Holds || link.from !== id || link.status === Status.Removed) return;
-      var part = nodesById[link.to]; if (found.indexOf(part) >= 0) return;
-      found.push(part); partsHeldBy(part.id, found);
-    });
-    return found;
   }
   function describeCode(codeReferences) {
     if (!codeReferences.length) return;
@@ -753,6 +769,91 @@ var RV = (function () {
   RV.modelFocus = focus;
   // The layout drawn, or null, for the page saved as one file.
   RV.modelLayout = function () { return layout; };
+})();
+// What the class diagram of a variable shows (graph format, "The model"): the parts the variable
+// holds, under each part those that its fields hold, and so on. The page has this code put in by
+// build-review-app.py; node --test imports it.
+
+/** What a variable holds itself, or a part through its fields: each part once, with how many of it each field says. */
+function partsHeldDirectly(owner) {
+  var heldParts = owner.fields ? owner.fields.flatMap(function (field) { return field.heldParts || []; }) : owner.heldParts || [];
+  var multiplicitiesByPart = new Map();
+  heldParts.forEach(function (heldPart) {
+    if (!multiplicitiesByPart.has(heldPart.part)) multiplicitiesByPart.set(heldPart.part, new Set());
+    multiplicitiesByPart.get(heldPart.part).add(heldPart.multiplicity);
+  });
+  return Array.from(multiplicitiesByPart, function (partAndMultiplicities) { return { partId: partAndMultiplicities[0], multiplicities: Array.from(partAndMultiplicities[1]) }; });
+}
+
+/**
+ * The parts under a variable: [{ part, multiplicities, isDrawnAbove, partsUnder }]. A part that several
+ * hold hangs under the first of them, from the top down; under the others it is `isDrawnAbove`.
+ */
+function partsUnderVariable(variable, nodesById) {
+  var drawnPartIds = new Set();
+  function partsUnder(owner) {
+    return partsHeldDirectly(owner).map(function (held) {
+      var part = nodesById[held.partId], isDrawnAbove = drawnPartIds.has(held.partId);
+      drawnPartIds.add(held.partId);
+      return { part: part, multiplicities: held.multiplicities, isDrawnAbove: isDrawnAbove, partsUnder: isDrawnAbove ? [] : partsUnder(part) };
+    });
+  }
+  return partsUnder(variable);
+}
+
+/** The set of a field as the TLA+ file writes it, with the signs of TLA+ in place of their spelling. */
+function setInSigns(set) {
+  return set.replace(/\\cup \{None\}/g, '∪ None').replace(/\\cup/g, '∪').replace(/\\in\b/g, '∈').replace(/->/g, '→');
+}
+// The class diagram of one variable: a box for each part with its fields and how far it is verified,
+// and under each box the parts it holds. RV.drawVariableParts(host, variable, nodesById, { close, select }).
+(function () {
+  var MULTIPLICITY_SIGNS = Object.freeze({ one: '1', optional: '0..1', many: '*' });
+  var Cover = Object.freeze({ Declared: 'declared' });
+
+  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
+  function addBox(parent, element, className, select) {
+    var box = add(parent, 'button', 'vp-box ' + className + ' ' + element.status), heading = add(box, 'span', 'vp-heading');
+    if (element.cover === Cover.Declared) box.classList.add('vp-declared');
+    add(heading, 'span', 'vp-name', element.name);
+    if (element.cover) add(heading, 'span', 'vp-cover', element.cover);
+    box.dataset.element = element.id; box.onclick = function () { select(element.id); };
+    return box;
+  }
+  function addFields(box, part) {
+    var fields = add(box, 'span', 'vp-fields');
+    part.fields.forEach(function (field) { var line = add(fields, 'span', 'vp-field', field.name + ' : '); add(line, 'span', 'vp-set', setInSigns(field.set)); });
+  }
+  function multiplicityText(multiplicities) {
+    // One is what a line says when nothing stands on it.
+    if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
+    return multiplicities.map(function (multiplicity) { return MULTIPLICITY_SIGNS[multiplicity]; }).join(', ');
+  }
+  function addParts(parent, heldParts, host, select) {
+    if (!heldParts.length) return;
+    var list = add(parent, 'div', 'vp-parts');
+    heldParts.forEach(function (held) {
+      var place = add(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
+      if (multiplicity) add(place, 'span', 'vp-multiplicity', multiplicity);
+      if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
+      addFields(addBox(place, held.part, 'vp-of-part', select), held.part);
+      addParts(place, held.partsUnder, host, select);
+    });
+  }
+  function addWayToBoxAbove(parent, part, host) {
+    var way = add(parent, 'button', 'vp-box vp-above ' + part.status);
+    add(add(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
+    way.onclick = function () {
+      [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.element === part.id; })[0].scrollIntoView({ block: 'center' });
+    };
+  }
+  window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
+    host.textContent = '';
+    var back = add(add(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
+    var diagram = add(host, 'div', 'vp');
+    addBox(diagram, variable, 'vp-variable', actions.select);
+    addParts(diagram, partsUnderVariable(variable, nodesById), host, actions.select);
+  };
 })();
 </script>
 <script>

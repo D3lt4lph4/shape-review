@@ -1,0 +1,76 @@
+<title>Parts of a variable</title>
+<style>
+  .vp { --arm: 32px; --arm-height: 30px; --stroke: 1.4px solid var(--pale); padding-top: 2px; overflow-x: auto; }
+  .vp-bar { position: sticky; top: var(--top, 0px); z-index: 2; margin: -10px -14px 6px; padding: 8px 14px; background: var(--ground); }
+  .mv .vp-back { padding: 7px 14px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; }
+  .mv .vp-box { display: block; width: 100%; min-width: 200px; max-width: 320px; padding: 0; text-align: left; font-size: 12.5px; line-height: 18px;
+                --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 1.5px solid var(--status); border-radius: 6px; }
+  .mv .vp-box.vp-variable { border-width: 3px; }
+  .mv .vp-box.vp-declared { border-style: dashed; }
+  .mv .vp-box.removed .vp-name { text-decoration: line-through; }
+  .mv .vp-box.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .vp-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 10px; padding: 5px 10px; }
+  .vp-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .vp-cover { font: 400 11px var(--mono); color: var(--muted); }
+  .vp-fields { display: block; padding: 5px 10px 6px; border-top: 1px solid color-mix(in srgb, var(--status) 45%, transparent); }
+  .vp-field { display: block; padding-left: 14px; text-indent: -14px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; } .vp-set { color: var(--muted); }
+  /* The line from an owner goes down its left side, with an arm to each part it holds. */
+  .vp-parts { margin-left: 10px; }
+  .vp-part { position: relative; padding: 14px 0 0 var(--arm); }
+  .vp-part:not(:last-child) { border-left: var(--stroke); } .vp-part:last-child { margin-left: 1.4px; }
+  .vp-part::before { content: ""; position: absolute; left: -1.4px; top: 0; width: calc(var(--arm) - 4px); height: var(--arm-height); border-left: var(--stroke); border-bottom: var(--stroke); }
+  .vp-part::after { content: ""; position: absolute; left: calc(var(--arm) - 8px); top: calc(var(--arm-height) - 5px); border: 4px solid transparent; border-left: 7px solid var(--pale); border-right: 0; }
+  .vp-multiplicity { position: absolute; left: 3px; top: 13px; font: 500 11px/14px var(--mono); color: var(--text); }
+</style>
+<script>
+// The class diagram of one variable: a box for each part with its fields and how far it is verified,
+// and under each box the parts it holds. RV.drawVariableParts(host, variable, nodesById, { close, select }).
+(function () {
+  var MULTIPLICITY_SIGNS = Object.freeze({ one: '1', optional: '0..1', many: '*' });
+  var Cover = Object.freeze({ Declared: 'declared' });
+
+  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
+  function addBox(parent, element, className, select) {
+    var box = add(parent, 'button', 'vp-box ' + className + ' ' + element.status), heading = add(box, 'span', 'vp-heading');
+    if (element.cover === Cover.Declared) box.classList.add('vp-declared');
+    add(heading, 'span', 'vp-name', element.name);
+    if (element.cover) add(heading, 'span', 'vp-cover', element.cover);
+    box.dataset.element = element.id; box.onclick = function () { select(element.id); };
+    return box;
+  }
+  function addFields(box, part) {
+    var fields = add(box, 'span', 'vp-fields');
+    part.fields.forEach(function (field) { var line = add(fields, 'span', 'vp-field', field.name + ' : '); add(line, 'span', 'vp-set', setInSigns(field.set)); });
+  }
+  function multiplicityText(multiplicities) {
+    // One is what a line says when nothing stands on it.
+    if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
+    return multiplicities.map(function (multiplicity) { return MULTIPLICITY_SIGNS[multiplicity]; }).join(', ');
+  }
+  function addParts(parent, heldParts, host, select) {
+    if (!heldParts.length) return;
+    var list = add(parent, 'div', 'vp-parts');
+    heldParts.forEach(function (held) {
+      var place = add(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
+      if (multiplicity) add(place, 'span', 'vp-multiplicity', multiplicity);
+      if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
+      addFields(addBox(place, held.part, 'vp-of-part', select), held.part);
+      addParts(place, held.partsUnder, host, select);
+    });
+  }
+  function addWayToBoxAbove(parent, part, host) {
+    var way = add(parent, 'button', 'vp-box vp-above ' + part.status);
+    add(add(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
+    way.onclick = function () {
+      [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.element === part.id; })[0].scrollIntoView({ block: 'center' });
+    };
+  }
+  window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
+    host.textContent = '';
+    var back = add(add(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
+    var diagram = add(host, 'div', 'vp');
+    addBox(diagram, variable, 'vp-variable', actions.select);
+    addParts(diagram, partsUnderVariable(variable, nodesById), host, actions.select);
+  };
+})();
+</script>

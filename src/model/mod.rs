@@ -7,15 +7,15 @@ mod functional_model;
 mod language;
 
 pub use self::functional_model::{
-    Action, Assumption, CodeMatch, CodeReference, Cover, Invariant, Model, ModelElement,
-    ModelFault, ModelFaultKind, ModelRefusal, Part, PartField, RefusedCommit, StateFunction,
-    TestReference, TlaPlace, Variable,
+    Action, Assumption, CodeMatch, CodeReference, Cover, HeldPart, Invariant, Model, ModelElement,
+    ModelFault, ModelFaultKind, ModelRefusal, Multiplicity, Part, PartField, RefusedCommit,
+    StateFunction, TestReference, TlaPlace, Variable,
 };
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
