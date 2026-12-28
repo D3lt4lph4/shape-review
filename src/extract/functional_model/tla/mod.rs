@@ -1,9 +1,11 @@
-//! The functional model written in TLA+, in `model/tla/*.tla` with the `.cfg` files that TLC runs.
+//! The functional model written in TLA+, in the `.tla` files of `model/tla/` and of the folders below
+//! it, with the `.cfg` files that TLC runs.
 //!
-//! The reader works on the text and does not evaluate TLA+. A module that declares variables is a
-//! model; its definitions are actions, state functions, invariants or parts by the way they are
-//! written, and marks in the comments (`@code`, `@test`, ...) say what TLA+ cannot. What it cannot
-//! classify it reports as a fault, and the rest of the model stays.
+//! The reader works on the text and does not evaluate TLA+. A module directly in `model/tla/` that has
+//! variables, its own or those of a module it extends, is a model. The definitions it reaches are
+//! actions, state functions, invariants or parts by the way they are written, and marks in the comments
+//! (`@code`, `@test`, ...) say what TLA+ cannot. What it cannot classify it reports as a fault, and the
+//! rest of the model stays.
 
 mod body_names;
 mod classification;
@@ -18,6 +20,7 @@ mod held_parts;
 mod mark;
 mod match_between_parts;
 mod model_elements;
+mod model_folder;
 mod module;
 mod module_set;
 mod named_statements;
@@ -41,6 +44,7 @@ use self::cover::CoveredStatements;
 use self::held_parts::HeldParts;
 use self::match_between_parts::{matches_between_parts, MatchesBetweenParts};
 use self::model_elements::ModelElements;
+use self::model_folder::is_in_model_folder;
 use self::module::{read_module, Module, ModuleFault};
 use self::module_set::ModuleSet;
 use self::named_statements::NamedStatements;
@@ -53,9 +57,6 @@ use crate::model::{ModelFault, ModelFaultKind, Node, TlaPlace};
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
-
-/// Where a repository keeps its TLA+ files. Those of the folders below it are not read.
-const TLA_FOLDER: &str = "model/tla/";
 
 /// A `.tla` or `.cfg` file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,9 +75,7 @@ pub(super) fn read(
         files
             .iter()
             .filter(|file: &&TreeEntry| {
-                file.path
-                    .strip_prefix(TLA_FOLDER)
-                    .is_some_and(|name: &str| !name.contains('/') && name.ends_with(extension))
+                is_in_model_folder(&file.path) && file.path.ends_with(extension)
             })
             .map(|file: &TreeEntry| {
                 Ok(TlaFile {

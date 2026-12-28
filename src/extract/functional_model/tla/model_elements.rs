@@ -7,6 +7,7 @@ use super::mark::{Mark, MarkKind};
 use super::match_between_parts::{
     MatchBetweenParts, MatchEnd, MatchesBetweenParts, MatchingComparison,
 };
+use super::model_folder::section_of;
 use super::module::{Definition, Module};
 use super::module_set::{Heading, ModuleSet, StatementId, StatementKind};
 use super::named_statements::NamedStatements;
@@ -78,6 +79,7 @@ impl ModelElements<'_, '_> {
                     status: Status::Unchanged,
                     models: self.model_ids(&models),
                     sentence: assumption.sentence.clone(),
+                    section: Some(section_of(module.path)),
                     place: Some(place(module, assumption.line)),
                 }));
             }
@@ -123,6 +125,7 @@ impl ModelElements<'_, '_> {
             .module_set
             .definition(id)
             .map(|definition: &Definition| definition.body.as_slice());
+        let module: &Module = self.module_set.module_of(id);
         let element: ModelElement = ModelElement {
             id: self.element_id(id, kind),
             name: heading.name.to_string(),
@@ -131,7 +134,8 @@ impl ModelElements<'_, '_> {
             sentence: heading.comment.sentence.clone(),
             cover: Some(self.covered_statements.cover_of(id)),
             definition: body.map(written_on_one_line),
-            place: Some(place(self.module_set.module_of(id), heading.line)),
+            section: Some(section_of(module.path)),
+            place: Some(place(module, heading.line)),
         };
         let code: Vec<CodeReference> = heading
             .comment

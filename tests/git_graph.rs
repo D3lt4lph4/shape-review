@@ -123,7 +123,7 @@ package com.acme.billing;
     );
 
     let graph = read_json(&out);
-    assert_eq!(graph["version"], 9);
+    assert_eq!(graph["version"], 10);
     assert_eq!(graph["repo"], "tiny");
     assert_eq!(graph["base"]["ref"], "base");
     assert_eq!(graph["head"]["ref"], "feature");

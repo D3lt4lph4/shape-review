@@ -39,7 +39,7 @@ impl ConfiguredCheck {
         };
         let mut invariant_ids: Vec<StatementId> = Vec::new();
         for invariant in &configuration.invariants {
-            match module_set.find(module_index, invariant.name) {
+            match module_set.find_from_configuration(module_index, invariant.name) {
                 Some(id) if module_set.definition(id).is_some() => invariant_ids.push(id),
                 _ => report(
                     ModelFaultKind::UndefinedInvariant,
@@ -54,7 +54,9 @@ impl ConfiguredCheck {
         let step_ids: Vec<StatementId> = configuration
             .steps
             .iter()
-            .filter_map(|step: &ConfiguredName| module_set.find(module_index, step.name))
+            .filter_map(|step: &ConfiguredName| {
+                module_set.find_from_configuration(module_index, step.name)
+            })
             .collect();
         Some(ConfiguredCheck {
             invariant_ids,

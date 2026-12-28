@@ -27,6 +27,17 @@ pub struct TlaPlace {
     pub line: usize,
 }
 
+/// Where an element of the model stands among the others: the file that holds it, in the folder of its
+/// kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelSection {
+    /// Its path from the folder of the models; absent for a file that is in that folder itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// Its name without the extension.
+    pub file: String,
+}
+
 /// How far an element of the model is verified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,14 +60,24 @@ pub struct ModelElement {
     /// The ids of the models it belongs to: several for a definition that models share.
     pub models: Vec<String>,
     pub sentence: String,
-    /// Absent when the model is not written in TLA+, as are the two below.
+    /// Absent when the model is not written in TLA+, as are the three below.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<Cover>,
     /// The body of its TLA+ definition without its comments; absent also when it has no body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<ModelSection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<TlaPlace>,
+}
+
+impl ModelElement {
+    /// Forgets where it stands in the TLA+ files.
+    pub(super) fn remove_place(&mut self) {
+        self.section = None;
+        self.place = None;
+    }
 }
 
 /// Something the system keeps.
@@ -247,6 +268,9 @@ pub struct Assumption {
     /// The ids of the models it belongs to.
     pub models: Vec<String>,
     pub sentence: String,
+    /// Absent when the model is not written in TLA+, as is its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<ModelSection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<TlaPlace>,
 }

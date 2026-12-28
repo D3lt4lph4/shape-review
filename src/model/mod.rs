@@ -8,15 +8,15 @@ mod language;
 
 pub use self::functional_model::{
     Action, Assumption, CodeMatch, CodeReference, Cover, FieldComparison, HeldPart, Invariant,
-    Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, Multiplicity, Part, PartField,
-    PartMatch, PartMatchEnd, PartReference, RefusedCommit, StateFunction, TestReference, TlaPlace,
-    UnfollowedComparison, UnfollowedKind, Variable,
+    Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, ModelSection, Multiplicity,
+    Part, PartField, PartMatch, PartMatchEnd, PartReference, RefusedCommit, StateFunction,
+    TestReference, TlaPlace, UnfollowedComparison, UnfollowedKind, Variable,
 };
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -175,19 +175,22 @@ impl Node {
         self
     }
 
-    /// The same node without its place in the TLA+ files, which moves when a line is added above it.
+    /// The same node without its place in the TLA+ files, which moves when a line is added above it
+    /// or its file is put in another folder.
     pub fn without_place(mut self) -> Node {
-        let place: &mut Option<TlaPlace> = match &mut self {
-            Node::Package { .. } | Node::Class { .. } | Node::Library { .. } => return self,
-            Node::Model(model) => &mut model.place,
-            Node::Variable(variable) => &mut variable.element.place,
-            Node::Part(part) => &mut part.element.place,
-            Node::Action(action) => &mut action.element.place,
-            Node::StateFunction(state_function) => &mut state_function.element.place,
-            Node::Invariant(invariant) => &mut invariant.element.place,
-            Node::Assumption(assumption) => &mut assumption.place,
-        };
-        *place = None;
+        match &mut self {
+            Node::Package { .. } | Node::Class { .. } | Node::Library { .. } => {}
+            Node::Model(model) => model.place = None,
+            Node::Variable(variable) => variable.element.remove_place(),
+            Node::Part(part) => part.element.remove_place(),
+            Node::Action(action) => action.element.remove_place(),
+            Node::StateFunction(state_function) => state_function.element.remove_place(),
+            Node::Invariant(invariant) => invariant.element.remove_place(),
+            Node::Assumption(assumption) => {
+                assumption.section = None;
+                assumption.place = None;
+            }
+        }
         self
     }
 

@@ -226,11 +226,77 @@ fn the_model_file_is_not_read_beside_tla_files() {
     assert_eq!(node(&graph, "model:Till")["status"], "unchanged");
 }
 
+/// Splits the model of the till over two folders, with a run beside them.
+fn split_into_folders(repo: &Path) {
+    let next: &str = "Next == \\E payment \\in 1..9 : PayIn(payment)\n";
+    assert!(TILL_MODULE.contains(next), "the module holds its Next");
+    let in_state_folder: String = TILL_MODULE
+        .replace("MODULE Till ", "MODULE TillState ")
+        .replace(next, "");
+    git(repo, &["rm", "-q", TILL_PATH, "model/tla/Till.cfg"]);
+    write(repo, "model/tla/state/TillState.tla", &in_state_folder);
+    write(
+        repo,
+        "model/tla/actions/Actions.tla",
+        &format!("---- MODULE Actions ----\nEXTENDS TillState\n{next}====\n"),
+    );
+    write(
+        repo,
+        TILL_PATH,
+        "---- MODULE Till ----\n(* A till that keeps an amount. *)\nEXTENDS Actions\n====\n",
+    );
+    write(
+        repo,
+        "model/tla/runs/SmallTill.tla",
+        "---- MODULE SmallTill ----\nEXTENDS Till\n\\* @checking\nStart == amount = 0\n====\n",
+    );
+    write(
+        repo,
+        "model/tla/runs/Till_small.cfg",
+        "INIT Start\nNEXT Next\nINVARIANT NeverNegative\n",
+    );
+}
+
 #[test]
-fn a_file_in_a_folder_below_is_not_a_part_of_the_model() {
-    let folder: TempDir = TempDir::new("tla-below");
+fn a_model_split_into_folders_is_read_with_the_section_of_each_element() {
+    let folder: TempDir = TempDir::new("tla-folders");
     let repo: PathBuf = till_repository(&folder);
-    write(&repo, "model/tla/answers/Other.tla", "not a module");
+    split_into_folders(&repo);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    assert_eq!(node(&graph, "model:Till")["status"], "unchanged");
+    let variable: &Value = node(&graph, "variable:TillState/amount");
+    assert_eq!(variable["models"], json!(["model:Till"]));
+    assert_eq!(
+        variable["section"],
+        json!({ "folder": "state", "file": "TillState" })
+    );
+    assert_eq!(
+        variable["place"],
+        json!({ "file": "model/tla/state/TillState.tla", "line": 5 })
+    );
+    let action: &Value = node(&graph, "action:TillState/PayIn");
+    assert_eq!(action["cover"], "checked");
+    assert!(graph.get("modelFaults").is_none());
+}
+
+#[test]
+fn an_element_whose_file_only_moves_to_another_folder_is_unchanged() {
+    let folder: TempDir = TempDir::new("tla-other-folder");
+    let repo: PathBuf = till_repository(&folder);
+    split_into_folders(&repo);
+    commit(&repo);
+    git(&repo, &["mv", "model/tla/state", "model/tla/what_is_kept"]);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    let variable: &Value = node(&graph, "variable:TillState/amount");
+    assert_eq!(variable["section"]["folder"], "what_is_kept");
+    assert_eq!(variable["status"], "unchanged");
+}
+
+#[test]
+fn what_tlc_writes_out_in_the_runs_is_not_a_part_of_the_model() {
+    let folder: TempDir = TempDir::new("tla-answers");
+    let repo: PathBuf = till_repository(&folder);
+    write(&repo, "model/tla/runs/answers/two_payments.txt", "2");
     let graph: Value = diff_of_new_commit(&folder, &repo);
     assert!(graph.get("modelFaults").is_none());
 }

@@ -1,4 +1,4 @@
-# Graph file format (version 9)
+# Graph file format (version 10)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 9,
+  "version": 10,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -35,6 +35,8 @@ Version 7 adds `heldParts` on variables and on the fields of parts: the parts ea
 Version 8 adds `references` on the fields of parts: the parts a field holds the name, key or identifier of. It also adds the kind `invariantOverTwoParts` to `modelFaults`. Nothing else changed.
 
 Version 9 adds `matches` on the graph, the fields of two parts that the model compares, and `unfollowedComparisons`, the comparisons that could not be followed to their fields. Nothing else changed.
+
+Version 10 reads a TLA+ model that is split over the folders below `model/tla/` as well as one written in that folder alone, and adds `section` on the elements: the folder and the file each stands in. Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -215,7 +217,7 @@ Links between packages are not stored. The viewer derives them from the class li
 
 ## The model
 
-A repository may state its functional model in TLA+, in `model/tla/*.tla` with the `.cfg` files that TLC runs (not in the folders below), read at each commit like the code. A **variable** is something the system keeps, and a **part** is what a variable is made of, with its fields. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. An **assumption** is what the model takes for granted about the outside. There may be several models, such as a back end's and the small state of its front end.
+A repository may state its functional model in TLA+, in the `.tla` files of `model/tla/` and of the folders below it, with the `.cfg` files that TLC runs, read at each commit like the code. A **variable** is something the system keeps, and a **part** is what a variable is made of, with its fields. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. An **assumption** is what the model takes for granted about the outside. There may be several models, such as a back end's and the small state of its front end.
 
 | kind | id | extra fields |
 |---|---|---|
@@ -227,16 +229,17 @@ A repository may state its functional model in TLA+, in `model/tla/*.tla` with t
 | `invariant` | `invariant:<module>/<name>` | `statedBy`, `code` when it has some |
 | `assumption` | `assumption:<module>/<sentence>` | it has no `name` |
 
-`<module>` is the TLA+ module the element is written in. A model is a module that declares variables; a module without any holds what the models that extend it share.
+`<module>` is the TLA+ module the element is written in. A model is a module directly in `model/tla/` that has variables, declared in it or in a module it extends, directly or through another; every other module holds what belongs to the models that extend it. So a model may be one file, or one file that extends those of the folders `state`, `computed`, `actions` and `invariants`. The folder `runs` is in no model: it holds the modules TLC starts on and what TLC writes out. A `.cfg` file, in whatever folder, is a run of the module whose name starts its own, and may name what the modules of `runs` that extend that module define.
 
-All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All but `assumption` have a `name`. In a model written in TLA+ every one of these nodes has `place`, and all but `model` and `assumption` have `cover`:
+All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All but `assumption` have a `name`. In a model written in TLA+ every one of these nodes has `place`, all but `model` have `section`, and all but `model` and `assumption` have `cover`:
 
 - `cover` is how far the element is verified: `checked` (an invariant that a `.cfg` runs, whatever it is built from, and the actions of the steps that `.cfg` takes), `tested` (not checked, and it is an invariant that a test states, or something such an invariant is built from) or `declared` (neither);
 - `definition` is the body of the definition on one line, without its comments. A variable has none, nor has an element that is only declared, as a constant operator;
-- `place` is the `file` and the `line` it is written at.
+- `place` is the `file` and the `line` it is written at;
+- `section` is the part of the model it stands in: `file`, the name of its file without `.tla`, and `folder`, the path of the folder of that file from `model/tla/`, absent when the file is directly there.
 
 ```json
-"cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/Till.tla", "line": 63 }
+"cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/computed/Amounts.tla", "line": 63 }, "section": { "folder": "computed", "file": "Amounts" }
 "fields": [ { "name": "customers", "set": "SUBSET Customer", "heldParts": [ { "part": "part:Till/Customer", "multiplicity": "many" } ] } ]
 ```
 
@@ -319,7 +322,7 @@ The links have a `status` and neither `relations` nor `calls`:
 
 In TLA+ nobody writes these links but the last: they are read from the bodies of the definitions, `reads` and `changes` also through the definitions a body names, `builtFrom` only for the state functions it names itself.
 
-The status of an element is `changed` when what the files say of it differs (its sentence, its body, its precondition, its fields, its references, its cover, the elements it is linked to) or when a reference leads elsewhere, for example to code that is gone. An element that only moves to another line is `unchanged`. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
+The status of an element is `changed` when what the files say of it differs (its sentence, its body, its precondition, its fields, its references, its cover, the elements it is linked to) or when a reference leads elsewhere, for example to code that is gone. An element that only moves to another line, or whose file only moves to another folder, is `unchanged`; one that moves to another file has another id, and is `removed` and `added`. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
 
 What the reader cannot classify in the TLA+ files of the head, it reports and never guesses. The rest of the model is read all the same:
 
@@ -338,7 +341,7 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `nameDefinedTwice` | two definitions of one name in the modules of one model |
 | `changeOutsideNext` | a definition that changes a variable and is not an alternative of `Next` |
 | `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
-| `noModel` | a module that belongs to no model, or a `.cfg` that belongs to no module |
+| `noModel` | a module that belongs to no model and defines something without `@checking`, or a `.cfg` that belongs to no module |
 | `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |
 
@@ -346,7 +349,7 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 
 ### Without TLA+ files
 
-A repository without any `model/tla/*.tla` may state its model in the file `model/model.toml`, which is not read otherwise. Its models have the names it gives them, in place of `<module>` in the ids. It has no parts, and its elements have neither `cover`, `definition` nor `place`; an invariant may have `tla`, the TLA+ operator that states the same thing. Its links are those it writes.
+A repository without any `.tla` file in `model/tla/` or below it may state its model in the file `model/model.toml`, which is not read otherwise. Its models have the names it gives them, in place of `<module>` in the ids. It has no parts, and its elements have neither `cover`, `definition` nor `place`; an invariant may have `tla`, the TLA+ operator that states the same thing. Its links are those it writes.
 
 A file that breaks a rule of its format is refused as a whole. The graph then has `modelRefusal` and is otherwise complete:
 

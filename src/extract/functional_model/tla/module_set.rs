@@ -2,6 +2,7 @@
 //! for.
 
 use super::element_comment::ElementComment;
+use super::model_folder::{is_directly_in_model_folder, is_in_runs_folder};
 use super::module::{Declaration, Definition, Module};
 use std::collections::BTreeSet;
 
@@ -47,9 +48,22 @@ impl<'a> ModuleSet<'a> {
         &self.modules[id.module_index]
     }
 
-    /// A module that declares variables is a model.
+    /// A module directly in the folder of the models is one when it has variables, declared in it or
+    /// in a module it extends, directly or through another.
     pub fn is_model(&self, module_index: usize) -> bool {
-        !self.modules[module_index].variables.is_empty()
+        is_directly_in_model_folder(self.modules[module_index].path)
+            && self
+                .visible_from(module_index)
+                .iter()
+                .any(|visible_index: &usize| {
+                    !self.is_of_runs(*visible_index)
+                        && !self.modules[*visible_index].variables.is_empty()
+                })
+    }
+
+    /// Whether the module is there only for TLC to start on, and so is in no model.
+    pub fn is_of_runs(&self, module_index: usize) -> bool {
+        is_in_runs_folder(self.modules[module_index].path)
     }
 
     pub fn visible_from(&self, module_index: usize) -> &[usize] {
@@ -57,8 +71,11 @@ impl<'a> ModuleSet<'a> {
     }
 
     /// The models that what stands in a module belongs to: the module itself when it is a model, else
-    /// every model that extends it.
+    /// every model that extends it. Nothing of the runs is in a model.
     pub fn models_of(&self, module_index: usize) -> BTreeSet<usize> {
+        if self.is_of_runs(module_index) {
+            return BTreeSet::new();
+        }
         if self.is_model(module_index) {
             return BTreeSet::from([module_index]);
         }
@@ -134,6 +151,19 @@ impl<'a> ModuleSet<'a> {
             .iter()
             .flat_map(|visible_index: &usize| self.statements_of(*visible_index))
             .find(|id: &StatementId| self.heading(*id).name == name)
+    }
+
+    /// What a name stands for in a `.cfg` that is a run of a module. TLC starts on a module of the
+    /// runs that extends it, so what those modules define can be named too.
+    pub fn find_from_configuration(&self, module_index: usize, name: &str) -> Option<StatementId> {
+        self.find(module_index, name).or_else(|| {
+            (0..self.modules.len())
+                .filter(|run_index: &usize| {
+                    self.is_of_runs(*run_index)
+                        && self.visible_from(*run_index).contains(&module_index)
+                })
+                .find_map(|run_index: usize| self.find(run_index, name))
+        })
     }
 
     /// What a name in a mark stands for: a mark of a shared module may also name what the models that

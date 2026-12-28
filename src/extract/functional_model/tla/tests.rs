@@ -1,6 +1,7 @@
 //! Tests of the conventions, on TLA+ files that the official parser accepts (`fixtures/`).
 
 mod matches_between_parts;
+mod models_in_folders;
 mod references_between_parts;
 
 use super::super::code_reference::CodeAtCommit;
@@ -381,6 +382,14 @@ fn the_alternatives_of_next_are_the_actions() {
 }
 
 #[test]
+fn the_actions_of_a_model_that_another_extends_are_in_both() {
+    assert_eq!(
+        element(&declared_till(), "action:Till/PayIn").models,
+        ["model:Till", "model:DeclaredTill"]
+    );
+}
+
+#[test]
 fn an_action_changes_what_it_primes_and_not_what_it_keeps() {
     let model: FunctionalModel = till();
     let changed = |id: &str| linked_from(&model, id, LinkKind::Changes);
@@ -591,7 +600,7 @@ fn a_declared_invariant_is_linked_through_the_state_function_it_names() {
     );
     assert_eq!(
         linked_from(&model, invariant_id, LinkKind::KeptBy),
-        ["action:DeclaredTill/TakeOver"]
+        ["action:Till/OpenDrawer", "action:DeclaredTill/TakeOver"]
     );
     assert_eq!(
         cover(&model, "stateFunction:DeclaredTill/MayOpen"),
@@ -728,7 +737,7 @@ fn a_configuration_or_a_module_that_belongs_to_nothing_is_reported() {
         faults(&model, ModelFaultKind::NoModel),
         [
             "Tillage.cfg:1 no module has the name of this file, or the part of it before a `_`",
-            "Unextended.tla:1 Unextended declares no variable and no model extends it: what it defines (1) is in no model",
+            "Unextended.tla:1 no model extends Unextended: what it defines (1) is in no model",
         ]
     );
 }

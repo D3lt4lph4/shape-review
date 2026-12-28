@@ -83,6 +83,7 @@ fn model_element(kind: ElementKind, model_name: &str, name: &str, sentence: &str
         sentence: sentence.to_string(),
         cover: None,
         definition: None,
+        section: None,
         place: None,
     }
 }
@@ -179,6 +180,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             status: Status::Unchanged,
             models: vec![model_id(&assumption.model)],
             sentence: assumption.sentence.clone(),
+            section: None,
             place: None,
         }));
     }

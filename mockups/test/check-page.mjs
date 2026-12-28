@@ -125,6 +125,7 @@ try {
       if (models.length) {
         await run('window.RV.tab("md")');
         const largest = models.reduce((one, other) => (partIdsUnder(variablesOf(other)).size > partIdsUnder(variablesOf(one)).size ? other : one)), variables = variablesOf(largest);
+        check(await run('!!document.querySelector("#mv-bar select")') === models.length > 1, models.length > 1 ? 'a model can be chosen among ' + models.length : 'there is nothing to choose with one model');
         if (models.length > 1) check(await run('document.querySelector("#mv-bar select").value') === largest.id, 'it opens on the model with the most parts, ' + largest.name);
         const listed = await run('[].map.call(document.querySelectorAll("#rv-md .mv-variable"), function (e) { return e.dataset.element; })');
         check(listed.join() === variables.map((v) => v.id).join(), 'it opens on the variables alone (' + listed.length + ' of ' + variables.length + ')');
@@ -169,6 +170,7 @@ try {
           if (implementedPart) {
             await run('[].filter.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element === ' + JSON.stringify(implementedPart.id) + '; })[0].click()');
             check(await run('!!document.querySelector("#mv-sheet li button")'), 'the part ' + implementedPart.name + ' says its code');
+            if (implementedPart.place) { const written = implementedPart.place.file + ':' + implementedPart.place.line; check((await run('document.getElementById("mv-sheet").textContent')).includes(written), 'and where it is written, ' + written); }
           }
           await run('document.querySelector(".vp-back").click()');
           check(await run('document.getElementById("mv-variable").hidden && document.getElementById("mv-sheet").hidden && document.querySelector("#rv-md .mv-variable").offsetWidth > 0'), 'one tap leads back to the variables');

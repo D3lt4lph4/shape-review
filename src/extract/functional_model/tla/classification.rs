@@ -126,20 +126,15 @@ fn models_by_action(
     faults: &mut Vec<ModelFault>,
 ) -> BTreeMap<StatementId, BTreeSet<usize>> {
     let mut models_by_action: BTreeMap<StatementId, BTreeSet<usize>> = BTreeMap::new();
-    for (module_index, module) in module_set.modules().iter().enumerate() {
-        if !module_set.is_model(module_index) {
-            continue;
-        }
-        let next: Option<&Definition> = module
-            .definitions
-            .iter()
-            .find(|definition: &&Definition| definition.name == NEXT);
+    for (next_id, models) in models_by_next(module_set) {
+        let module_index: usize = next_id.module_index;
+        let next: Option<&Definition> = module_set.definition(next_id);
         for alternative in next.map_or(vec![], |next: &Definition| next_alternatives(&next.body)) {
             let (written, line): (String, usize) = match alternative {
                 NextAlternative::Named { name, line } => {
                     match module_set.find(module_index, name) {
                         Some(id) if id.kind == StatementKind::Definition => {
-                            models_by_action.entry(id).or_default().insert(module_index);
+                            models_by_action.entry(id).or_default().extend(&models);
                             continue;
                         }
                         _ => (name.to_string(), line),
@@ -159,6 +154,23 @@ fn models_by_action(
         }
     }
     models_by_action
+}
+
+/// Each `Next`, in whatever module it is, with the models that reach it.
+fn models_by_next(module_set: &ModuleSet) -> BTreeMap<StatementId, BTreeSet<usize>> {
+    let mut models_by_next: BTreeMap<StatementId, BTreeSet<usize>> = BTreeMap::new();
+    for model_index in 0..module_set.modules().len() {
+        if !module_set.is_model(model_index) {
+            continue;
+        }
+        if let Some(next_id) = module_set.find(model_index, NEXT) {
+            models_by_next
+                .entry(next_id)
+                .or_default()
+                .insert(model_index);
+        }
+    }
+    models_by_next
 }
 
 struct Classifier<'s, 'a> {
@@ -193,10 +205,18 @@ impl Classifier<'_, '_> {
             return;
         }
         let module: &Module = &self.module_set.modules()[module_index];
-        let text: String = format!(
-            "{} declares no variable and no model extends it: what it defines ({unshown_count}) is in no model",
-            module.name
-        );
+        let text: String = if self.module_set.is_of_runs(module_index) {
+            format!(
+                "{} is in the folder of the runs, which is in no model: what it defines without {} ({unshown_count}) is not shown",
+                module.name,
+                MarkKind::Checking.written()
+            )
+        } else {
+            format!(
+                "no model extends {}: what it defines ({unshown_count}) is in no model",
+                module.name
+            )
+        };
         self.faults.push(fault_at(
             self.module_set,
             module_index,
