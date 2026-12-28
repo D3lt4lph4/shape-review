@@ -23,6 +23,8 @@ const LETTER_WIDTH = 6.7, SPACE_BESIDE_LABEL = 5, SPACE_BESIDE_MULTIPLICITY = 5;
 const BLOCK_EDGE = 7, SPACE_UNDER_BLOCK = 9;
 const LANES_AT_FIRST = 6, LANES_MORE = 4, MOST_ATTEMPTS = 9, ATTEMPTS_PER_WIDTH = 3;
 
+/** The room a name takes on its line. */
+function labelSizeOf(label) { return { width: Math.ceil(label.length * LETTER_WIDTH + 2 * SPACE_BESIDE_LABEL), height: LANE_HEIGHT }; }
 function columnGapWidth(laneCount) { return 2 * FIRST_COLUMN_LANE + (laneCount - 1) * COLUMN_LANE_GAP; }
 function pictureWidth(columnCount, boxWidth) { return 2 * columnGapWidth(OUTER_COLUMN_LANES) + columnCount * boxWidth + (columnCount - 1) * columnGapWidth(INNER_COLUMN_LANES); }
 
@@ -110,7 +112,7 @@ function linesOfHolders(holders, { columns, lanesOfColumnGap }) {
  * is then better than a picture that no longer fits, and the fewer of them the better.
  */
 function routeLinks(arrangement, links, holders, cellOfBox) {
-  const labelWidths = links.map((link) => Math.ceil(link.label.length * LETTER_WIDTH + 2 * SPACE_BESIDE_LABEL));
+  const labelWidths = links.map((link) => labelSizeOf(link.label).width);
   const occupied = new Set(arrangement.cells.map((cell) => cell.row + ',' + cell.column)), withOwnWay = new Set();
   let covered = null, coveringCount = Infinity;
   for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
@@ -197,4 +199,4 @@ function placeFullState(arrangement, boxHeights, links) {
   });
   return { width: across.width, height: down.height, boxes, blocks, holds, arrows };
 }
-export { arrangeFullState, placeFullState };
+export { arrangeFullState, placeFullState, labelSizeOf };

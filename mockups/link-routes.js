@@ -167,4 +167,4 @@ function routesOfLinks(links, { stops, gapCount, laneCount, holdsLines, isEmpty 
   }
   return routes;
 }
-export { routesOfLinks, Side };
+export { openPlaces, routesOfLinks, Side };

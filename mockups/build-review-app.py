@@ -18,6 +18,9 @@
                       stands in: full-state-cells.js; the arrows of the links and their names:
                       link-routes.js and link-labels.js; the drawing: full-state-layout.js);
 - links-between-parts.js  the references and the matches between parts, as both of these draw them;
+- shown-link-kinds.js which of these two kinds the whole state draws (the switches in the bar);
+- moved-box-places.js where the boxes of the whole state dragged by hand stand;
+- lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
 - part-box.js         the box of a variable or a part, in both of these;
 - state-findings.js   which findings are left out while the Model tab shows the state only;
 - pan-and-zoom.js     moving over the map and over the whole state;
@@ -44,13 +47,16 @@ def without_modules(js):
     assert not re.search(r'^(import|export)\b', js, re.M)
     return js
 links_between_parts_js = without_modules(read('links-between-parts.js'))
+shown_link_kinds_js = without_modules(read('shown-link-kinds.js'))
 variable_parts_js = without_modules(read('variable-parts.js'))
 state_findings_js = without_modules(read('state-findings.js'))
 pan_and_zoom_js, part_box_js = read('pan-and-zoom.js'), read('part-box.js')
 # The layout keeps the names of its own parts to itself.
-full_state_layout_js = ('var { arrangeFullState, placeFullState } = (function () {' + NL
-    + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'link-routes.js', 'link-labels.js', 'full-state-layout.js'])
-    + 'return { arrangeFullState, placeFullState };' + NL + '})();' + NL)
+full_state_layout_js = ('var { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes } = (function () {' + NL
+    + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'link-routes.js', 'link-labels.js', 'full-state-layout.js', 'moved-box-places.js'])
+    # In a scope of its own: it has names that the layout also uses.
+    + 'var drawingWithMovedBoxes = (function () {' + NL + without_modules(read('lines-around-moved-boxes.js')) + 'return drawingWithMovedBoxes;' + NL + '})();' + NL
+    + 'return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes };' + NL + '})();' + NL)
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
@@ -211,7 +217,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + part_box_js + state_findings_js + links_between_parts_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
+''' + pan_and_zoom_js + part_box_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

@@ -14,6 +14,16 @@
   .mv-modes { display: flex; flex: none; } .mv .mv-modes button { color: var(--muted); } .mv .mv-modes button[aria-pressed="true"] { color: var(--ground); background: var(--pale); border-color: var(--pale); }
   .mv .mv-modes button:first-child { border-radius: 8px 0 0 8px; border-right: 0; } .mv .mv-modes button:last-child { border-radius: 0 8px 8px 0; }
   .mv .mv-fit { margin-left: auto; }
+  .mv-kinds { display: flex; flex: none; gap: 6px; }
+  .mv .mv-kinds button { display: flex; align-items: center; gap: 7px; padding: 0 10px; border-color: var(--pale); }
+  .mv-kinds svg { flex: none; }
+  .mv .mv-kinds button[aria-pressed="false"] { border-color: var(--line); background: none; color: var(--muted); } .mv-kinds button[aria-pressed="false"] svg { opacity: .35; }
+  /* Narrow: the switches of the whole state on a row of their own under the bar. */
+  @media (max-width: 719px) {
+    .mv.mv-whole { --bar-of-model: 104px; }
+    .mv-whole .mv-bar { flex-wrap: wrap; align-content: center; row-gap: 8px; }
+    .mv-whole .mv-kinds { order: 1; flex-basis: 100%; }
+  }
   .mv-variables { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; } .mv-variables[hidden] { display: none; }
   .mv button { font: inherit; color: inherit; cursor: pointer; }
   .mv .mv-variable { padding: 9px 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere;
@@ -52,6 +62,7 @@
   var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
+  var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
   var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, selectedMatchId, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
@@ -65,7 +76,7 @@
   function start(newGraph) {
     // Another project of the same graph was picked: the models are the same.
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
-    graph = newGraph; nodesById = {}; stateMode = StateMode.ByVariable;
+    graph = newGraph; nodesById = {}; stateMode = StateMode.ByVariable; movedPlacesModelId = null;
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
     models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
     shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
@@ -90,7 +101,26 @@
       var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === stateMode));
       button.onclick = function () { if (mode === stateMode) return; stateMode = mode; window.scrollTo(0, 0); show(); };
     });
-    if (stateMode === StateMode.Full) addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
+    if (stateMode !== StateMode.Full) return;
+    drawLinkKindSwitches();
+    addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
+  }
+  /** One switch per kind of link, which also says how its line looks. */
+  function drawLinkKindSwitches() {
+    var switches = addElement(bar, 'div', 'mv-kinds');
+    Object.values(LinkKind).forEach(function (linkKind) {
+      var button = addElement(switches, 'button'); button.dataset.kind = linkKind; button.setAttribute('aria-pressed', String(shownLinkKinds.has(linkKind)));
+      var sample = button.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg')); sample.setAttribute('width', '24'); sample.setAttribute('height', '8'); sample.setAttribute('aria-hidden', 'true');
+      var line = sample.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')); line.setAttribute('d', 'M1 4H23'); line.setAttribute('class', 'vp-arrow ' + linkKind);
+      addElement(button, 'span', '', LINK_KIND_NAMES[linkKind]);
+      button.onclick = function () { switchLinkKind(linkKind); button.setAttribute('aria-pressed', String(shownLinkKinds.has(linkKind))); };
+    });
+  }
+  function switchLinkKind(linkKind) {
+    shownLinkKinds = withLinkKindSwitched(shownLinkKinds, linkKind);
+    if (!fullState) return;
+    if (!shownLinkKinds.has(linkKind) && fullState.linkKindsOf(selectedId, selectedMatchId).indexOf(linkKind) >= 0) clearSelection();
+    fullState.showLinkKinds(shownLinkKinds); shown();
   }
   function drawVariable(variable) {
     var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
@@ -102,7 +132,8 @@
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }
   function drawFull() {
-    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, graph.matches || [], { select: toggleSelection });
+    if (movedPlacesModelId !== shownModel.id) { movedPlaces = movedBoxPlaces(); movedPlacesModelId = shownModel.id; }
+    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, graph.matches || [], { select: toggleSelection }, { shownLinkKinds: shownLinkKinds, movedPlaces: movedPlaces });
     shown();
   }
   /** The tab is shown, or the window has another size. */

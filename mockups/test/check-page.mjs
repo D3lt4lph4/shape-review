@@ -9,7 +9,7 @@
 // a phone with the processor slowed four times. The page saved as one file ("Whole page · HTML")
 // is then opened from disk, where it must draw its map without asking for anything.
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
-import { placeGraph } from '../placed-layout.mjs'; import { matchesAmong, matchesOfField } from '../links-between-parts.js';
+import { placeGraph } from '../placed-layout.mjs'; import { LinkKind, matchesAmong, matchesOfField } from '../links-between-parts.js';
 const args = process.argv.slice(2), flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v || true; };
 const shots = flag('--shots'), timing = flag('--time');
 const base = (args[0] || 'http://localhost:8777').replace(/\/$/, ''), repo = args[1] || 'code-review';
@@ -185,8 +185,31 @@ try {
         await shot('model-full-' + name);
         const references = [...partIds].flatMap((partId) => nodesById[partId].fields.flatMap((f) => (f.references || []).filter((reference) => partIds.has(reference.part))));
         check(await run('document.querySelectorAll("#mv-full .fs-link.reference").length') === references.length, 'every reference has an arrow with a name (' + references.length + ')');
+        // The two switches in the bar: references drawn at opening, matches not.
         const drawnMatches = matchesAmong(matches, partIds);
-        check(await run('document.querySelectorAll("#mv-full .fs-link.match").length') === drawnMatches.length, 'every match has a line with both names (' + drawnMatches.length + ')');
+        const switchSelector = (linkKind) => '.mv-kinds button[data-kind=' + linkKind + ']';
+        const pressSwitch = async (linkKind) => { await run('document.querySelector("' + switchSelector(linkKind) + '").click()'); await sleep(200); };
+        const drawnLines = () => run('(function () { var count = function (s) { return document.querySelectorAll("#mv-full " + s).length; }; return { reference: count(".vp-arrow.reference"), match: count(".vp-arrow.match"), referenceNames: count(".fs-link.reference"), matchNames: count(".fs-link.match"), holds: count(".fs-holds"), height: document.querySelector("#mv-full .fs-drawing svg").getAttribute("height") * 1 }; })()');
+        const areDrawn = (lines, referenceCount, matchCount) => lines.reference === referenceCount && lines.referenceNames === referenceCount && lines.match === matchCount && lines.matchNames === matchCount && lines.holds === 1;
+        const pressed = () => run('[].map.call(document.querySelectorAll(".mv-kinds button"), function (e) { return e.getAttribute("aria-pressed"); }).join()');
+        check(await pressed() === 'true,false' && areDrawn(await drawnLines(), references.length, 0), 'at opening the references are drawn and the matches are not');
+        check(await run('(function () { var bar = document.querySelector(".mv-bar").getBoundingClientRect(), all = [].map.call(document.querySelectorAll(".mv-bar select, .mv-bar button"), function (e) { return e.getBoundingClientRect(); }); return all.every(function (a, i) { return a.height >= 40 && a.left >= bar.left && a.right <= bar.right && a.top >= bar.top && a.bottom <= bar.bottom && all.every(function (b, j) { return i >= j || a.left >= b.right - .5 || b.left >= a.right - .5 || a.top >= b.bottom - .5 || b.top >= a.bottom - .5; }); }) && document.querySelector(".fs").getBoundingClientRect().top >= bar.bottom - .5; })()'), 'the switches and buttons of the bar are 40 px high, overlap nothing and leave the picture below');
+        const withReferences = await drawnLines();
+        await pressSwitch(LinkKind.Match);
+        const withBoth = await drawnLines();
+        check(await pressed() === 'true,true' && areDrawn(withBoth, references.length, drawnMatches.length), 'switched on, every match has a line with both names (' + drawnMatches.length + ')');
+        check(withBoth.height >= withReferences.height, 'the layout makes room for the matches and takes it back (' + withReferences.height + ', ' + withBoth.height + ' px high)');
+        check(await run(uncovered), 'with the matches, no box and no name covers another');
+        await pressSwitch(LinkKind.Reference);
+        check(areDrawn(await drawnLines(), 0, drawnMatches.length), 'the references are switched off alone');
+        await pressSwitch(LinkKind.Match);
+        check(areDrawn(await drawnLines(), 0, 0), 'with both off only the lines that say "holds" are left');
+        await shot('model-full-bare-' + name);
+        await pressSwitch(LinkKind.Reference); await pressSwitch(LinkKind.Match);
+        check((await drawnLines()).height === withBoth.height, 'switched on again, the picture is as before');
+        await run('document.querySelector("[data-mode=byVariable]").click()'); await run('document.querySelector("[data-mode=full]").click()'); await sleep(200);
+        check(await pressed() === 'true,true', 'the switches keep their state from one mode to the other');
+        await shot('model-full-matches-' + name);
         const throughBoxes = await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.getBoundingClientRect(); }); return [].filter.call(document.querySelectorAll("#mv-full .vp-arrow"), function (line) { var toScreen = line.getScreenCTM(), length = line.getTotalLength(); for (var at = 0; at <= length; at += 4) { var p = line.getPointAtLength(at).matrixTransform(toScreen); if (boxes.some(function (b) { return p.x > b.left + 2 && p.x < b.right - 2 && p.y > b.top + 2 && p.y < b.bottom - 2; })) return true; } return false; }).length; })()');
         check(throughBoxes === 0, 'no line between two parts goes through a box');
         // As a finger or the mouse does it, where the picture is moved with the same gestures.
@@ -204,8 +227,45 @@ try {
           await press('#mv-full .vp-fields'); check(await run('!document.getElementById("mv-sheet").hidden'), 'a tap on the fields says more of the part');
           await run('document.querySelector(".mv-close").click()');
           await press(heading); check(await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a tap on its name closes it again');
-          await press(heading, 60); check(await place() !== fitted && await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a drag moves the picture and opens nothing');
+          // A drag of the empty ground moves the picture, one of a box moves that box.
+          const ground = await run('(function () { var r = document.querySelector("#mv-full .fs").getBoundingClientRect(); for (var y = r.bottom - 4; y > r.top; y -= 8) for (var x = r.left + 3; x < r.right; x += 8) { var e = document.elementFromPoint(x, y); if (e && !e.closest(".fs-box, .fs-link") && e.closest(".fs")) return { x: x, y: y }; } return null; })()');
+          await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ground.x, y: ground.y, button: 'left', clickCount: 1 });
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ground.x, y: ground.y - 60, button: 'left', buttons: 1 });
+          await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ground.x, y: ground.y - 60, button: 'left', clickCount: 1 }); await sleep(300);
+          check(await place() !== fitted, 'a drag of the empty ground moves the picture');
           await run('document.querySelector(".mv-fit").click()'); await sleep(500); check(await place() === fitted, 'Fit shows it as it opened');
+          // The box of a part with the most lines, moved by a drag.
+          const draggedId = await run('(function () { var r = document.querySelector("#mv-full .fs").getBoundingClientRect(); var inView = [].filter.call(document.querySelectorAll("#mv-full .fs-part"), function (e) { var b = e.getBoundingClientRect(); return b.top > r.top && b.bottom < r.bottom - 100 && b.left >= r.left && b.right <= r.right; }); var named = inView.filter(function (e) { return e.querySelector(".vp-name").textContent === "WorkItem"; })[0]; return (named || inView[0]).dataset.box; })()');
+          const dragged = 'document.querySelector("#mv-full [data-box=\\"' + draggedId + '\\"]")';
+          const spot = () => run('(function () { var b = ' + dragged + '; var r = b.getBoundingClientRect(); return { left: parseFloat(b.style.left), top: parseFloat(b.style.top), x: r.left + r.width / 2, y: r.top + 9, scale: new DOMMatrix(getComputedStyle(document.querySelector("#mv-full .fs-drawing")).transform).a }; })()');
+          // The lines with an end on the side of the box.
+          const lineEnds = () => run('(function () { var b = ' + dragged + ', left = parseFloat(b.style.left), top = parseFloat(b.style.top), right = left + b.offsetWidth, bottom = top + b.offsetHeight; return [].flatMap.call(document.querySelectorAll("#mv-full .vp-arrow, #mv-full .fs-holds"), function (line) { return line.getAttribute("d").split("M").slice(1).map(function (piece) { var points = piece.split("L").map(function (p) { return p.trim().split(" ").map(Number); }); return [points[0], points[points.length - 1]].some(function (p) { return p[0] >= left - .5 && p[0] <= right + .5 && p[1] >= top - .5 && p[1] <= bottom + .5; }); }); }).filter(Boolean).length; })()');
+          const byX = -40, byY = 90, before = await spot(), endsBefore = await lineEnds(), framedBefore = await place();
+          const drag = async (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+          await drag('mousePressed', before.x, before.y); await drag('mouseMoved', before.x + byX / 2, before.y + byY / 2); await drag('mouseMoved', before.x + byX, before.y + byY); await drag('mouseReleased', before.x + byX, before.y + byY); await sleep(300);
+          const after = await spot();
+          check(Math.abs((after.left - before.left) * before.scale - byX) <= 2 && Math.abs((after.top - before.top) * before.scale - byY) <= 2 && await place() === framedBefore && await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a box dragged ends where it was dropped, and the picture stays and nothing opens');
+          check(endsBefore > 0 && await lineEnds() === endsBefore, 'its lines moved with it (' + endsBefore + ' ends)');
+          await shot('model-full-moved-' + name);
+          await pressSwitch(LinkKind.Match); await pressSwitch(LinkKind.Match);
+          await run(dragged + '.querySelector(".vp-heading").click()'); await run(dragged + '.querySelector(".vp-heading").click()'); await sleep(300);
+          await run('document.querySelector("[data-mode=byVariable]").click()'); await run('document.querySelector("[data-mode=full]").click()'); await sleep(300);
+          const kept = await spot();
+          check(kept.left === after.left && kept.top === after.top, 'it keeps its place through the switches, opening and closing it, and the other mode');
+          await run('document.querySelector(".mv-fit").click()'); await sleep(500);
+          const tidied = await spot();
+          check(tidied.left === before.left && tidied.top === before.top && await lineEnds() === endsBefore, 'Fit puts it back where the layout has it');
+          if (name === 'phone') {
+            const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 0 }] });
+            const at = await spot(), framed = await place();
+            await touch('touchStart', at.x, at.y); await touch('touchMove', at.x, at.y - 50); await touch('touchEnd'); await sleep(300);
+            check((await spot()).top === at.top && await place() !== framed, 'a finger that swipes over a box moves the picture');
+            await run('document.querySelector(".mv-fit").click()'); await sleep(500);
+            const rested = await spot(), still = await place();
+            await touch('touchStart', rested.x, rested.y); await sleep(450); await touch('touchMove', rested.x, rested.y + 50); await touch('touchEnd'); await sleep(300);
+            check(Math.abs(((await spot()).top - rested.top) * rested.scale - 50) <= 2 && await place() === still, 'a finger that rests on a box and then moves takes the box along');
+            await run('document.querySelector(".mv-fit").click()'); await sleep(500);
+          }
         }
         if (references.length || drawnMatches.length) check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-link"), function (e) { return e.offsetHeight - 2 * parseFloat(getComputedStyle(e, "::after").top) >= 40; })'), 'the name of an arrow is at least 40 px high to tap');
         if (references.length) {
@@ -215,6 +275,7 @@ try {
           await shot('model-full-reference-' + name);
         }
         if (drawnMatches.length) {
+          if (await pressed() !== 'true,true') await pressSwitch(LinkKind.Match);
           await run('(function () { var close = document.querySelector(".mv-close"); if (close) close.click(); document.querySelector(".mv-fit").click(); })()'); await sleep(500);
           const tapped = await run('(function () { var inView = [].filter.call(document.querySelectorAll("#mv-full .fs-link.match"), function (e) { var r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + 9) === e; })[0]; if (!inView) return null; inView.id = "check-match"; return inView.dataset.element; })()');
           check(!!tapped, 'a match is in view when it opens');
@@ -222,6 +283,8 @@ try {
             await press('#check-match');
             check((await run('document.getElementById("mv-sheet").textContent')).includes(nodesById[tapped].name) && await run('document.querySelectorAll("#mv-full .fs-link.selected").length') === 1, 'a tap on it opens the state function that compares, ' + nodesById[tapped].name + ', and marks this match alone');
             await shot('model-full-match-' + name);
+            await pressSwitch(LinkKind.Match);
+            check(await run('document.getElementById("mv-sheet").hidden && !document.querySelector("#mv-full .selected")'), 'switching its kind off deselects the match and closes the sheet');
           }
         }
         await run('document.querySelector("[data-mode=byVariable]").click()');
