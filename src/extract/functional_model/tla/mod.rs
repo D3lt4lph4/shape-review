@@ -8,6 +8,7 @@
 //! rest of the model stays.
 
 mod body_names;
+mod check_reach;
 mod classification;
 mod configuration;
 mod configured_check;
@@ -29,6 +30,8 @@ mod record_fields;
 mod reference_between_parts;
 mod reference_shape;
 mod relation_between_parts;
+mod run_expectation;
+mod stand_in;
 mod stated_conditions;
 #[cfg(test)]
 mod tests;
@@ -37,6 +40,7 @@ mod traced_comparison;
 mod value_origin;
 mod value_tracer;
 
+use self::check_reach::CheckedModel;
 use self::classification::{fault_at, ClassifiedStatements};
 use self::configuration::Configuration;
 use self::configured_check::ConfiguredCheck;
@@ -111,17 +115,20 @@ fn functional_model(
     let classified_statements: ClassifiedStatements =
         ClassifiedStatements::new(&module_set, &named_statements, &checks, &mut faults);
     faults.extend(names_defined_twice(&module_set));
-    let covered_statements: CoveredStatements = CoveredStatements::new(
-        &module_set,
-        &named_statements,
-        &classified_statements,
-        &checks,
-    );
     let held_parts: HeldParts = HeldParts {
         module_set: &module_set,
         named_statements: &named_statements,
         classified_statements: &classified_statements,
     };
+    let covered_statements: CoveredStatements = CoveredStatements::new(
+        CheckedModel {
+            module_set: &module_set,
+            named_statements: &named_statements,
+            classified_statements: &classified_statements,
+            held_parts,
+        },
+        &checks,
+    );
     let references: Vec<ReferenceBetweenParts> = references_between_parts(&held_parts, &mut faults);
     let matches: MatchesBetweenParts = matches_between_parts(&held_parts, &references);
     let model_elements: ModelElements = ModelElements {

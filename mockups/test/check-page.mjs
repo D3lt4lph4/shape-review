@@ -16,6 +16,7 @@ const base = (args[0] || 'http://localhost:8777').replace(/\/$/, ''), repo = arg
 const chromes = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = process.env.CHROME || chromes.find((c) => fs.existsSync(c));
 if (!chrome) { console.error('Chrome not found: set CHROME'); process.exit(2); }
+const COVER_SENTENCES = { checked: 'TLC tries to break it in every state it reaches', computed: 'TLC works it out, nothing judges the result', tested: 'a Rust test checks it against the code', declared: 'only written down' };
 const MARKER = 'made-up-check-page-marker-7f3c', PLATFORM = 'check-lab', origin = new URL(base).origin;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'shape-check-')), port = 9300 + Math.floor(Math.random() * 500);
 const proc = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
@@ -158,6 +159,8 @@ try {
             check(await run('[].every.call(document.querySelectorAll("#mv-variable .vp-match"), function (e) { var marker = e.getBoundingClientRect(), box = e.closest(".vp-box").getBoundingClientRect(); return marker.height - parseFloat(getComputedStyle(e, "::after").top) >= 40 && marker.right <= box.right; })'), 'a match is at least 40 px high to tap and stays in its box');
             const compared = await run('(function () { var e = document.querySelector("#mv-variable .vp-match"); e.click(); return { stateFunction: e.dataset.element, said: document.getElementById("mv-sheet").textContent }; })()');
             check(compared.said.includes(nodesById[compared.stateFunction].name), 'a tap on a match opens the state function that compares, ' + nodesById[compared.stateFunction].name);
+            const comparing = nodesById[compared.stateFunction];
+            if (comparing.cover) check(compared.said.includes(COVER_SENTENCES[comparing.cover]), 'and says that ' + comparing.name + ' is ' + comparing.cover);
             await shot('model-match-' + variable.name + '-' + name);
           }
           if (references.length) {

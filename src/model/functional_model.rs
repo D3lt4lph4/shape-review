@@ -42,12 +42,13 @@ pub struct ModelSection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Cover {
-    /// TLC checks it: it is an invariant that a `.cfg` file runs, something such an invariant is
-    /// built from, or an action of a model that is checked.
+    /// TLC tries to break it in every state it reaches.
     Checked,
-    /// A test states it, or states an invariant built from it.
+    /// TLC works it out, nothing judges the result.
+    Computed,
+    /// A Rust test checks it against the code: it states it, or states an invariant built from it.
     Tested,
-    /// Neither.
+    /// Only written down.
     Declared,
 }
 

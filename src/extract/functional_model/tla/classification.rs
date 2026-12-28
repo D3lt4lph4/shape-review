@@ -418,7 +418,9 @@ fn mark_fits(
                 is_constant && element_kind == ElementKind::Action
             }
             MarkKind::BuiltFrom => is_constant && element_kind == ElementKind::Invariant,
-            MarkKind::Assumption | MarkKind::Checking => false,
+            MarkKind::ComputedOnly => element_kind == ElementKind::StateFunction,
+            // `@expected_to_fail` is a mark of a `.cfg` file alone.
+            MarkKind::Assumption | MarkKind::Checking | MarkKind::ExpectedToFail => false,
         },
     }
 }

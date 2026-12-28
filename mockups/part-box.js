@@ -1,7 +1,7 @@
 // The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it.
 // Its look is in variable-parts.html.
 var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
-var Cover = Object.freeze({ Declared: 'declared' });
+var Cover = Object.freeze({ Checked: 'checked', Computed: 'computed', Tested: 'tested', Declared: 'declared' });
 
 function addElement(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
 

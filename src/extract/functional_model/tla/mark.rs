@@ -8,6 +8,8 @@ pub(super) enum MarkKind {
     Invariant,
     Assumption,
     Checking,
+    ComputedOnly,
+    ExpectedToFail,
     StateFunction,
     Action,
     Reads,
@@ -28,12 +30,14 @@ enum MarkContent {
 }
 
 impl MarkKind {
-    const ALL: [MarkKind; 11] = [
+    const ALL: [MarkKind; 13] = [
         MarkKind::Code,
         MarkKind::Test,
         MarkKind::Invariant,
         MarkKind::Assumption,
         MarkKind::Checking,
+        MarkKind::ComputedOnly,
+        MarkKind::ExpectedToFail,
         MarkKind::StateFunction,
         MarkKind::Action,
         MarkKind::Reads,
@@ -49,6 +53,8 @@ impl MarkKind {
             MarkKind::Invariant => "@invariant",
             MarkKind::Assumption => "@assumption",
             MarkKind::Checking => "@checking",
+            MarkKind::ComputedOnly => "@computed_only",
+            MarkKind::ExpectedToFail => "@expected_to_fail",
             MarkKind::StateFunction => "@state_function",
             MarkKind::Action => "@action",
             MarkKind::Reads => "@reads",
@@ -64,6 +70,8 @@ impl MarkKind {
             MarkKind::Invariant
             | MarkKind::Assumption
             | MarkKind::Checking
+            | MarkKind::ComputedOnly
+            | MarkKind::ExpectedToFail
             | MarkKind::StateFunction
             | MarkKind::Action => MarkContent::Nothing,
             MarkKind::Reads | MarkKind::Changes | MarkKind::BuiltFrom => MarkContent::Names,

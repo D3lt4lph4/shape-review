@@ -428,6 +428,7 @@
   .mv-sheet h2 { margin: 0 0 4px; padding-right: 40px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
   .mv-sheet h2 small { margin-left: 6px; font: 400 12px var(--mono); color: var(--status, var(--pale)); }
   .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
+  .mv-sheet .mv-cover { margin-bottom: 6px; font: 12px var(--mono); color: var(--muted); }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
@@ -688,7 +689,7 @@ function panAndZoom(view, actions) {
 // The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it.
 // Its look is in variable-parts.html.
 var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
-var Cover = Object.freeze({ Declared: 'declared' });
+var Cover = Object.freeze({ Checked: 'checked', Computed: 'computed', Tested: 'tested', Declared: 'declared' });
 
 function addElement(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
 
@@ -1689,7 +1690,10 @@ return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
   var MODE_NAMES = { byVariable: 'By variable', full: 'Full' };
   var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
-  var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
+  var COVER_SENTENCES = {
+    [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
+    [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
+  };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
@@ -1810,7 +1814,8 @@ return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
     var title = addElement(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
-    addElement(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
+    addElement(title, 'small', element.status, [KIND_NAMES[element.kind], element.cover, status].filter(Boolean).join(' · '));
+    if (element.cover) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
     addElement(sheet, 'p', '', element.sentence);
     if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }

@@ -2,15 +2,21 @@
 
 use super::configuration::{Configuration, ConfiguredName};
 use super::module_set::{ModuleSet, StatementId};
-use super::named_statements::NamedStatements;
+use super::run_expectation::RunExpectation;
+use super::stand_in::StandIn;
 use crate::model::{ModelFault, ModelFaultKind, TlaPlace};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ConfiguredCheck {
+    /// The module the file is a run of.
+    pub module_index: usize,
     pub invariant_ids: Vec<StatementId>,
     /// The definitions that say which steps are taken.
-    step_ids: Vec<StatementId>,
+    pub step_ids: Vec<StatementId>,
+    /// What the run puts in the place of what.
+    pub replacement_by_replaced_id: BTreeMap<StatementId, StatementId>,
+    pub expectation: RunExpectation,
 }
 
 impl ConfiguredCheck {
@@ -29,6 +35,9 @@ impl ConfiguredCheck {
                 },
             });
         };
+        for wrong_mark in &configuration.wrong_marks {
+            report(wrong_mark.kind, wrong_mark.line, wrong_mark.text.clone());
+        }
         let Some(module_index) = module_checked(module_set, configuration) else {
             report(
                 ModelFaultKind::NoModel,
@@ -58,34 +67,30 @@ impl ConfiguredCheck {
                 module_set.find_from_configuration(module_index, step.name)
             })
             .collect();
+        let replacement_by_replaced_id: BTreeMap<StatementId, StatementId> = configuration
+            .stand_ins
+            .iter()
+            .filter_map(|stand_in: &StandIn| {
+                let replaced_id: StatementId =
+                    module_set.find_from_configuration(module_index, stand_in.name)?;
+                let replacement_id: StatementId =
+                    module_set.find_from_configuration(module_index, stand_in.replacement_name)?;
+                Some((replaced_id, replacement_id))
+            })
+            .collect();
         Some(ConfiguredCheck {
+            module_index,
             invariant_ids,
             step_ids,
+            replacement_by_replaced_id,
+            expectation: configuration.expectation,
         })
     }
 
-    /// Everything the check covers: the invariants with all they are built from, and the actions
-    /// among the steps it takes. Without an invariant it checks nothing.
-    pub fn covered(
-        &self,
-        named_statements: &NamedStatements,
-        action_ids: &BTreeSet<StatementId>,
-    ) -> BTreeSet<StatementId> {
-        if self.invariant_ids.is_empty() {
-            return BTreeSet::new();
-        }
-        let of_invariants: BTreeSet<StatementId> = self
-            .invariant_ids
-            .iter()
-            .flat_map(|invariant_id: &StatementId| named_statements.reached_from(*invariant_id))
-            .collect();
-        let of_steps: BTreeSet<StatementId> = self
-            .step_ids
-            .iter()
-            .flat_map(|step_id: &StatementId| named_statements.reached_from(*step_id))
-            .filter(|reached_id: &StatementId| action_ids.contains(reached_id))
-            .collect();
-        of_invariants.union(&of_steps).copied().collect()
+    /// Whether the run says something of the model: it is expected to pass, and it judges
+    /// something.
+    pub fn gives_cover(&self) -> bool {
+        self.expectation == RunExpectation::Passes && !self.invariant_ids.is_empty()
     }
 }
 

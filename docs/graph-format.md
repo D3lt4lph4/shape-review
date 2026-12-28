@@ -1,4 +1,4 @@
-# Graph file format (version 10)
+# Graph file format (version 11)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -37,6 +37,8 @@ Version 8 adds `references` on the fields of parts: the parts a field holds the 
 Version 9 adds `matches` on the graph, the fields of two parts that the model compares, and `unfollowedComparisons`, the comparisons that could not be followed to their fields. Nothing else changed.
 
 Version 10 reads a TLA+ model that is split over the folders below `model/tla/` as well as one written in that folder alone, and adds `section` on the elements: the folder and the file each stands in. Nothing else changed.
+
+Version 11 adds `computed` to the values of `cover`, and no longer says `checked` of everything a `.cfg` file makes TLC evaluate.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -233,7 +235,7 @@ A repository may state its functional model in TLA+, in the `.tla` files of `mod
 
 All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All but `assumption` have a `name`. In a model written in TLA+ every one of these nodes has `place`, all but `model` have `section`, and all but `model` and `assumption` have `cover`:
 
-- `cover` is how far the element is verified: `checked` (an invariant that a `.cfg` runs, whatever it is built from, and the actions of the steps that `.cfg` takes), `tested` (not checked, and it is an invariant that a test states, or something such an invariant is built from) or `declared` (neither);
+- `cover` is how far the element is verified, by the first of these that fits: `checked` (TLC tries to break it in every state it reaches), `computed` (TLC works it out, nothing judges the result), `tested` (a Rust test checks it against the code: it is an invariant that a test states, or something such an invariant is built from) or `declared` (only written down). Only a `.cfg` file that lists an invariant and is not marked `@expected_to_fail` counts, and what it replaces by `Name <- Other` is neither checked nor computed by it. `checked` is: an invariant such a file lists; an action of the steps it takes; every variable of its model, every part those hold and every part such an invariant or action names; and a state function that such an invariant or action reaches through the definitions it names, without passing through one marked `@computed_only` or `@checking`. `computed` is anything else the run evaluates;
 - `definition` is the body of the definition on one line, without its comments. A variable has none, nor has an element that is only declared, as a constant operator;
 - `place` is the `file` and the `line` it is written at;
 - `section` is the part of the model it stands in: `file`, the name of its file without `.tla`, and `folder`, the path of the folder of that file from `model/tla/`, absent when the file is directly there.

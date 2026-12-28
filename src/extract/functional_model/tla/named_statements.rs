@@ -40,15 +40,20 @@ impl NamedStatements {
             .collect()
     }
 
+    /// What the statement names itself, primed or not.
+    pub fn directly_named_ids(&self, id: StatementId) -> impl Iterator<Item = StatementId> + '_ {
+        let named: &DirectlyNamed = &self.directly_named_by[&id];
+        named.read.iter().chain(&named.primed).copied()
+    }
+
     /// The statement and everything it names, directly or through what it names.
     pub fn reached_from(&self, id: StatementId) -> BTreeSet<StatementId> {
         let mut reached: BTreeSet<StatementId> = BTreeSet::from([id]);
         let mut waiting: Vec<StatementId> = vec![id];
         while let Some(waiting_id) = waiting.pop() {
-            let named: &DirectlyNamed = &self.directly_named_by[&waiting_id];
-            for named_id in named.read.iter().chain(&named.primed) {
-                if reached.insert(*named_id) {
-                    waiting.push(*named_id);
+            for named_id in self.directly_named_ids(waiting_id) {
+                if reached.insert(named_id) {
+                    waiting.push(named_id);
                 }
             }
         }
