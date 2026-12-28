@@ -32,7 +32,7 @@
   }
   function start(g) {
     host.textContent = '';
-    var list = g.findings;
+    var list = g.findings && findingsOfState(g);
     if (!list) { el(host, 'p', 'fd-none', 'This graph was written before shape listed findings; build it again to see them.'); return; }
     if (!list.length) {
       el(host, 'p', 'fd-none', g.base ? 'Nothing stands out: no new loop between modules, no request left without an endpoint, no call put in a loop, no method made markedly heavier, no entry point added or removed.'

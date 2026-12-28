@@ -393,29 +393,25 @@
         min-height: 100vh; background: var(--ground); color: var(--text); padding: 10px 14px 40px; box-sizing: border-box;
         font: 14px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .mv * { box-sizing: border-box; }
-  .mv-model { margin: 0 0 34px; }
-  .mv-model h2 { margin: 6px 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-  .mv-model p, .mv-none { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-  .mv-scroll { overflow-x: auto; margin: 14px 0 4px; padding-bottom: 10px; }
-  .mv-sized { position: relative; overflow: hidden; }
-  .mv-drawing { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .mv-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-  .mv-column { position: absolute; top: 4px; font: 500 11px/1.4 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--pale); }
+  .mv { --bar-of-model: 56px; }
+  .mv-none { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+  .mv-bar { position: sticky; top: var(--top, 0px); z-index: 3; display: flex; align-items: center; gap: 10px; height: var(--bar-of-model); margin: -10px -14px 6px; padding: 0 14px; background: var(--ground); }
+  .mv-bar[hidden] { display: none; }
+  .mv-bar select, .mv .mv-bar button { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: 600 13.5px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); white-space: nowrap; }
+  .mv-bar select { min-width: 0; flex: 0 1 auto; padding: 0 6px; }
+  .mv-modes { display: flex; flex: none; } .mv .mv-modes button { color: var(--muted); } .mv .mv-modes button[aria-pressed="true"] { color: var(--ground); background: var(--pale); border-color: var(--pale); }
+  .mv .mv-modes button:first-child { border-radius: 8px 0 0 8px; border-right: 0; } .mv .mv-modes button:last-child { border-radius: 0 8px 8px 0; }
+  .mv .mv-fit { margin-left: auto; }
+  .mv-variables { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; } .mv-variables[hidden] { display: none; }
   .mv button { font: inherit; color: inherit; cursor: pointer; }
-  .mv .mv-element { position: absolute; display: flex; align-items: center; padding: 4px 10px; text-align: left; font-size: 13.5px; line-height: 18px; font-weight: 500; overflow-wrap: anywhere;
-                    --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 1.5px solid var(--status); border-radius: 6px; }
-  .mv .mv-variable { border-width: 3px; font-weight: 600; }
-  .mv .mv-invariant { border-radius: 16px; }
+  .mv .mv-variable { padding: 9px 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere;
+                     --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 3px solid var(--status); border-radius: 6px; }
+  .mv .mv-variable small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); } .mv .mv-variable i { margin-left: 7px; font: 500 11px var(--mono); color: var(--text); }
   .mv .added { --status: var(--added); } .mv .changed { --status: var(--changed); } .mv .removed { --status: var(--removed); }
-  .mv .mv-element.removed { border-style: dashed; text-decoration: line-through; }
-  .mv .mv-element.selected { box-shadow: 0 0 0 2.5px var(--text); }
-  .mv-link { --status: var(--pale); fill: none; stroke: var(--status); stroke-width: 1.4; }
-  .mv-link.removed { stroke-dasharray: 6 5; }
-  .mv-link.mv-kept { stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 2; }
-  .has-selection .mv-element:not(.related) { opacity: .35; } .has-selection .mv-links { opacity: .2; } .has-selection .mv-link.related { stroke-width: 2.2; }
-  .mv-model h3, .mv-sheet h3 { margin: 10px 0 2px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
-  .mv-model ul, .mv-sheet ul { margin: 0; padding: 0; list-style: none; }
-  .mv-model li { padding: 2px 0; overflow-wrap: anywhere; color: var(--status, var(--text)); } .mv-model li.removed { text-decoration: line-through; }
+  .mv .mv-variable.removed { border-style: dashed; text-decoration: line-through; }
+  .mv .mv-variable.selected { box-shadow: 0 0 0 2.5px var(--text); }
+  .mv-sheet h3 { margin: 10px 0 2px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
+  .mv-sheet ul { margin: 0; padding: 0; list-style: none; }
   .mv-sheet { position: fixed; left: 0; right: 0; bottom: var(--foot, 0px); z-index: 5; max-height: 50vh; overflow-y: auto; padding: 12px 16px 14px;
               background: color-mix(in srgb, var(--panel) 97%, transparent); border-top: 1px solid var(--pale); }
   .mv-sheet[hidden] { display: none; }
@@ -457,13 +453,28 @@
   .vp-part::before { content: ""; position: absolute; left: -1.4px; top: 0; width: calc(var(--arm) - 4px); height: var(--arm-height); border-left: var(--stroke); border-bottom: var(--stroke); }
   .vp-part::after { content: ""; position: absolute; left: calc(var(--arm) - 8px); top: calc(var(--arm-height) - 5px); border: 4px solid transparent; border-left: 7px solid var(--pale); border-right: 0; }
   .vp-multiplicity { position: absolute; left: 3px; top: 13px; font: 500 11px/14px var(--mono); color: var(--text); }
+  .fs { position: fixed; left: 0; right: 0; top: calc(var(--top, 0px) + var(--bar-of-model)); bottom: var(--foot, 0px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .fs-drawing { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .fs-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .fs-block { position: absolute; border-radius: 10px; background: color-mix(in srgb, var(--pale) 7%, transparent); }
+  .mv .fs-box { position: absolute; min-width: 0; max-width: none; }
+  .fs-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; }
+  .fs-box .vp-name { line-height: 18px; } .fs-box .vp-cover { line-height: 14px; }
+  .mv .fs-box .vp-fields { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; text-align: left; }
+  .fs-holds { fill: none; stroke: var(--pale); stroke-width: 1.4; }
+  .fs-multiplicity { font: 500 11px var(--mono); fill: var(--text); }
+  .mv .fs-reference { position: absolute; padding: 0 5px; border: 0; border-radius: 5px; background: var(--ground); font: 500 11px/18px var(--mono); color: var(--text); white-space: nowrap; }
+  /* A tap within 40 px of height is one on the name. */
+  .fs-reference::after { content: ""; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
+  .mv .fs-reference.selected { background: var(--text); color: var(--ground); }
   #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+  #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
     body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
     body:not(.rv-listing) #rv-fd .fd { min-height: 100%; }
     body:not(.rv-listing) .rv-tabs { left: 400px; } .rv-tabs [data-tab="fd"] { display: none; }
-    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
+    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet, #rv-md .fs { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
   }
 </style>
 <nav class="ap-bar" id="ap-bar" aria-label="Main"></nav>
@@ -479,7 +490,7 @@
 <div class="mr-list" id="mr-list"></div>
 <div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
-<div id="rv-md" class="off"><div class="mv"><div id="mv-models"></div><div id="mv-variable" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
+<div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
 <div id="rv-om" class="off"><div class="pm" id="pm">
   <div class="pm-world" id="pm-world"></div>
@@ -513,13 +524,13 @@ var RV = (function () {
   document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
   window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
   // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
-  // The models belong to no project: they are drawn from the whole graph, with their own layout.
-  RV.show = function (text, layout, wholeGraph, modelLayout) {
+  // The models belong to no project: they are drawn from the whole graph.
+  RV.show = function (text, layout, wholeGraph) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
     RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
-    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph, modelLayout);
+    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph);
     settle();
   };
   RV.loaded = function () {
@@ -545,7 +556,7 @@ var RV = (function () {
   }
   function start(g) {
     host.textContent = '';
-    var list = g.findings;
+    var list = g.findings && findingsOfState(g);
     if (!list) { el(host, 'p', 'fd-none', 'This graph was written before shape listed findings; build it again to see them.'); return; }
     if (!list.length) {
       el(host, 'p', 'fd-none', g.base ? 'Nothing stands out: no new loop between modules, no request left without an endpoint, no call put in a loop, no method made markedly heavier, no entry point added or removed.'
@@ -570,216 +581,144 @@ var RV = (function () {
 })();
 </script>
 <script>
-// The functional models of one graph (graph format, "The model"): each drawn on its own, and for
-// the element selected its sentence and the code or the test behind it. A variable made of parts opens
-// into their class diagram (variable-parts.html), which takes the place of the models. Started by
-// RV.startModels(graph, layout or null); the layout is worked out by layout-worker.js (built from
-// mockups/model-layout.mjs), and a page saved as one file carries it inlined.
-(function () {
-  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
-  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
-  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
-  var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
-  var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
-  var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
-  var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
-  var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
-  var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  // Below this scale the names are too small to read: the drawing scrolls sideways instead.
-  var SMALLEST_SCALE = 0.8;
-  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), variableHost = document.getElementById('mv-variable'), sheet = document.getElementById('mv-sheet');
-  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null, scrollBeforeVariable = 0;
+// Moving over a drawing larger than the screen, with one finger or the mouse, two fingers or the wheel:
+// the Map tab and the whole state of the Model tab. The drawing itself is moved by `moved`.
+//
+//   panAndZoom(view, { drawnSize, isControl, moved, tapped }) -> { position, moveTo, zoomAt }
+//   view       the element that shows a part of the drawing
+//   drawnSize  () => { w, h }, the size of the drawing at scale 1
+//   isControl  (element) => whether a gesture that starts on it is left to it
+//   moved      () => called each time `position` changed
+//   tapped     (element) => called for a press that did not move
+//   position   { k: the scale, x, y: where the corner of the drawing stands in the view }
+function panAndZoom(view, actions) {
+  var LARGEST_SCALE = 2.6, SMALLEST_PINCHED_SCALE = 0.02, SMALLEST_PART_OF_FIT = 0.7, MOVE_THAT_IS_NO_TAP = 7, GLIDE_MS = 320, SCALE_PER_WHEEL_STEP = 0.0016;
+  var position = { k: 1, x: 0, y: 0 }, glide = 0, pointers = {}, press = null, moved = false, pinch = null;
 
-  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
-  function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
-  // Those that several models share are shown once, with the first of them.
-  function nodesOf(modelId, kind) { return graph.nodes.filter(function (node) { return node.kind === kind && node.models[0] === modelId; }); }
+  function moveTo(k, x, y, smooth) {
+    cancelAnimationFrame(glide);
+    if (!smooth) { position.k = k; position.x = x; position.y = y; actions.moved(); return; }
+    var from = { k: position.k, x: position.x, y: position.y }, start = performance.now();
+    (function step(now) {
+      var time = Math.min(1, (now - start) / GLIDE_MS), way = time * (2 - time);
+      position.k = from.k + (k - from.k) * way; position.x = from.x + (x - from.x) * way; position.y = from.y + (y - from.y) * way; actions.moved();
+      if (time < 1) glide = requestAnimationFrame(step);
+    })(start);
+  }
+  function zoomAt(factor, x, y, smooth) {
+    var drawn = actions.drawnSize(), smallest = Math.min(view.clientWidth / drawn.w, view.clientHeight / drawn.h) * SMALLEST_PART_OF_FIT;
+    var k = Math.max(smallest, Math.min(LARGEST_SCALE, position.k * factor));
+    moveTo(k, x - (x - position.x) * k / position.k, y - (y - position.y) * k / position.k, smooth);
+  }
 
-  // ---- drawing ----------------------------------------------------------------------------
-  function start(newGraph, givenLayout) {
-    // Another project of the same graph was picked: the models are the same.
-    if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base) && layout) return;
-    graph = newGraph; layout = null; nodesById = {}; drawings = []; elementToSelect = null;
-    showModels(); modelsHost.textContent = '';
-    graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
-    if (!RV.hasModel(graph)) return;
-    if (givenLayout) { draw(givenLayout); return; }
-    if (window.RV_DATA) { add(modelsHost, 'p', 'mv-none', 'This file holds no drawing of the model.'); return; }
-    var graphAsked = graph, message = add(modelsHost, 'p', 'mv-none', 'Laying out the model…');
-    // The worker needs the models alone, not the code.
-    var modelNodes = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model || node.models; });
-    var modelNodeIds = {}; modelNodes.forEach(function (node) { modelNodeIds[node.id] = true; });
-    var modelLinks = graph.links.filter(function (link) { return modelNodeIds[link.from] && modelNodeIds[link.to]; });
-    RV.layOutModels(JSON.stringify({ nodes: modelNodes, links: modelLinks })).then(
-      function (newLayout) { if (graph === graphAsked) draw(newLayout); },
-      function (error) { if (graph === graphAsked) message.textContent = 'The model could not be laid out: ' + error.message; });
-  }
-  function draw(newLayout) {
-    layout = newLayout; modelsHost.textContent = '';
-    layout.models.forEach(function (placedModel) { drawings.push(drawModel(placedModel)); });
-    resize();
-    if (elementToSelect) { var id = elementToSelect; elementToSelect = null; focus(id); }
-  }
-  function drawModel(placedModel) {
-    var model = nodesById[placedModel.id], section = add(modelsHost, 'section', 'mv-model');
-    add(section, 'h2', '', model.name); add(section, 'p', '', model.sentence);
-    var sized = add(add(section, 'div', 'mv-scroll'), 'div', 'mv-sized'), drawing = add(sized, 'div', 'mv-drawing');
-    drawing.style.width = placedModel.w + 'px'; drawing.style.height = placedModel.h + 'px';
-    placedModel.columns.forEach(function (column) { add(drawing, 'div', 'mv-column', COLUMN_TITLES[column.kind]).style.left = column.x + 'px'; });
-    var svg = addSvg(drawing, 'svg', { width: placedModel.w, height: placedModel.h }), markers = addSvg(svg, 'defs', {});
-    [Status.Unchanged, Status.Added, Status.Removed].forEach(function (status) {
-      var marker = addSvg(markers, 'marker', { id: 'mv-' + status, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' });
-      addSvg(marker, 'path', { d: 'M0 .8 L7.2 4 L0 7.2 z', fill: 'var(--' + (status === Status.Unchanged ? 'pale' : status) + ')' });
-    });
-    var drawn = { placedModel: placedModel, sized: sized, drawing: drawing, svg: svg, linksGroup: addSvg(svg, 'g', { 'class': 'mv-links' }), boxes: {}, links: [], keptLinks: [] };
-    // Links that share a stretch lie over each other: what the branch does is drawn last, on top.
-    var byImportance = placedModel.links.slice().sort(function (left, right) { return (statusOfLink(left) !== Status.Unchanged) - (statusOfLink(right) !== Status.Unchanged); });
-    byImportance.forEach(function (placedLink) {
-      var status = statusOfLink(placedLink), path = placedLink.points.map(function (point, index) { return (index ? 'L' : 'M') + point[0] + ' ' + point[1]; }).join(' ');
-      drawn.links.push({ from: placedLink.from, to: placedLink.to, line: addSvg(drawn.linksGroup, 'path', { d: path, 'class': 'mv-link ' + status, 'marker-end': 'url(#mv-' + status + ')' }) });
-    });
-    Object.keys(placedModel.elements).forEach(function (id) {
-      var element = nodesById[id], place = placedModel.elements[id], box = add(drawing, 'button', 'mv-element mv-' + element.kind + ' ' + element.status, element.name);
-      box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.w + 'px'; box.style.height = place.h + 'px';
-      box.dataset.element = id; box.onclick = function () { if ((element.heldParts || []).length) openVariable(element); else toggleSelection(id); };
-      drawn.boxes[id] = box;
-    });
-    var assumptions = nodesOf(model.id, NodeKind.Assumption);
-    if (assumptions.length) {
-      add(section, 'h3', '', 'Assumptions'); var list = add(section, 'ul');
-      assumptions.forEach(function (assumption) { add(list, 'li', assumption.status, assumption.sentence); });
+  view.addEventListener('pointerdown', function (e) {
+    if (actions.isControl(e.target)) return;
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(pointers); cancelAnimationFrame(glide);
+    if (ids.length === 1) { press = { x: e.clientX, y: e.clientY, startX: position.x, startY: position.y, target: e.target }; moved = false; }
+    if (ids.length === 2) {
+      var one = pointers[ids[0]], other = pointers[ids[1]]; moved = true;
+      pinch = { distance: Math.hypot(one.x - other.x, one.y - other.y), k: position.k, middleX: (one.x + other.x) / 2, middleY: (one.y + other.y) / 2, startX: position.x, startY: position.y };
     }
-    return drawn;
-  }
-  function statusOfLink(placedLink) {
-    return graph.links.filter(function (link) { return link.from === placedLink.from && link.to === placedLink.to && link.kind === placedLink.kind; })[0].status;
-  }
-  function resize() {
-    drawings.forEach(function (drawn) {
-      var room = drawn.sized.parentNode.clientWidth; if (!room) return;
-      var scale = Math.max(SMALLEST_SCALE, Math.min(1, room / drawn.placedModel.w));
-      drawn.drawing.style.transform = 'scale(' + scale + ')';
-      drawn.sized.style.width = drawn.placedModel.w * scale + 'px'; drawn.sized.style.height = drawn.placedModel.h * scale + 'px';
-    });
-  }
-
-  // ---- a variable opened into its parts ------------------------------------------------------
-  function openVariable(variable) {
-    clearSelection(); scrollBeforeVariable = window.scrollY;
-    modelsHost.hidden = true; variableHost.hidden = false;
-    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
-    window.scrollTo(0, 0);
-  }
-  function closeVariable() { showModels(); window.scrollTo(0, scrollBeforeVariable); }
-  function showModels() {
-    clearSelection(); variableHost.hidden = true; variableHost.textContent = '';
-    modelsHost.hidden = false; resize();
-  }
-
-  // ---- selection --------------------------------------------------------------------------
-  function clearSelection() {
-    selectedId = null; sheet.hidden = true; pane.classList.remove('has-selection'); pane.style.paddingBottom = '';
-    [].forEach.call(pane.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
-    drawings.forEach(function (drawn) { drawn.keptLinks.forEach(function (line) { line.remove(); }); drawn.keptLinks = [];
-      drawn.links.forEach(function (link) { drawn.linksGroup.appendChild(link.line); });
-    });
-  }
-  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
-  function select(id) {
-    clearSelection(); selectedId = id; pane.classList.add('has-selection');
-    var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
-    if (drawn) highlight(drawn, id);
-    [].forEach.call(variableHost.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === id); });
-    describe(nodesById[id]);
-  }
-  // A part has no box among the models: a finding may still lead to it.
-  function highlight(drawn, id) {
-    drawn.boxes[id].classList.add('selected', 'related');
-    drawn.links.forEach(function (link) {
-      if (link.from !== id && link.to !== id) return;
-      // Out of the group, which fades as a whole: links that share a stretch would add up if each faded alone.
-      drawn.svg.appendChild(link.line); link.line.classList.add('related'); drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
-    });
-    graph.links.forEach(function (link) {
-      if ((link.from !== id && link.to !== id) || !drawn.boxes[link.from] || !drawn.boxes[link.to]) return;
-      drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
-      if (link.kind === LinkKind.KeptBy) drawn.keptLinks.push(drawKeptLink(drawn, link));
-    });
-  }
-  // From the action to the invariant it keeps, in a curve over the columns between them.
-  function drawKeptLink(drawn, link) {
-    var action = drawn.placedModel.elements[link.to], invariant = drawn.placedModel.elements[link.from];
-    var startX = action.x + action.w, startY = action.y + action.h / 2, endX = invariant.x, endY = invariant.y + invariant.h / 2, reach = (endX - startX) / 3;
-    return addSvg(drawn.svg, 'path', { d: 'M' + startX + ' ' + startY + ' C' + (startX + reach) + ' ' + startY + ' ' + (endX - reach) + ' ' + endY + ' ' + endX + ' ' + endY,
-      'class': 'mv-link mv-kept related ' + link.status, 'marker-end': 'url(#mv-' + link.status + ')' });
-  }
-  function focus(id) {
-    if (!layout) { elementToSelect = id; return; }
-    if (!nodesById[id]) return;
-    showModels(); select(id);
-    var box = modelsHost.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center', inline: 'center' });
-  }
-
-  // ---- what is said of the element selected -------------------------------------------------
-  function describe(element) {
-    sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
-    var close = add(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
-    var title = add(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
-    add(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
-    add(sheet, 'p', '', element.sentence);
-    if (element.models.length > 1) { add(sheet, 'h3', '', 'Models'); add(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
-    if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
-    // The diagram of a variable shows the fields itself.
-    if (element.kind === NodeKind.Part && variableHost.hidden) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
-    if (element.code) describeCode(element.code);
-    if (element.statedBy) describeTests(element);
-    describeTlaPlace(element);
-    pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
-  }
-  function addFields(parent, part) {
-    var list = add(parent, 'ul'); part.fields.forEach(function (field) { add(add(list, 'li', '', field.name), 'small', '', ' ' + field.set); });
-  }
-  function describeCode(codeReferences) {
-    if (!codeReferences.length) return;
-    add(sheet, 'h3', '', 'Code'); var list = add(sheet, 'ul');
-    codeReferences.forEach(function (codeReference) {
-      var line = add(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
-      if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
-      else {
-        add(line, 'span', '', codeReference.reference);
-        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
-      }
-      addWhatIsMissing(line, codeReference.match);
-    });
-  }
-  function addWhatIsMissing(line, match) {
-    if (match === CodeMatch.NoFile) add(line, 'span', 'mv-missing', ' no such file');
-    if (match === CodeMatch.NoItem) add(line, 'span', 'mv-missing', ' not in this file');
-  }
-  function addClassButton(parent, classId, text) {
-    var classNode = nodesById[classId], button = add(parent, 'button', classNode.status, text);
-    button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
-    if (STATUS_NAMES[classNode.status]) add(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
-  }
-  function describeTests(invariant) {
-    if (!invariant.statedBy.length) add(sheet, 'p', 'mv-missing', 'No test states this.');
-    else {
-      add(sheet, 'h3', '', 'Stated by'); var list = add(sheet, 'ul');
-      invariant.statedBy.forEach(function (testReference) { var line = add(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
+    try { view.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ }
+  });
+  view.addEventListener('pointermove', function (e) {
+    if (!pointers[e.pointerId]) return; pointers[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(pointers), frame = view.getBoundingClientRect();
+    if (ids.length >= 2 && pinch) {
+      var one = pointers[ids[0]], other = pointers[ids[1]], middleX = (one.x + other.x) / 2, middleY = (one.y + other.y) / 2;
+      var k = Math.max(SMALLEST_PINCHED_SCALE, Math.min(LARGEST_SCALE, pinch.k * Math.hypot(one.x - other.x, one.y - other.y) / pinch.distance));
+      position.x = middleX - frame.left - (pinch.middleX - frame.left - pinch.startX) * k / pinch.k; position.y = middleY - frame.top - (pinch.middleY - frame.top - pinch.startY) * k / pinch.k;
+      position.k = k; actions.moved();
+    } else if (press) {
+      var movedX = e.clientX - press.x, movedY = e.clientY - press.y; if (!moved && Math.hypot(movedX, movedY) < MOVE_THAT_IS_NO_TAP) return;
+      moved = true; position.x = press.startX + movedX; position.y = press.startY + movedY; actions.moved();
     }
+  });
+  function lift(e) {
+    if (!pointers[e.pointerId]) return; delete pointers[e.pointerId]; var left = Object.keys(pointers);
+    if (!left.length) { if (!moved && press) actions.tapped(press.target); press = null; pinch = null; }
+    else if (left.length === 1) { var held = pointers[left[0]]; press = { x: held.x, y: held.y, startX: position.x, startY: position.y, target: view }; pinch = null; }
   }
-  function describeTlaPlace(element) {
-    var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
-    add(sheet, 'h3', '', 'TLA+'); add(add(sheet, 'ul'), 'li', '', written);
-  }
+  view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+  view.addEventListener('wheel', function (e) {
+    if (actions.isControl(e.target)) return;
+    e.preventDefault(); var frame = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * SCALE_PER_WHEEL_STEP), e.clientX - frame.left, e.clientY - frame.top, false);
+  }, { passive: false });
+  return { position: position, moveTo: moveTo, zoomAt: zoomAt };
+}
+// The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it.
+// Its look is in variable-parts.html.
+var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
+var Cover = Object.freeze({ Declared: 'declared' });
 
-  RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
-  RV.startModels = start;
-  RV.modelsShown = resize;
-  RV.modelFocus = focus;
-  // The layout drawn, or null, for the page saved as one file.
-  RV.modelLayout = function () { return layout; };
-})();
+function addElement(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
+
+/** A box with the name and how far it is verified. Its heading is the button that a keyboard reaches; a tap anywhere on it calls `tapped`. */
+function addPartBox(parent, element, className, tapped) {
+  var box = addElement(parent, 'div', 'vp-box ' + className + ' ' + element.status), heading = addElement(box, 'button', 'vp-heading');
+  if (element.cover === Cover.Declared) box.classList.add('vp-declared');
+  addName(addElement(heading, 'span', 'vp-name'), element.name);
+  if (element.cover) addElement(heading, 'span', 'vp-cover', element.cover);
+  box.dataset.element = element.id; if (tapped) box.onclick = function () { tapped(element.id); };
+  return box;
+}
+/** A name that goes on the next line between two of its words, where a small box cannot hold it. */
+function addName(parent, name) {
+  name.split(/(?<=[a-z])(?=[A-Z])/).forEach(function (word, index) { if (index) addElement(parent, 'wbr'); parent.appendChild(document.createTextNode(word)); });
+}
+function addFieldLine(parent, field) {
+  var line = addElement(parent, 'div', 'vp-field', field.name + ' : '); addElement(line, 'span', 'vp-set', setInSigns(field.set));
+}
+/** How many of a part its holder has, or null for exactly one: what a line says when nothing stands on it. */
+function multiplicityText(multiplicities) {
+  if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
+  return multiplicities.map(function (multiplicity) { return MultiplicitySign[multiplicity]; }).join(', ');
+}
+// The findings shown while the Model tab shows the state alone (variables and parts): those of the model that are
+// about actions, state functions and invariants are left out here, in the page; the graph keeps them all.
+// The page has this code put in by build-review-app.py; node --test imports it.
+var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing', InvariantWithoutTest: 'invariantWithoutTest' });
+var MissingCode = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
+var STATE_NODE_KINDS = Object.freeze(['variable', 'part']);
+/** What the reader could not classify that can only be an action, a state function or an invariant. */
+var FAULT_KINDS_OUTSIDE_STATE = Object.freeze(['undefinedInvariant', 'unfollowedNext', 'changeOutsideNext', 'constantWithoutKind']);
+
+function counted(count, one, several) { return count + ' ' + (count === 1 ? one : several); }
+
+function unclassifiedInState(finding, graph) {
+  if (!graph.modelFaults) return finding;
+  var faults = graph.modelFaults.filter(function (fault) { return FAULT_KINDS_OUTSIDE_STATE.indexOf(fault.kind) < 0; });
+  if (!faults.length) return null;
+  return Object.assign({}, finding, {
+    text: 'The TLA+ model holds ' + counted(faults.length, 'thing', 'things') + ' that could not be classified.',
+    evidence: faults.map(function (fault) { return { text: fault.place.file + ':' + fault.place.line + ': ' + fault.text }; }),
+  });
+}
+function whatIsMissing(codeReference) {
+  var pathAndItem = codeReference.reference.split('::');
+  if (codeReference.match === MissingCode.NoItem) return 'no ' + pathAndItem.slice(1).join('::') + ' in ' + pathAndItem[0];
+  return 'no file ' + pathAndItem[0];
+}
+function codeMissingInState(finding, graph) {
+  var evidence = [];
+  graph.nodes.forEach(function (node) {
+    if (STATE_NODE_KINDS.indexOf(node.kind) < 0 || node.status === 'removed') return;
+    (node.code || []).forEach(function (codeReference) {
+      if (codeReference.match === MissingCode.NoItem || codeReference.match === MissingCode.NoFile) evidence.push({ text: node.name + ': ' + whatIsMissing(codeReference), element: node.id });
+    });
+  });
+  if (!evidence.length) return null;
+  return Object.assign({}, finding, { text: 'The model names code that does not exist (' + counted(evidence.length, 'reference', 'references') + ').', element: evidence[0].element, evidence: evidence });
+}
+
+/** The findings of a graph without what they say of actions, state functions and invariants. */
+function findingsOfState(graph) {
+  return graph.findings.map(function (finding) {
+    if (finding.kind === ModelFindingKind.InvariantWithoutTest) return null;
+    if (finding.kind === ModelFindingKind.Unclassified) return unclassifiedInState(finding, graph);
+    if (finding.kind === ModelFindingKind.CodeMissing) return codeMissingInState(finding, graph);
+    return finding;
+  }).filter(Boolean);
+}
 // What the class diagram of a variable shows (graph format, "The model"): the parts the variable
 // holds, under each part those that its fields hold, and so on. The page has this code put in by
 // build-review-app.py; node --test imports it.
@@ -797,10 +736,10 @@ function partsHeldDirectly(owner) {
 
 /**
  * The parts under a variable: [{ part, multiplicities, isDrawnAbove, partsUnder }]. A part that several
- * hold hangs under the first of them, from the top down; under the others it is `isDrawnAbove`.
+ * hold hangs under the first of them, from the top down; under the others it is `isDrawnAbove`. Variables drawn
+ * together share `drawnPartIds`, the ids of the parts drawn so far.
  */
-function partsUnderVariable(variable, nodesById) {
-  var drawnPartIds = new Set();
+function partsUnderVariable(variable, nodesById, drawnPartIds = new Set()) {
   function partsUnder(owner) {
     return partsHeldDirectly(owner).map(function (held) {
       var part = nodesById[held.partId], isDrawnAbove = drawnPartIds.has(held.partId);
@@ -849,59 +788,742 @@ function lanesOfReferences(placedParts) {
 function setInSigns(set) {
   return set.replace(/\\cup \{None\}/g, '∪ None').replace(/\\cup/g, '∪').replace(/\\in\b/g, '∈').replace(/->/g, '→');
 }
+var { arrangeFullState, placeFullState } = (function () {
+// Which cell of a grid each box of the whole state stands in (mode Full of the Model tab). Each variable is
+// one block of cells: the variable with its root part beside it, the parts that one holds in the rows under
+// them, and so on. The blocks are packed so that the grid is as low as the columns given allow.
+//
+// A box tree is { id, multiplicity, partsUnder: [box tree] }; a cell is { id, row, column }.
+
+
+
+function boxCount(boxTree) { return 1 + boxTree.partsUnder.reduce((count, held) => count + boxCount(held), 0); }
+
+/** The part a variable holds alone stands beside it, so that both share the top row of the block. */
+function hasRootBeside(variableTree, columnCount) { return variableTree.partsUnder.length === 1 && columnCount > 1; }
+
+/**
+ * Places the parts that one box holds from `row` down, in `columnCount` columns from `column`; returns the row after
+ * the last. When one row is enough, it starts under the holder or as near as it can.
+ */
+function placePartsHeld(partsHeld, { row, column, columnCount, holderColumn }, cells) {
+  const withoutParts = partsHeld.filter((held) => !held.partsUnder.length), withParts = partsHeld.filter((held) => held.partsUnder.length);
+  // Those that hold others come last: what they hold stands in the next row, with no other box between.
+  const flowing = withParts.length === 1 ? withoutParts.concat(withParts) : withoutParts;
+  const isOneRow = flowing.length <= columnCount && withParts.length <= 1, firstColumn = isOneRow ? Math.min(holderColumn, column + columnCount - flowing.length) : column;
+  flowing.forEach((held, index) => cells.push({ id: held.id, row: row + Math.floor(index / columnCount), column: firstColumn + index % columnCount }));
+  const rowAfter = row + Math.ceil(flowing.length / columnCount);
+  if (withParts.length === 1) return placePartsHeld(withParts[0].partsUnder, { row: rowAfter, column, columnCount, holderColumn: cells.find((cell) => cell.id === withParts[0].id).column }, cells);
+  return packInShelves(withParts, columnCount, { smallestWidth: () => 1, rowCount: rowCountOfHolder }).reduce((shelfRow, shelf) => {
+    let nextColumn = column;
+    const lastRows = shelf.map(({ packed, width }) => {
+      const firstColumn = nextColumn; nextColumn += width;
+      return placeHolder(packed, { row: shelfRow, column: firstColumn, columnCount: width }, cells);
+    });
+    return Math.max(...lastRows);
+  }, rowAfter);
+}
+function placeHolder(holder, { row, column, columnCount }, cells) {
+  cells.push({ id: holder.id, row, column });
+  return placePartsHeld(holder.partsUnder, { row: row + 1, column, columnCount, holderColumn: column }, cells);
+}
+function rowCountOfHolder(holder, columnCount) { return placeHolder(holder, { row: 0, column: 0, columnCount }, []); }
+
+function placeVariable(variableTree, { row, column, columnCount }, cells) {
+  if (!hasRootBeside(variableTree, columnCount)) return placeHolder(variableTree, { row, column, columnCount }, cells);
+  const [root] = variableTree.partsUnder;
+  cells.push({ id: variableTree.id, row, column }, { id: root.id, row, column: column + 1 });
+  return placePartsHeld(root.partsUnder, { row: row + 1, column, columnCount, holderColumn: column + 1 }, cells);
+}
+function rowCountOfVariable(variableTree, columnCount) { return placeVariable(variableTree, { row: 0, column: 0, columnCount }, []); }
+
+/** Columns for each of the things on one shelf: every one its smallest width, then more to the highest while that lowers it. */
+function shareColumns(thingsOnShelf, columnCount, { smallestWidth, rowCount }) {
+  const shelf = thingsOnShelf.map((packed) => ({ packed, width: Math.min(columnCount, smallestWidth(packed)) }));
+  let columnsLeft = columnCount - shelf.reduce((sum, { width }) => sum + width, 0);
+  if (columnsLeft < 0) return null;
+  while (columnsLeft > 0) {
+    const highest = shelf.reduce((one, other) => (rowCount(other.packed, other.width) > rowCount(one.packed, one.width) ? other : one));
+    const rowsNow = rowCount(highest.packed, highest.width);
+    let added = 1;
+    while (added <= columnsLeft && rowCount(highest.packed, highest.width + added) >= rowsNow) added += 1;
+    if (added > columnsLeft) break;
+    highest.width += added; columnsLeft -= added;
+  }
+  return shelf;
+}
+
+/** The things in their order, cut into shelves so that the rows add up to the fewest: [[{ packed, width }]]. */
+function packInShelves(things, columnCount, measures) {
+  const best = [{ rows: 0, shelves: [] }];
+  for (let end = 1; end <= things.length; end++) {
+    for (let start = end - 1; start >= 0; start--) {
+      const shelf = shareColumns(things.slice(start, end), columnCount, measures); if (!shelf) break;
+      const rows = best[start].rows + Math.max(...shelf.map(({ packed, width }) => measures.rowCount(packed, width)));
+      if (!best[end] || rows < best[end].rows) best[end] = { rows, shelves: best[start].shelves.concat([shelf]) };
+    }
+  }
+  return best[things.length].shelves;
+}
+
+/**
+ * The cells of the whole state in at most `columnCount` columns: { cells, blocks, shelfRows, columnCount, rowCount }.
+ * A block is the rectangle of cells of one variable; `shelfRows` are the rows where a shelf of blocks starts.
+ */
+function cellsOfFullState(variableTrees, columnCount) {
+  const largestFirst = variableTrees.map((variableTree, index) => ({ variableTree, index }))
+    .sort((one, other) => boxCount(other.variableTree) - boxCount(one.variableTree) || one.index - other.index).map(({ variableTree }) => variableTree);
+  const smallestWidth = (variableTree) => (variableTree.partsUnder.length === 1 ? 2 : 1);
+  const cells = [], blocks = [], shelfRows = [];
+  let row = 0;
+  packInShelves(largestFirst, columnCount, { smallestWidth, rowCount: rowCountOfVariable }).forEach((shelf) => {
+    let column = 0, rowAfterShelf = row;
+    shelfRows.push(row);
+    shelf.forEach(({ packed, width }) => {
+      const firstCell = cells.length, rowAfter = placeVariable(packed, { row, column, columnCount: width }, cells);
+      const columnAfter = 1 + Math.max(...cells.slice(firstCell).map((cell) => cell.column));
+      blocks.push({ id: packed.id, row, column, rowAfter, columnAfter });
+      column += width; rowAfterShelf = Math.max(rowAfterShelf, rowAfter);
+    });
+    row = rowAfterShelf;
+  });
+  return { cells, blocks, shelfRows, columnCount: Math.max(0, ...blocks.map((block) => block.columnAfter)), rowCount: row };
+}
+// The ways of the arrows of the references through the grid of the whole state, by the shortest way with the
+// fewest bends and crossings. An arrow only ever runs in the gaps between the boxes, so it crosses no box; it
+// crosses a line that says "holds", or another arrow, straight or not at all, and shares its way only with the
+// arrows to the same box.
+//
+// Between two rows of boxes there are lanes, side by side; `lanes` counts them for each gap. A place
+// on a way is { stop, gap, lane }: `stop` is an index in `stops`, the places from left to right where a way may
+// go up or down, { x, column } over a box of that column or { x, columnGap } between two columns.
+
+const Side = Object.freeze({ Above: 'above', Below: 'below' });
+const Heading = Object.freeze({ Across: 'across', Along: 'along' });     // up or down; to the left or the right
+const ROW_COST = 70, LANE_COST = 3, BEND_COST = 24, HOLDS_CROSSING_COST = 45, ARROW_CROSSING_COST = 30, NEIGHBOUR_PORT_COST = 40, SHARED_WAY_FACTOR = 0.35;
+
+/** The lines that say "holds", asked for what a way meets: trunks, buses, rails and links to a root beside. */
+function whatHoldsLinesMeet({ trunks, buses, rails, rootLinks, multiplicities }) {
+  return {
+    trunksBetween: (gap, x1, x2) => trunks.filter((trunk) => trunk.gap === gap && trunk.x > x1 && trunk.x < x2).length,
+    busesAt: (gap, x) => buses.filter((bus) => bus.gap === gap && bus.left <= x && x <= bus.right).length,
+    railBesideLanes: (gap, x) => rails.some((rail) => rail.x === x && rail.firstGap < gap && gap <= rail.lastGap),
+    railBesideRow: (row, x) => rails.some((rail) => rail.x === x && rail.firstGap <= row && row < rail.lastGap),
+    rootLinkAt: (row, columnGap) => rootLinks.some((link) => link.row === row && link.columnGap === columnGap),
+    multiplicityAt: (gap, x) => multiplicities.some((text) => text.gap === gap && text.left <= x && x <= text.right),
+  };
+}
+
+/** The places of a search that are still to be looked at, the cheapest first, the first found among equals. */
+function openPlaces() {
+  const heap = []; let found = 0;
+  const isBefore = (one, other) => one.cost < other.cost || (one.cost === other.cost && one.order < other.order);
+  const swap = (one, other) => { const held = heap[one]; heap[one] = heap[other]; heap[other] = held; };
+  return {
+    add(place) {
+      heap.push({ ...place, order: found }); found += 1;
+      for (let at = heap.length - 1; at > 0;) { const parent = (at - 1) >> 1; if (!isBefore(heap[at], heap[parent])) break; swap(at, parent); at = parent; }
+    },
+    takeCheapest() {
+      if (!heap.length) return null;
+      swap(0, heap.length - 1); const cheapest = heap.pop();
+      for (let at = 0; ;) {
+        const left = 2 * at + 1, right = left + 1; let first = at;
+        if (left < heap.length && isBefore(heap[left], heap[first])) first = left;
+        if (right < heap.length && isBefore(heap[right], heap[first])) first = right;
+        if (first === at) break;
+        swap(at, first); at = first;
+      }
+      return cheapest;
+    },
+  };
+}
+
+/**
+ * The way of every reference, or null when one finds none: [{ start, end, places }]. `references` are
+ * [{ holderCell, targetCell, sharesWay }]; `start` and `end` are { stop, side }, the side of the box they are on.
+ * `isEmpty(row, column)` says that no box stands in a cell.
+ */
+function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines, isEmpty }) {
+  const holds = whatHoldsLinesMeet(holdsLines);
+  const passing = new Map(), sharedWays = new Set(), startPorts = new Set(), endPorts = new Map();
+  const placeCount = gapCount * laneCount, keyOf = (stop, line) => line * stops.length + stop;
+  const portKey = (cell, stop, side) => [cell.row, cell.column, stop, side].join();
+  const wayKey = (target, one, other) => target + '|' + Math.min(one, other) + '|' + Math.max(one, other);
+
+  /** What it costs `target`'s arrow to go through a place, straight or with a bend; Infinity where it may not. */
+  function costThrough(target, stop, line, arriving, leaving) {
+    const gap = Math.floor(line / laneCount), besideRail = stops[stop].columnGap !== undefined && holds.railBesideLanes(gap, stops[stop].x);
+    const bends = arriving !== leaving;
+    if (besideRail && (bends || arriving === Heading.Across)) return Infinity;
+    let cost = (bends ? BEND_COST : 0) + (besideRail ? HOLDS_CROSSING_COST : 0);
+    for (const other of passing.get(keyOf(stop, line)) || []) {
+      if (other.target === target) continue;
+      if (bends || other.bends || other.arriving === arriving) return Infinity;
+      cost += ARROW_CROSSING_COST;
+    }
+    return cost;
+  }
+  /** What it costs to go from a gap into the row under it, past the lines above that row. */
+  function costIntoRow(gap, stop) {
+    const { x } = stops[stop];
+    return holds.multiplicityAt(gap, x) ? Infinity : holds.busesAt(gap, x) * HOLDS_CROSSING_COST;
+  }
+  function costPastRow(row, stop) {
+    const { x, column, columnGap } = stops[stop];
+    if (column !== undefined) return isEmpty(row, column) ? ROW_COST + costIntoRow(row, stop) : Infinity;
+    if (holds.railBesideRow(row, x) || holds.rootLinkAt(row, columnGap)) return Infinity;
+    return ROW_COST + costIntoRow(row, stop);
+  }
+  function neighbours(stop, line) {
+    const found = [], gap = Math.floor(line / laneCount);
+    if (stop > 0) found.push({ stop: stop - 1, line, heading: Heading.Along });
+    if (stop < stops.length - 1) found.push({ stop: stop + 1, line, heading: Heading.Along });
+    if (line > 0) found.push({ stop, line: line - 1, heading: Heading.Across });
+    if (line < placeCount - 1) found.push({ stop, line: line + 1, heading: Heading.Across });
+    return found.map((next) => {
+      let cost = LANE_COST;
+      if (next.heading === Heading.Along) {
+        const left = stops[Math.min(stop, next.stop)].x, right = stops[Math.max(stop, next.stop)].x;
+        cost = right - left + holds.trunksBetween(gap, left, right) * HOLDS_CROSSING_COST;
+      } else if (Math.floor(next.line / laneCount) !== gap) cost = costPastRow(Math.min(gap, Math.floor(next.line / laneCount)), stop);
+      return { ...next, cost };
+    });
+  }
+  function portsOf(cell) {
+    return stops.flatMap(({ column }, stop) => (column !== cell.column ? [] : [
+      { stop, side: Side.Below, line: (cell.row + 1) * laneCount, cost: 0 },
+      { stop, side: Side.Above, line: (cell.row + 1) * laneCount - 1, cost: costIntoRow(cell.row, stop) },
+    ]));
+  }
+
+  function shortestRoute({ holderCell, targetCell, sharesWay }, index) {
+    const target = sharesWay ? targetCell.id : 'alone ' + index;
+    const ends = new Map();
+    portsOf(targetCell).forEach((port) => {
+      const key = portKey(targetCell, port.stop, port.side), taken = endPorts.get(key);
+      if (startPorts.has(key) || (taken !== undefined && taken !== target)) return;
+      const place = keyOf(port.stop, port.line); if (!ends.has(place) || ends.get(place).cost > port.cost) ends.set(place, port);
+    });
+    const open = openPlaces(), settled = new Set();
+    portsOf(holderCell).forEach((port) => {
+      const key = portKey(holderCell, port.stop, port.side);
+      if (startPorts.has(key) || endPorts.has(key) || port.cost === Infinity) return;
+      // Two arrows that leave a box side by side would leave no room for their names.
+      const hasNeighbour = [port.stop - 1, port.stop + 1].some((stop) => startPorts.has(portKey(holderCell, stop, port.side)));
+      open.add({ stop: port.stop, line: port.line, arriving: Heading.Across, cost: port.cost + (hasNeighbour ? NEIGHBOUR_PORT_COST : 0), start: port, before: null });
+    });
+    for (let at = open.takeCheapest(); at; at = open.takeCheapest()) {
+      if (at.end) return { target, reached: at };
+      const place = keyOf(at.stop, at.line), state = place + at.arriving;
+      if (settled.has(state)) continue; settled.add(state);
+      const end = ends.get(place);
+      if (end && !(end.stop === at.start.stop && end.side === at.start.side && targetCell === holderCell)) {
+        const cost = at.cost + end.cost + costThrough(target, at.stop, at.line, at.arriving, Heading.Across);
+        if (cost < Infinity) open.add({ ...at, cost, end, before: at });
+      }
+      neighbours(at.stop, at.line).forEach((next) => {
+        if (at.before && at.before.stop === next.stop && at.before.line === next.line) return;
+        const through = costThrough(target, at.stop, at.line, at.arriving, next.heading); if (through === Infinity || next.cost === Infinity) return;
+        const factor = sharedWays.has(wayKey(target, place, keyOf(next.stop, next.line))) ? SHARED_WAY_FACTOR : 1;
+        open.add({ stop: next.stop, line: next.line, arriving: next.heading, cost: at.cost + through + next.cost * factor, start: at.start, before: at });
+      });
+    }
+    return null;
+  }
+  function keepRoute(target, reached, { holderCell, targetCell }) {
+    const places = [];
+    for (let at = reached.before; at; at = at.before) places.unshift(at);
+    places.forEach((place, index) => {
+      const key = keyOf(place.stop, place.line), leaving = index + 1 < places.length ? places[index + 1].arriving : Heading.Across;
+      if (!passing.has(key)) passing.set(key, []);
+      passing.get(key).push({ target, arriving: place.arriving, bends: place.arriving !== leaving });
+      if (index) sharedWays.add(wayKey(target, key, keyOf(places[index - 1].stop, places[index - 1].line)));
+    });
+    startPorts.add(portKey(holderCell, reached.start.stop, reached.start.side)); endPorts.set(portKey(targetCell, reached.end.stop, reached.end.side), target);
+    return {
+      start: { stop: reached.start.stop, side: reached.start.side }, end: { stop: reached.end.stop, side: reached.end.side },
+      places: places.map(({ stop, line }) => ({ stop, gap: Math.floor(line / laneCount), lane: line % laneCount })),
+    };
+  }
+
+  // The shortest first: the long ones then find their way around them.
+  const distance = ({ holderCell, targetCell }) => Math.abs(holderCell.row - targetCell.row) + Math.abs(holderCell.column - targetCell.column);
+  const order = references.map((reference, index) => index).sort((one, other) => distance(references[one]) - distance(references[other]) || one - other);
+  const routes = [];
+  for (const index of order) {
+    const found = shortestRoute(references[index], index); if (!found) return null;
+    routes[index] = keepRoute(found.target, found.reached, references[index]);
+  }
+  return routes;
+}
+// Where the name on each arrow of the whole state stands: on a stretch of its way that no other arrow
+// uses, in a lane where it covers no other name and no other arrow. The ways are those of reference-routes.js.
+
+const LANE_ENDS_GAP = 4, MIDDLE_STEP = 2;
+const COVERS_ARROW_COST = 100, COVERS_HOLDS_LINE_COST = 30, STANDS_ACROSS_COST = 15, NEW_LANE_COST = 10, COST_PER_PIXEL_FROM_MIDDLE = 0.05, COST_PER_PLACE_FROM_HOLDER = 0.2;
+
+/** Every step of every way: which reference makes it, and where. */
+function stepsOf(routes) {
+  return routes.flatMap((route, reference) => route.places.slice(1).map((place, index) => ({ reference, from: route.places[index], to: place })));
+}
+function stepKey({ from, to }) { return [from, to].map(({ stop, gap, lane }) => [stop, gap, lane].join()).sort().join('|'); }
+function laneKey({ gap, lane }) { return gap + ',' + lane; }
+
+/**
+ * Where the labels stand, in the order of the routes: { places, covering }. A place is { gap, lane, middle }, or null
+ * when a label has none; `covering` holds the references whose label has no place clear of the other arrows.
+ */
+function placesOfLabels(routes, labelWidths, { stops, width, holdsLines }) {
+  const steps = stepsOf(routes), usersOfStep = new Map();
+  steps.forEach((step) => { const key = stepKey(step); if (!usersOfStep.has(key)) usersOfStep.set(key, new Set()); usersOfStep.get(key).add(step.reference); });
+  const alongLane = new Map(), acrossLane = new Map();     // the stretches in a lane; the arrows that go through it
+  const addTo = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
+  steps.forEach(({ reference, from, to }) => {
+    const x1 = stops[from.stop].x, x2 = stops[to.stop].x;
+    if (x1 === x2) [from, to].forEach((place) => addTo(acrossLane, laneKey(place), { reference, x: x1 }));
+    else addTo(alongLane, laneKey(from), { reference, left: Math.min(x1, x2), right: Math.max(x1, x2) });
+  });
+  const labels = [];
+  const isOwn = (step) => usersOfStep.get(stepKey(step)).size === 1;
+
+  /** The stretches of a way where the label may stand: { gap, lane, middle, isAcross, placesFromHolder }. */
+  function stretchesOf(route, reference) {
+    const own = steps.map((step) => step).filter((step) => step.reference === reference), stretches = [];
+    let run = null;
+    own.forEach((step, index) => {
+      const isAcross = step.from.stop === step.to.stop;
+      if (isAcross || !isOwn(step)) run = null;
+      else if (run) run.last = step.to;
+      else { run = { first: step.from, last: step.to, placesFromHolder: index }; stretches.push(run); }
+    });
+    const along = stretches.map(({ first, last, placesFromHolder }) => ({ gap: first.gap, lane: first.lane, middle: (stops[first.stop].x + stops[last.stop].x) / 2, isAcross: false, placesFromHolder }));
+    const across = route.places.flatMap((place, index) => {
+      const touching = [own[index - 1], own[index]].filter(Boolean);
+      const isStraight = touching.every((step) => step.from.stop === step.to.stop && isOwn(step));
+      return isStraight ? [{ gap: place.gap, lane: place.lane, middle: stops[place.stop].x, isAcross: true, placesFromHolder: index }] : [];
+    });
+    return along.concat(across);
+  }
+  function costAt(reference, stretch, middle) {
+    const left = middle - labelWidths[reference] / 2, right = middle + labelWidths[reference] / 2, lane = laneKey(stretch);
+    const touches = (otherLeft, otherRight) => otherLeft < right + LANE_ENDS_GAP && left - LANE_ENDS_GAP < otherRight;
+    if (left < 0 || right > width) return Infinity;
+    if (labels.some((label) => label && laneKey(label) === lane && touches(label.middle - label.width / 2, label.middle + label.width / 2))) return Infinity;
+    if ((alongLane.get(lane) || []).some((other) => other.reference !== reference && touches(other.left, other.right))) return Infinity;
+    const arrowsCovered = new Set((acrossLane.get(lane) || []).filter((other) => other.reference !== reference && touches(other.x, other.x)).map((other) => other.reference)).size;
+    const trunksCovered = holdsLines.trunks.filter((trunk) => trunk.gap === stretch.gap && touches(trunk.x, trunk.x)).length;
+    const railsCovered = holdsLines.rails.filter((rail) => rail.firstGap < stretch.gap && stretch.gap <= rail.lastGap && touches(rail.x, rail.x)).length;
+    return arrowsCovered * COVERS_ARROW_COST + (trunksCovered + railsCovered) * COVERS_HOLDS_LINE_COST + (stretch.isAcross ? STANDS_ACROSS_COST : 0)
+      + (alongLane.has(lane) || labels.some((label) => label && laneKey(label) === lane) ? 0 : NEW_LANE_COST)
+      + Math.abs(middle - stretch.middle) * COST_PER_PIXEL_FROM_MIDDLE + stretch.placesFromHolder * COST_PER_PLACE_FROM_HOLDER;
+  }
+  const covering = [];
+  routes.forEach((route, reference) => {
+    let best = null;
+    stretchesOf(route, reference).forEach((stretch) => {
+      // The arrow goes through its label: never further from the middle of the stretch than half of it.
+      const reach = labelWidths[reference] / 2 - LANE_ENDS_GAP;
+      for (let shift = -Math.floor(reach / MIDDLE_STEP) * MIDDLE_STEP; shift <= reach; shift += MIDDLE_STEP) {
+        const cost = costAt(reference, stretch, stretch.middle + shift);
+        if (cost < Infinity && (!best || cost < best.cost)) best = { cost, gap: stretch.gap, lane: stretch.lane, middle: stretch.middle + shift, width: labelWidths[reference] };
+      }
+    });
+    labels.push(best);
+    if (!best || best.cost >= COVERS_ARROW_COST) covering.push(reference);
+  });
+  return { places: labels.map((label) => label && { gap: label.gap, lane: label.lane, middle: label.middle, width: label.width }), covering };
+}
+// The drawing of everything one model keeps (mode Full of the Model tab): where each box, line, arrow and
+// name stands. Two steps, since the page can only tell the height of a box once it knows its width:
+//   const arrangement = arrangeFullState(variableTrees, availableWidth, openedIds)   // the cells, and the width of a box
+//   const drawing = placeFullState(arrangement, boxHeights, references)              // openedIds: a Set, boxHeights: a Map
+//
+// `variableTrees` are described in full-state-cells.js; a reference is { holder, target, label }, the ids of two
+// boxes and the text on the arrow. The same arguments always give the same drawing.
+
+const SMALLEST_BOX_WIDTH = 140, LARGEST_BOX_WIDTH = 180, OPENED_BOX_WIDTH = 212, FEWEST_COLUMNS = 2;
+// From left to right between two columns: lanes for arrows and for the line down to the next rows of parts.
+const FIRST_COLUMN_LANE = 7, COLUMN_LANE_GAP = 10, INNER_COLUMN_LANES = 3, OUTER_COLUMN_LANES = 2;
+// From top to bottom between two rows: lanes for arrows with their names, then the line to the parts under it.
+const TAP_HEIGHT = 40, LANE_HEIGHT = 18, SPACE_OVER_FIRST_LANE = TAP_HEIGHT / 2 + 1, SPACE_UNDER_LAST_LANE = 9;
+const HOLDS_LINE_HEIGHT = 24, BUS_ABOVE_ROW = 21, SPACE_BETWEEN_BLOCKS = 26, SMALLEST_ROW_GAP = 32, SPACE_AT_EDGE = 10;
+const ROOT_LINK_Y = 20;     // from the top of a box: beside its name
+// Where an arrow may touch a box, as parts of its width; the middle is for the lines that say "holds".
+const PORTS = [0.1, 0.22, 0.34, 0.66, 0.78, 0.9];
+const LETTER_WIDTH = 6.7, SPACE_BESIDE_LABEL = 5, SPACE_BESIDE_MULTIPLICITY = 5;
+const BLOCK_EDGE = 7, SPACE_UNDER_BLOCK = 9;
+const LANES_AT_FIRST = 6, LANES_MORE = 4, MOST_ATTEMPTS = 6;
+
+function columnGapWidth(laneCount) { return 2 * FIRST_COLUMN_LANE + (laneCount - 1) * COLUMN_LANE_GAP; }
+function pictureWidth(columnCount, boxWidth) { return 2 * columnGapWidth(OUTER_COLUMN_LANES) + columnCount * boxWidth + (columnCount - 1) * columnGapWidth(INNER_COLUMN_LANES); }
+
+/**
+ * As many columns as the width takes, and boxes as wide as those columns leave room for. A box that shows its
+ * fields widens its column; it never moves to another cell for being opened.
+ */
+function arrangeFullState(variableTrees, availableWidth, openedIds) {
+  let columnCount = FEWEST_COLUMNS;
+  while (pictureWidth(columnCount + 1, SMALLEST_BOX_WIDTH) <= availableWidth) columnCount += 1;
+  const grid = cellsOfFullState(variableTrees, columnCount);
+  const openedColumns = new Set(grid.cells.filter((cell) => openedIds.has(cell.id)).map((cell) => cell.column)), closedColumnCount = Math.max(1, grid.columnCount - openedColumns.size);
+  const widthLeft = availableWidth - pictureWidth(grid.columnCount, 0) - openedColumns.size * OPENED_BOX_WIDTH;
+  const boxWidth = Math.floor(Math.max(SMALLEST_BOX_WIDTH, Math.min(LARGEST_BOX_WIDTH, widthLeft / closedColumnCount)));
+  return { ...grid, variableTrees, openedColumns, boxWidth, openedBoxWidth: OPENED_BOX_WIDTH };
+}
+
+/** The columns from left to right: their boxes, and the stops where an arrow may go up or down. */
+function placeColumns({ openedColumns, columnCount, boxWidth, openedBoxWidth }, laneCountMore) {
+  const columns = [], stops = [], lanesOfColumnGap = [];
+  let x = 0;
+  for (let column = 0; column <= columnCount; column++) {
+    const isOuter = column === 0 || column === columnCount, laneCount = (isOuter ? OUTER_COLUMN_LANES : INNER_COLUMN_LANES) + laneCountMore;
+    lanesOfColumnGap.push([]);
+    for (let lane = 0; lane < laneCount; lane++) {
+      lanesOfColumnGap[column].push(x + FIRST_COLUMN_LANE + lane * COLUMN_LANE_GAP);
+      stops.push({ x: x + FIRST_COLUMN_LANE + lane * COLUMN_LANE_GAP, columnGap: column });
+    }
+    x += columnGapWidth(laneCount);
+    if (column === columnCount) break;
+    const width = openedColumns.has(column) ? openedBoxWidth : boxWidth;
+    columns.push({ left: x, width, middle: x + width / 2 });
+    PORTS.forEach((part) => stops.push({ x: x + width * part, column }));
+    x += width;
+  }
+  return { columns, stops, lanesOfColumnGap, width: x };
+}
+
+/** Every box with the parts it holds, the deepest first, and whether its only part stands beside it. */
+function holdersOf(variableTrees, cellOfBox) {
+  const holders = [];
+  function visit(boxTree) {
+    boxTree.partsUnder.forEach(visit);
+    if (!boxTree.partsUnder.length) return;
+    const cell = cellOfBox.get(boxTree.id), firstHeld = cellOfBox.get(boxTree.partsUnder[0].id);
+    holders.push({ cell, partsHeld: boxTree.partsUnder.map((held) => ({ cell: cellOfBox.get(held.id), multiplicity: held.multiplicity })), hasRootBeside: firstHeld.row === cell.row });
+  }
+  variableTrees.forEach(visit);
+  return holders;
+}
+
+/** The lines that say "holds": as what an arrow meets on its way, and as what is drawn from each box to a part. */
+function linesOfHolders(holders, { columns, lanesOfColumnGap }) {
+  const holdsLines = { trunks: [], buses: [], rails: [], rootLinks: [], multiplicities: [] }, links = [];
+  holders.forEach(({ cell, partsHeld, hasRootBeside }) => {
+    if (hasRootBeside) {
+      holdsLines.rootLinks.push({ row: cell.row, columnGap: cell.column + 1 });
+      links.push({ from: cell, to: partsHeld[0].cell, isBeside: true, multiplicity: partsHeld[0].multiplicity });
+      return;
+    }
+    const firstGap = cell.row + 1, trunkX = columns[cell.column].middle, gaps = [...new Set(partsHeld.map((held) => held.cell.row))].sort((one, other) => one - other);
+    holdsLines.trunks.push({ gap: firstGap, x: trunkX });
+    let railX = null;
+    if (gaps.length > 1) {
+      const lanes = lanesOfColumnGap[Math.min(cell.column, ...partsHeld.map((held) => held.cell.column))], lastGap = gaps.at(-1);
+      railX = [...lanes].reverse().find((x) => !holdsLines.rails.some((rail) => rail.x === x && rail.firstGap <= lastGap && firstGap <= rail.lastGap)) ?? lanes[0];
+      holdsLines.rails.push({ x: railX, firstGap, lastGap });
+    }
+    gaps.forEach((gap) => {
+      const ends = partsHeld.filter((held) => held.cell.row === gap).map((held) => columns[held.cell.column].middle).concat(gap === firstGap ? trunkX : railX, gap === firstGap && railX !== null ? railX : []);
+      holdsLines.buses.push({ gap, left: Math.min(...ends), right: Math.max(...ends) });
+    });
+    partsHeld.forEach((held) => {
+      const { middle } = columns[held.cell.column];
+      if (held.multiplicity) holdsLines.multiplicities.push({ gap: held.cell.row, left: middle - held.multiplicity.length * LETTER_WIDTH - 2 * SPACE_BESIDE_MULTIPLICITY, right: middle });
+      links.push({ from: cell, to: held.cell, isBeside: false, railX, multiplicity: held.multiplicity });
+    });
+  });
+  return { holdsLines, links };
+}
+
+/**
+ * The ways of the arrows and the places of their names, with more lanes to choose from until every name has one.
+ * Lanes that make the picture wider come only when no way is found without; a name that stands over another arrow
+ * is then better than a picture that no longer fits.
+ */
+function routeReferences(arrangement, references, holders, cellOfBox) {
+  const labelWidths = references.map((reference) => Math.ceil(reference.label.length * LETTER_WIDTH + 2 * SPACE_BESIDE_LABEL));
+  const occupied = new Set(arrangement.cells.map((cell) => cell.row + ',' + cell.column)), withOwnWay = new Set();
+  let covered = null;
+  for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
+    const across = placeColumns(arrangement, covered ? 0 : Math.floor(attempt / 2)), { holdsLines, links } = linesOfHolders(holders, across);
+    const routes = routesOfReferences(references.map(({ holder, target }, index) => ({ holderCell: cellOfBox.get(holder), targetCell: cellOfBox.get(target), sharesWay: !withOwnWay.has(index) })),
+      { stops: across.stops, gapCount: arrangement.rowCount + 1, laneCount: LANES_AT_FIRST + attempt * LANES_MORE, holdsLines, isEmpty: (row, column) => !occupied.has(row + ',' + column) });
+    if (!routes) continue;
+    const { places, covering } = placesOfLabels(routes, labelWidths, { stops: across.stops, width: across.width, holdsLines });
+    const found = { ...across, links, routes, labels: places };
+    if (!covering.length) return found;
+    if (!covered && places.every(Boolean)) covered = found;
+    if (covered && covering.every((reference) => withOwnWay.has(reference))) return covered;
+    covering.forEach((reference) => withOwnWay.add(reference));
+  }
+  if (covered) return covered;
+  throw new Error('no way found for ' + references.map(({ holder, target, label }) => holder + ' -' + label + '-> ' + target).join(', '));
+}
+
+/** From top to bottom: the rows, the lanes in use between them, and the line over a row to its parts. */
+function placeRows({ cells, rowCount, shelfRows }, boxHeights, { routes, labels, links }) {
+  const lanesInUse = Array.from({ length: rowCount + 1 }, () => new Set());
+  routes.forEach(({ places }) => places.slice(1).forEach((place, index) => { if (place.stop !== places[index].stop) lanesInUse[place.gap].add(place.lane); }));
+  labels.forEach(({ gap, lane }) => lanesInUse[gap].add(lane));
+  // A tap on one name must not reach another: two that stand over each other are a tap apart.
+  const isOverOther = (one, other) => Math.abs(one.middle - other.middle) < (Math.max(one.width, TAP_HEIGHT) + Math.max(other.width, TAP_HEIGHT)) / 2;
+  const laneY = new Map(), rowTops = [], gapTops = [], gapLaneBottoms = [];
+  let y = 0;
+  for (let gap = 0; gap <= rowCount; gap++) {
+    const lanes = [...lanesInUse[gap]].sort((one, other) => one - other), top = y, placed = [];
+    lanes.forEach((lane, index) => {
+      const labelsHere = labels.filter((label) => label.gap === gap && label.lane === lane);
+      const middleY = Math.max(index ? placed[index - 1].y + LANE_HEIGHT : top + SPACE_OVER_FIRST_LANE, ...placed.map((above) => (above.labels.some((one) => labelsHere.some((other) => isOverOther(one, other))) ? above.y + TAP_HEIGHT : top)));
+      placed.push({ y: middleY, labels: labelsHere }); laneY.set(gap + ',' + lane, middleY);
+    });
+    gapTops.push(top);
+    const lanesBottom = placed.length ? placed.at(-1).y + SPACE_UNDER_LAST_LANE : top; gapLaneBottoms.push(lanesBottom);
+    const isAtEdge = gap === 0 || gap === rowCount, hasLineAbove = links.some((link) => !link.isBeside && link.to.row === gap);
+    y = lanesBottom + (isAtEdge ? SPACE_AT_EDGE : hasLineAbove ? HOLDS_LINE_HEIGHT : SPACE_BETWEEN_BLOCKS);
+    if (!isAtEdge) y = Math.max(y, top + SMALLEST_ROW_GAP);
+    if (gap === rowCount) break;
+    rowTops.push(y);
+    y += Math.max(...cells.filter((cell) => cell.row === gap).map((cell) => boxHeights.get(cell.id)));
+  }
+  return { rowTops, laneY, gapTops, gapLaneBottoms, shelfRows, height: y };
+}
+
+/** The points of a line without those that lie between two others on the same stretch. */
+function withoutPointsBetween(points) {
+  return points.filter((point, index) => {
+    const before = points[index - 1], after = points[index + 1]; if (!before || !after) return true;
+    return !(before[0] === point[0] && point[0] === after[0]) && !(before[1] === point[1] && point[1] === after[1]);
+  });
+}
+
+function placeFullState(arrangement, boxHeights, references) {
+  const cellOfBox = new Map(arrangement.cells.map((cell) => [cell.id, cell])), holders = holdersOf(arrangement.variableTrees, cellOfBox);
+  const across = routeReferences(arrangement, references, holders, cellOfBox), down = placeRows(arrangement, boxHeights, across);
+  const { columns, stops } = across, { rowTops, laneY } = down;
+  const sideOfBox = (cell, side) => rowTops[cell.row] + (side === Side.Above ? 0 : boxHeights.get(cell.id));
+  const boxes = arrangement.cells.map((cell) => ({ id: cell.id, x: columns[cell.column].left, y: rowTops[cell.row], width: columns[cell.column].width, height: boxHeights.get(cell.id) }));
+  const blocks = arrangement.blocks.map((block) => {
+    const first = columns[block.column], last = columns[block.columnAfter - 1], top = rowTops[block.row] - BLOCK_EDGE;
+    const boxBottoms = arrangement.cells.filter((cell) => cell.row >= block.row && cell.row < block.rowAfter && cell.column >= block.column && cell.column < block.columnAfter).map((cell) => sideOfBox(cell, Side.Below));
+    return { id: block.id, x: first.left - BLOCK_EDGE, y: top, width: last.left + last.width - first.left + 2 * BLOCK_EDGE, height: Math.max(...boxBottoms) + SPACE_UNDER_BLOCK - top };
+  });
+  const holds = across.links.map(({ from, to, isBeside, railX, multiplicity }) => {
+    if (isBeside) {
+      const y = rowTops[from.row] + ROOT_LINK_Y, left = columns[from.column].left + columns[from.column].width, right = columns[to.column].left;
+      return { from: from.id, to: to.id, points: [[left, y], [right, y]], multiplicity: multiplicity && { text: multiplicity, x: (left + right) / 2, y: y - LANE_HEIGHT / 2, isCentred: true } };
+    }
+    const busY = (gap) => rowTops[gap] - BUS_ABOVE_ROW, startX = columns[from.column].middle, endX = columns[to.column].middle, firstGap = from.row + 1;
+    const start = [[startX, sideOfBox(from, Side.Below)], [startX, busY(firstGap)]], overOtherRows = to.row > firstGap ? [[railX, busY(firstGap)], [railX, busY(to.row)]] : [];
+    return { from: from.id, to: to.id, points: withoutPointsBetween([...start, ...overOtherRows, [endX, busY(to.row)], [endX, rowTops[to.row]]]),
+      multiplicity: multiplicity && { text: multiplicity, x: endX - SPACE_BESIDE_MULTIPLICITY, y: rowTops[to.row] - BUS_ABOVE_ROW / 2, isCentred: false } };
+  });
+  const arrows = references.map((reference, index) => {
+    const { start, end, places } = across.routes[index], label = across.labels[index];
+    // A place in a lane that nothing runs along has no height of its own: the way goes straight through it.
+    const wayPoints = places.filter((place) => laneY.has(place.gap + ',' + place.lane)).map((place) => [stops[place.stop].x, laneY.get(place.gap + ',' + place.lane)]);
+    const points = withoutPointsBetween([[stops[start.stop].x, sideOfBox(cellOfBox.get(reference.holder), start.side)], ...wayPoints, [stops[end.stop].x, sideOfBox(cellOfBox.get(reference.target), end.side)]]);
+    return { points, label: { x: label.middle - label.width / 2, y: laneY.get(label.gap + ',' + label.lane) - LANE_HEIGHT / 2, width: label.width, height: LANE_HEIGHT } };
+  });
+  return { width: across.width, height: down.height, boxes, blocks, holds, arrows };
+}
+return { arrangeFullState, placeFullState };
+})();
+// What the functional models of one graph keep (graph format, "The model"): the variables of one model, each
+// opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
+// picture (full-state.html). For what is selected, its sentence and the code or the test behind it. The
+// actions, the state functions and the invariants are in the graph and not drawn; an invariant shows only
+// as what a reference between two parts rests on. Started by RV.startModels(graph).
+(function () {
+  var RV = window.RV;
+  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part' });
+  var StateMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full' });
+  var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
+  var MODE_NAMES = { byVariable: 'By variable', full: 'Full' };
+  var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
+  var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
+  var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
+  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
+  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, scrollBeforeVariable = 0;
+
+  // Those that several models share are shown once, with the first of them.
+  function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
+  function partIdsOf(variable) {
+    return (function idsIn(heldParts) { return heldParts.flatMap(function (held) { return [held.part.id].concat(idsIn(held.partsUnder)); }); })(partsUnderVariable(variable, nodesById));
+  }
+  function partCountOf(model) { return new Set(variablesOf(model).flatMap(partIdsOf)).size; }
+
+  // ---- what is shown: one model, one mode ----------------------------------------------------
+  function start(newGraph) {
+    // Another project of the same graph was picked: the models are the same.
+    if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
+    graph = newGraph; nodesById = {}; stateMode = StateMode.ByVariable;
+    graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
+    models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
+    shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
+    show();
+  }
+  function show() {
+    clearSelection(); fullState = null; variablesHost.textContent = ''; fullHost.textContent = ''; bar.textContent = '';
+    bar.hidden = !shownModel; if (!shownModel) return;
+    var isFull = stateMode === StateMode.Full;
+    drawBar(); variablesHost.hidden = isFull; fullHost.hidden = !isFull; pane.classList.toggle('mv-whole', isFull);
+    variableHost.hidden = true; variableHost.textContent = '';
+    if (isFull) drawFull(); else variablesOf(shownModel).forEach(drawVariable);
+  }
+  function drawBar() {
+    if (models.length > 1) {
+      var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
+      models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
+      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); };
+    }
+    var modes = addElement(bar, 'div', 'mv-modes');
+    Object.values(StateMode).forEach(function (mode) {
+      var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === stateMode));
+      button.onclick = function () { if (mode === stateMode) return; stateMode = mode; window.scrollTo(0, 0); show(); };
+    });
+    if (stateMode === StateMode.Full) addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
+  }
+  function drawVariable(variable) {
+    var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
+    addName(box, variable.name);
+    heldParts.forEach(function (held) {
+      var root = addElement(box, 'small', '', nodesById[held.part].name), multiplicity = multiplicityText([held.multiplicity]);
+      if (multiplicity) addElement(root, 'i', '', multiplicity);
+    });
+    box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
+  }
+  function drawFull() {
+    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, { select: toggleSelection });
+    shown();
+  }
+  /** The tab is shown, or the window has another size. */
+  function shown() {
+    if (!fullState) return;
+    try { fullState.resized(); } catch (error) {
+      console.error('drawing the whole state of ' + shownModel.name + ': ' + error.message);
+      fullState = null; fullHost.textContent = ''; addElement(fullHost, 'p', 'mv-none', 'This model could not be drawn in one picture.');
+    }
+  }
+
+  // ---- a variable opened into its parts ------------------------------------------------------
+  function openVariable(variable) {
+    clearSelection(); scrollBeforeVariable = window.scrollY;
+    bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
+    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
+    window.scrollTo(0, 0);
+  }
+  function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
+
+  // ---- selection --------------------------------------------------------------------------
+  function markSelected() {
+    [variablesHost, variableHost].forEach(function (host) {
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId); });
+    });
+    if (fullState) fullState.showSelected(selectedId, sheet.hidden ? 0 : sheet.offsetHeight);
+  }
+  function clearSelection() { selectedId = null; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
+  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
+  function select(id) { selectedId = id; describe(nodesById[id]); markSelected(); }
+  /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
+  function focus(id) {
+    var element = nodesById[id]; if (!element) return;
+    var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
+    if (variable) { shownModel = nodesById[variable.models[0]]; stateMode = StateMode.ByVariable; show(); }
+    if (element.kind === NodeKind.Part && variable) openVariable(variable);
+    select(id);
+    var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' });
+  }
+
+  // ---- what is said of the element selected -------------------------------------------------
+  function describe(element) {
+    sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
+    var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
+    var title = addElement(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
+    addElement(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
+    addElement(sheet, 'p', '', element.sentence);
+    if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
+    if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
+    if (element.code) describeCode(element.code);
+    if (element.statedBy) describeTests(element);
+    describeTlaPlace(element);
+    if (stateMode === StateMode.ByVariable) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
+  }
+  function describeCode(codeReferences) {
+    if (!codeReferences.length) return;
+    addElement(sheet, 'h3', '', 'Code'); var list = addElement(sheet, 'ul');
+    codeReferences.forEach(function (codeReference) {
+      var line = addElement(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
+      if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
+      else {
+        addElement(line, 'span', '', codeReference.reference);
+        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
+      }
+      addWhatIsMissing(line, codeReference.match);
+    });
+  }
+  function addWhatIsMissing(line, match) {
+    if (match === CodeMatch.NoFile) addElement(line, 'span', 'mv-missing', ' no such file');
+    if (match === CodeMatch.NoItem) addElement(line, 'span', 'mv-missing', ' not in this file');
+  }
+  function addClassButton(parent, classId, text) {
+    var classNode = nodesById[classId], button = addElement(parent, 'button', classNode.status, text);
+    button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
+    if (STATUS_NAMES[classNode.status]) addElement(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
+  }
+  function describeTests(invariant) {
+    if (!invariant.statedBy.length) addElement(sheet, 'p', 'mv-missing', 'No test states this.');
+    else {
+      addElement(sheet, 'h3', '', 'Stated by'); var list = addElement(sheet, 'ul');
+      invariant.statedBy.forEach(function (testReference) { var line = addElement(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
+    }
+  }
+  function describeTlaPlace(element) {
+    var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
+    addElement(sheet, 'h3', '', 'TLA+'); addElement(addElement(sheet, 'ul'), 'li', '', written);
+  }
+
+  RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
+  RV.startModels = start;
+  RV.modelsShown = shown;
+  RV.modelFocus = focus;
+})();
 // The class diagram of one variable: a box for each part with its fields and how far it is verified,
 // and under each box the parts it holds. A field that refers to another part says which, with a dotted
 // arrow to its box; a tap on it selects the invariant that says the part exists.
 // RV.drawVariableParts(host, variable, nodesById, { close, select }).
 (function () {
-  var MULTIPLICITY_SIGNS = Object.freeze({ one: '1', optional: '0..1', many: '*' });
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', LANE_WIDTH = 9, WAY_TO_FIRST_LANE = 14;
-  var Cover = Object.freeze({ Declared: 'declared' });
 
-  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
-  function addBox(parent, element, className, select) {
-    // The heading is the button that a keyboard reaches; a tap anywhere on the box does the same.
-    var box = add(parent, 'div', 'vp-box ' + className + ' ' + element.status), heading = add(box, 'button', 'vp-heading');
-    if (element.cover === Cover.Declared) box.classList.add('vp-declared');
-    add(heading, 'span', 'vp-name', element.name);
-    if (element.cover) add(heading, 'span', 'vp-cover', element.cover);
-    box.dataset.element = element.id; box.onclick = function () { select(element.id); };
-    return box;
-  }
   function addFields(box, part, nodesById, select) {
-    var fields = add(box, 'div', 'vp-fields');
+    var fields = addElement(box, 'div', 'vp-fields');
     part.fields.forEach(function (field) {
-      var line = add(fields, 'div', 'vp-field', field.name + ' : '); add(line, 'span', 'vp-set', setInSigns(field.set));
+      addFieldLine(fields, field);
       (field.references || []).forEach(function (reference) { addReference(fields, reference, nodesById, select); });
     });
   }
   function addReference(parent, reference, nodesById, select) {
-    var button = add(parent, 'button', 'vp-reference', '→ ' + nodesById[reference.part].name + '.' + reference.field);
-    if (reference.optional) add(button, 'small', '', MULTIPLICITY_SIGNS.optional);
-    if (reference.otherAllowedValue) add(button, 'small', '', 'or ' + reference.otherAllowedValue);
-    if (reference.everyTargetUsed) add(button, 'small', '', 'every target used');
+    var button = addElement(parent, 'button', 'vp-reference', '→ ' + nodesById[reference.part].name + '.' + reference.field);
+    if (reference.optional) addElement(button, 'small', '', MultiplicitySign.optional);
+    if (reference.otherAllowedValue) addElement(button, 'small', '', 'or ' + reference.otherAllowedValue);
+    if (reference.everyTargetUsed) addElement(button, 'small', '', 'every target used');
     button.dataset.element = reference.invariant; button.dataset.target = reference.part;
     button.onclick = function (event) { event.stopPropagation(); select(reference.invariant); };
   }
-  function multiplicityText(multiplicities) {
-    // One is what a line says when nothing stands on it.
-    if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
-    return multiplicities.map(function (multiplicity) { return MULTIPLICITY_SIGNS[multiplicity]; }).join(', ');
-  }
   function addParts(parent, heldParts, host, nodesById, select) {
     if (!heldParts.length) return;
-    var list = add(parent, 'div', 'vp-parts');
+    var list = addElement(parent, 'div', 'vp-parts');
     heldParts.forEach(function (held) {
-      var place = add(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
-      if (multiplicity) add(place, 'span', 'vp-multiplicity', multiplicity);
+      var place = addElement(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
+      if (multiplicity) addElement(place, 'span', 'vp-multiplicity', multiplicity);
       if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
-      addFields(addBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
+      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
       addParts(place, held.partsUnder, host, nodesById, select);
     });
   }
   function addWayToBoxAbove(parent, part, host) {
-    var way = add(parent, 'button', 'vp-box vp-above ' + part.status);
-    add(add(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
+    var way = addElement(parent, 'button', 'vp-box vp-above ' + part.status);
+    addElement(addElement(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
     way.onclick = function () {
       boxOfPart(host, part.id).scrollIntoView({ block: 'center' });
     };
@@ -924,7 +1546,7 @@ function setInSigns(set) {
     var frame = diagram.getBoundingClientRect(), boxes = [].slice.call(diagram.querySelectorAll('.vp-box'));
     var left = frame.left - diagram.scrollLeft, sideOfBoxes = Math.max.apply(null, boxes.map(function (box) { return box.getBoundingClientRect().right - left; }));
     arrows.setAttribute('width', 1); arrows.setAttribute('height', 1);
-    function add(tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); arrows.appendChild(element); }
+    function addSvg(tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); arrows.appendChild(element); }
     function rightMiddle(box, line) {
       var middle = line.getBoundingClientRect(); return { x: box.getBoundingClientRect().right - left, y: middle.top + middle.height / 2 - frame.top };
     }
@@ -933,18 +1555,165 @@ function setInSigns(set) {
       var targetBox = boxOfPart(diagram, button.dataset.target), end = rightMiddle(targetBox, targetBox.querySelector('.vp-heading')), start = rightMiddle(button.closest('.vp-box'), button);
       var laneX = sideOfBoxes + WAY_TO_FIRST_LANE + laneOfPart.get(button.dataset.target) * LANE_WIDTH;
       // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-      add('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
-      add('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
+      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
+      addSvg('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
     });
   }
   window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
     host.textContent = '';
-    var back = add(add(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
-    var diagram = add(host, 'div', 'vp');
-    addBox(diagram, variable, 'vp-variable', actions.select);
+    var back = addElement(addElement(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
+    var diagram = addElement(host, 'div', 'vp');
+    addPartBox(diagram, variable, 'vp-variable', actions.select);
     var placedParts = partsUnderVariable(variable, nodesById);
     addParts(diagram, placedParts, host, nodesById, actions.select);
     addArrows(diagram, lanesOfReferences(placedParts));
+  };
+})();
+// Everything one model keeps, in one picture to move over and zoom (pan-and-zoom.js): where things stand is
+// worked out by full-state-layout.js for the width there is. A tap on a part opens its fields in place, one on its
+// name again closes them; a tap on the fields, on a variable or on the name of an arrow selects what it is about.
+// RV.drawFullState(host, variables, nodesById, { select }) -> { fit, resized, showSelected }.
+(function () {
+  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+  var LARGEST_FITTED_SCALE = 1.25, SMALLEST_READABLE_SCALE = 0.75;     // names of 14 px, not under 10.5
+  var SPACE_BESIDE_BOX = 10, ARROW_LENGTH = 7;
+  var Tap = Object.freeze({ Open: 'open', Select: 'select', GoTo: 'goTo' });
+
+  function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
+  function pathThrough(points) { return points.map(function (point, index) { return (index ? 'L' : 'M') + point[0] + ' ' + point[1]; }).join(' '); }
+  /** The head of an arrow at the last of its points, in the direction it arrives. */
+  function headAt(points) {
+    var end = points[points.length - 1], before = points[points.length - 2], x = Math.sign(end[0] - before[0]), y = Math.sign(end[1] - before[1]), half = ARROW_LENGTH * 0.6;
+    var baseX = end[0] - x * ARROW_LENGTH, baseY = end[1] - y * ARROW_LENGTH;
+    return 'M' + end[0] + ' ' + end[1] + ' L' + (baseX + y * half) + ' ' + (baseY + x * half) + ' L' + (baseX - y * half) + ' ' + (baseY - x * half) + ' z';
+  }
+
+  window.RV.drawFullState = function (host, variables, nodesById, actions) {
+    var view = addElement(host, 'div', 'fs'), drawing = addElement(view, 'div', 'fs-drawing');
+    var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], references = [], arrangement = null, drawnWidth = 0, picture = { width: 1, height: 1 };
+    var gestures = panAndZoom(view, { drawnSize: function () { return { w: picture.width, h: picture.height }; }, isControl: function () { return false; }, moved: move, tapped: tap });
+    // The view takes the clicks of a finger or the mouse as taps; those left come from the keyboard.
+    view.addEventListener('click', function (event) { if (event.detail === 0) tap(event.target); });
+
+    var drawnPartIds = new Set();
+    var variableTrees = variables.map(function (variable) {
+      return { id: variable.id, element: variable, multiplicity: null, partsUnder: partsUnderVariable(variable, nodesById, drawnPartIds).map(function (held) { return treeOf(held, variable); }) };
+    });
+    function treeOf(held, holder) {
+      return { id: held.isDrawnAbove ? holder.id + ' > ' + held.part.id : held.part.id, element: held.part, isDrawnAbove: held.isDrawnAbove, multiplicity: multiplicityText(held.multiplicities),
+        partsUnder: held.partsUnder.map(function (under) { return treeOf(under, held.part); }) };
+    }
+
+    // ---- drawing ----------------------------------------------------------------------------
+    function drawBoxes() {
+      (function draw(boxTrees) {
+        boxTrees.forEach(function (boxTree) { boxesById.set(boxTree.id, drawBox(boxTree)); draw(boxTree.partsUnder); });
+      })(variableTrees);
+      references = Array.from(drawnPartIds).flatMap(function (partId) {
+        return nodesById[partId].fields.flatMap(function (field) {
+          return (field.references || []).filter(function (reference) { return drawnPartIds.has(reference.part); }).map(function (reference) {
+            return { holder: partId, target: reference.part, label: field.name + (reference.optional ? ' ' + MultiplicitySign.optional : ''), invariant: reference.invariant };
+          });
+        });
+      });
+    }
+    function drawBox(boxTree) {
+      var isPart = Boolean(boxTree.element.fields), box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box ' + (isPart ? 'fs-part' : 'vp-variable'));
+      var heading = box.querySelector('.vp-heading');
+      heading.dataset.tap = boxTree.isDrawnAbove ? Tap.GoTo : isPart ? Tap.Open : Tap.Select;
+      if (heading.dataset.tap === Tap.Open) heading.setAttribute('aria-expanded', 'false');
+      return box;
+    }
+    function toggleFields(partId) {
+      var box = boxesById.get(partId), isOpened = !openedPartIds.has(partId);
+      if (isOpened) {
+        openedPartIds.add(partId);
+        var fields = addElement(box, 'button', 'vp-fields'); fields.dataset.tap = Tap.Select;
+        nodesById[partId].fields.forEach(function (field) { addFieldLine(fields, field); });
+      } else { openedPartIds.delete(partId); box.querySelector('.vp-fields').remove(); }
+      box.querySelector('.vp-heading').setAttribute('aria-expanded', String(isOpened));
+    }
+    function place() {
+      drawnWidth = view.clientWidth;
+      arrangement = arrangeFullState(variableTrees, drawnWidth, openedPartIds);
+      var boxHeights = new Map(Array.from(boxesById, function (idAndBox) {
+        var isOpened = openedPartIds.has(idAndBox[0]); idAndBox[1].style.width = (isOpened ? arrangement.openedBoxWidth : arrangement.boxWidth) + 'px';
+        return [idAndBox[0], idAndBox[1].offsetHeight];
+      }));
+      picture = placeFullState(arrangement, boxHeights, references);
+      [].forEach.call(drawing.querySelectorAll('svg, .fs-block, .fs-reference'), function (element) { element.remove(); });
+      picture.boxes.forEach(function (placed) { placedBoxes.set(placed.id, placed); setPlace(boxesById.get(placed.id), placed); });
+      drawLines(); picture.blocks.forEach(function (block) { setPlace(drawing.insertBefore(addElement(drawing, 'div', 'fs-block'), drawing.firstChild), block).style.height = block.height + 'px'; });
+    }
+    function setPlace(element, placed) { element.style.left = placed.x + 'px'; element.style.top = placed.y + 'px'; element.style.width = placed.width + 'px'; return element; }
+    function drawLines() {
+      var svg = addSvg(drawing, 'svg', { width: picture.width, height: picture.height });
+      // One path for all the lines: where they share a stretch it is drawn once.
+      addSvg(svg, 'path', { d: picture.holds.map(function (line) { return pathThrough(line.points); }).join(' '), 'class': 'fs-holds' });
+      addSvg(svg, 'path', { d: picture.holds.map(function (line) { return headAt(line.points); }).join(' '), fill: 'var(--pale)' });
+      picture.holds.forEach(function (line) {
+        if (!line.multiplicity) return;
+        addSvg(svg, 'text', { x: line.multiplicity.x, y: line.multiplicity.y, 'dominant-baseline': 'central', 'text-anchor': line.multiplicity.isCentred ? 'middle' : 'end', 'class': 'fs-multiplicity' }).textContent = line.multiplicity.text;
+      });
+      arrows = picture.arrows.map(function (arrow, index) {
+        // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
+        var line = addSvg(svg, 'path', { d: pathThrough(arrow.points.slice().reverse()), 'class': 'vp-arrow', 'data-element': references[index].invariant });
+        addSvg(svg, 'path', { d: headAt(arrow.points), fill: 'var(--text)' });
+        var name = setPlace(addElement(drawing, 'button', 'fs-reference', references[index].label), arrow.label);
+        name.dataset.element = references[index].invariant; name.dataset.tap = Tap.Select;
+        return { line: line, name: name, label: arrow.label };
+      });
+    }
+    function move() { drawing.style.transform = 'translate(' + gestures.position.x + 'px,' + gestures.position.y + 'px) scale(' + gestures.position.k + ')'; }
+
+    // ---- what is seen of it -------------------------------------------------------------------
+    /** The whole picture; where its names would be too small to read, its full width from the top. */
+    function fit(smooth) {
+      var width = view.clientWidth, height = view.clientHeight, whole = Math.min(width / picture.width, height / picture.height, LARGEST_FITTED_SCALE);
+      var scale = whole < SMALLEST_READABLE_SCALE ? Math.max(whole, Math.min(1, width / picture.width)) : whole;
+      show(scale, smooth);
+    }
+    function show(scale, smooth) {
+      gestures.moveTo(scale, (view.clientWidth - picture.width * scale) / 2, Math.max(0, (view.clientHeight - picture.height * scale) / 2), smooth);
+    }
+    /** Moves the picture no more than it takes for a place in it to be seen, above the sheet when that is open. */
+    function bringIntoView(placed, height, sheetHeight) {
+      var at = gestures.position, room = view.clientHeight - sheetHeight, x = at.x, y = at.y;
+      var left = x + placed.x * at.k, right = left + placed.width * at.k, top = y + placed.y * at.k, bottom = top + height * at.k;
+      if (right > view.clientWidth - SPACE_BESIDE_BOX) x -= right - view.clientWidth + SPACE_BESIDE_BOX;
+      if (x + placed.x * at.k < SPACE_BESIDE_BOX) x = SPACE_BESIDE_BOX - placed.x * at.k;
+      if (bottom > room - SPACE_BESIDE_BOX) y -= bottom - room + SPACE_BESIDE_BOX;
+      if (y + placed.y * at.k < SPACE_BESIDE_BOX) y = SPACE_BESIDE_BOX - placed.y * at.k;
+      if (x !== at.x || y !== at.y) gestures.moveTo(at.k, x, y, true);
+    }
+
+    function tap(target) {
+      var button = target.closest('[data-tap]'); if (!button) return;
+      var id = button.closest('[data-element]').dataset.element;
+      if (button.dataset.tap === Tap.Select) { actions.select(id); return; }
+      if (button.dataset.tap === Tap.GoTo) { bringIntoView(placedBoxes.get(id), placedBoxes.get(id).height, 0); return; }
+      var before = placedBoxes.get(id), at = gestures.position;
+      toggleFields(id); place();
+      var after = placedBoxes.get(id);
+      // The box stays under the finger and the others make room; a picture that fits the width stays in its middle.
+      var spaceBeside = view.clientWidth - picture.width * at.k;
+      gestures.moveTo(at.k, spaceBeside >= 0 ? spaceBeside / 2 : at.x + (before.x - after.x) * at.k, at.y + (before.y - after.y) * at.k, false);
+      bringIntoView(after, after.height, 0);
+    }
+
+    drawBoxes();
+    return {
+      fit: function () { fit(true); },
+      /** Draws again when the width there is has changed; the height changes with the bars of a phone's browser. */
+      resized: function () { if (view.clientWidth && view.clientWidth !== drawnWidth) { place(); fit(false); } },
+      showSelected: function (id, sheetHeight) {
+        arrows.forEach(function (arrow) { var isSelected = arrow.name.dataset.element === id; arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
+        boxesById.forEach(function (box) { box.classList.toggle('selected', box.dataset.element === id); });
+        if (!id) return;
+        var arrow = arrows.filter(function (candidate) { return candidate.name.dataset.element === id; })[0], placed = placedBoxes.get(id);
+        if (arrow) bringIntoView(arrow.label, arrow.label.height, sheetHeight); else if (placed) bringIntoView(placed, Math.min(placed.height, 60), sheetHeight);
+      },
+    };
   };
 })();
 </script>
@@ -1229,7 +1998,8 @@ RV.startCs = function (G) {
   var view = document.getElementById('pm'), world = document.getElementById('pm-world'), sheet = document.getElementById('pm-sheet');
   var where = document.getElementById('pm-where'), key = document.getElementById('pm-key');
   var G = null, L = null, by = {}, links = [], libUses = [], libs = {}, out = {}, into = {};
-  var S = { k: 1, x: 0, y: 0 }, sel = null, boxes = {}, wires = [], mwires = [], over = null, anim = 0, D = null, rust = false;
+  var gestures = panAndZoom(view, { drawnSize: extent, isControl: function (e) { return e.closest('.pm-sheet, .pm-tools, .pm-trace'); }, moved: apply, tapped: tap });
+  var S = gestures.position, to = gestures.moveTo, zoomAt = gestures.zoomAt, sel = null, boxes = {}, wires = [], mwires = [], over = null, D = null, rust = false;
   var trace = null, mapS = null, tbar = null;
 
   function el(to, tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; to.appendChild(e); return e; }
@@ -1375,7 +2145,7 @@ RV.startCs = function (G) {
   }
   function markBox(id, a, b) { (boxes[id] || []).forEach(function (e) { e.classList.add(a); if (b) e.classList.add(b); }); }
 
-  // ---- pan and zoom ----------------------------------------------------------------------
+  // ---- pan and zoom (pan-and-zoom.js) -------------------------------------------------
   function size() { return { w: view.clientWidth, h: view.clientHeight - (sheet.hidden ? 0 : sheet.offsetHeight) }; }
   function lod() { return trace ? 2 : S.k < 0.36 ? 0 : S.k < 0.5 ? 1 : 2; }
   function apply() {
@@ -1389,12 +2159,6 @@ RV.startCs = function (G) {
     where.textContent = ''; var l = lod(); el(where, 'b', l && here ? here.n : G.repo);
     where.appendChild(document.createTextNode(l === 0 ? '  modules' : l === 1 ? '  main classes' : '  classes and what they use'));
   }
-  function to(k, x, y, smooth) {
-    cancelAnimationFrame(anim);
-    if (!smooth) { S.k = k; S.x = x; S.y = y; apply(); return; }
-    var a = { k: S.k, x: S.x, y: S.y }, t0 = performance.now();
-    (function step(now) { var t = Math.min(1, (now - t0) / 320), q = t * (2 - t); S.k = a.k + (k - a.k) * q; S.x = a.x + (x - a.x) * q; S.y = a.y + (y - a.y) * q; apply(); if (t < 1) anim = requestAnimationFrame(step); })(t0);
-  }
   var TOP = 44;
   // Shows the rectangle r, centred (or from the top, for the whole map on a tall screen).
   function fit(r, pad, smooth, maxK, minK, fromTop) {
@@ -1403,7 +2167,6 @@ RV.startCs = function (G) {
     to(k, (s.w - r.w * k) / 2 - r.x * k, top + (fromTop ? 8 : (h - r.h * k) / 2) - r.y * k, smooth);
   }
   function extent() { return trace ? trace.ext : { x: 0, y: 0, w: D.w, h: D.h }; }
-  function zoomAt(f, px, py, smooth) { var e = extent(), min = Math.min(view.clientWidth / e.w, view.clientHeight / e.h) * 0.7, k = Math.max(min, Math.min(2.6, S.k * f)); to(k, px - (px - S.x) * k / S.k, py - (py - S.y) * k / S.k, smooth); }
   function all(smooth) { if (D) fit(extent(), trace ? 10 : 0, smooth, trace ? 1.2 : 1.6, 0, true); }
 
   // ---- selection and the sheet -----------------------------------------------------------
@@ -1578,11 +2341,10 @@ RV.startCs = function (G) {
   }
   function leaveTrace() {
     if (!trace) return; clear(); trace.world.remove(); trace = null; world.style.display = ''; if (tbar) { tbar.remove(); tbar = null; }
-    if (mapS) { S = mapS; mapS = null; } apply();
+    if (mapS) { Object.assign(S, mapS); mapS = null; } apply();
   }
 
   // ---- input -----------------------------------------------------------------------------
-  var ptrs = {}, startP = null, moved = false, pinch = null;
   function tap(t) {
     if (!D) return;
     var c = t.closest && t.closest('.pm-c0, .pm-s'), g = t.closest && t.closest('.pm-g'), m = t.closest && t.closest('.pm-mod'), h = t.classList && t.classList.contains('pm-hit');
@@ -1599,29 +2361,6 @@ RV.startCs = function (G) {
     if (m && l === 0) { clear(); fit(D.modules[+m.dataset.mod], 14, true, 1.6, 0.38); return; }
     clear();
   }
-  view.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('.pm-sheet, .pm-tools, .pm-trace')) return;
-    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); cancelAnimationFrame(anim);
-    if (ids.length === 1) { startP = { x: e.clientX, y: e.clientY, sx: S.x, sy: S.y, t: e.target }; moved = false; }
-    if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: S.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sx: S.x, sy: S.y }; moved = true; }
-    try { view.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ }
-  });
-  view.addEventListener('pointermove', function (e) {
-    if (!ptrs[e.pointerId]) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs), r = view.getBoundingClientRect();
-    if (ids.length >= 2 && pinch) {
-      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, k = Math.max(0.02, Math.min(2.6, pinch.k * d / pinch.d));
-      S.x = mx - r.left - (pinch.mx - r.left - pinch.sx) * k / pinch.k; S.y = my - r.top - (pinch.my - r.top - pinch.sy) * k / pinch.k; S.k = k; apply();
-    } else if (startP) {
-      var dx = e.clientX - startP.x, dy = e.clientY - startP.y; if (!moved && Math.hypot(dx, dy) < 7) return; moved = true; S.x = startP.sx + dx; S.y = startP.sy + dy; apply();
-    }
-  });
-  function up(e) {
-    if (!ptrs[e.pointerId]) return; delete ptrs[e.pointerId]; var left = Object.keys(ptrs);
-    if (!left.length) { if (!moved && startP) tap(startP.t); startP = null; pinch = null; }
-    else if (left.length === 1) { var p = ptrs[left[0]]; startP = { x: p.x, y: p.y, sx: S.x, sy: S.y, t: view }; pinch = null; }
-  }
-  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  view.addEventListener('wheel', function (e) { if (e.target.closest('.pm-sheet')) return; e.preventDefault(); var r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, false); }, { passive: false });
   view.querySelector('.pm-tools').addEventListener('click', function (e) {
     var z = e.target.dataset.z; if (z === undefined || !D) return; var s = size();
     if (+z) zoomAt(+z, s.w / 2, s.h / 2, true); else { clear(); all(true); }
@@ -1766,6 +2505,7 @@ RV.startCs = function (G) {
 
   // ---- hand-overs with the rest of the review page -----------------------------------------
   RV.startMap = start;
+  // The four columns of a model (model-layout.mjs): no tab draws them now.
   RV.layOutModels = function (text) { return compute(text, Drawing.Models); };
   RV.mapSvg = svgText;
   RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };
@@ -2664,7 +3404,7 @@ function moduleLabel(by, id) {
   // One graph inlined without any list: no bar, straight into the tabs.
   function single() {
     document.body.classList.remove('rv-listing'); document.body.classList.add('rv-single');
-    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), modelLayout: parse(text('rv-model-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
+    var g = JSON.parse(text('rv-graph')); mode = g.base ? 'mr' : 'project'; raw = { g: g, layout: parse(text('rv-layout')), name: g.repo, title: g.repo }; subId = pickSub(g, g.repo); draw();
   }
   // The text of an inlined data element, or null.
   function text(id) { var e = document.getElementById(id); return e ? e.textContent : null; }
@@ -2998,7 +3738,7 @@ function moduleLabel(by, id) {
     showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
     subs();
     var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
-    RV.show(showing.gtext, showing.ltext, raw.g, raw.modelLayout || null);
+    RV.show(showing.gtext, showing.ltext, raw.g);
     if (mode === 'project') overview(g);
   }
 
@@ -3179,11 +3919,11 @@ function moduleLabel(by, id) {
       download(new Blob([pageWith(app, s)], { type: 'text/html' }), s.name + '.html');
     }).catch(function () { panel.textContent = ''; panel.appendChild(el('p', '', 'The page could not be read again from the server.')); panel.hidden = false; });
   }
-  // The map's layout goes with it: the one given, else the one the map has worked out; and the model's.
+  // The map's layout goes with it: the one given, else the one the map has worked out.
   function pageWith(app, s) {
     function data(id, t) { return '<script type="application/json" id="' + id + '">' + t.replace(/</g, '\\u003c') + '<\/script>\n'; }
     var l = s.ltext || (RV.mapLayout && RV.mapLayout() ? JSON.stringify(RV.mapLayout()) : null);
-    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '') + (RV.modelLayout() ? data('rv-model-layout', JSON.stringify(RV.modelLayout())) : '');
+    var i = app.indexOf('<style>'), add = '<script>window.RV_DATA = { graph: true };<\/script>\n' + data('rv-graph', s.gtext) + (l ? data('rv-layout', l) : '');
     return app.slice(0, i) + add + app.slice(i);
   }
   // For checks from outside the page (mockups/test/check-page.mjs).

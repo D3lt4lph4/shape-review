@@ -109,35 +109,41 @@ try {
       }
     }
 
-    // The Model tab, only there when the project states a model: every element drawn, what is said of
-    // an action and of an invariant, and a variable opened into its parts.
+    // The Model tab, only there when the project states a model: its state only. The variables, each opened
+    // into its parts, then all of them in one picture.
     if (ix.project) {
       const graph = await (await fetch(base + '/api/repos/' + repo + '/project/graph', { headers: { origin } })).json();
-      const elements = graph.nodes.filter((n) => ['variable', 'action', 'stateFunction', 'invariant'].includes(n.kind));
+      const models = graph.nodes.filter((n) => n.kind === 'model'), nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
+      const variablesOf = (model) => graph.nodes.filter((n) => n.kind === 'variable' && n.models[0] === model.id);
+      const partIdsUnder = (variables) => {
+        const reached = new Set(), waiting = variables.flatMap((variable) => (variable.heldParts || []).map((held) => held.part));
+        while (waiting.length) { const partId = waiting.pop(); if (!reached.has(partId)) { reached.add(partId); nodesById[partId].fields.forEach((f) => (f.heldParts || []).forEach((held) => waiting.push(held.part))); } }
+        return reached;
+      };
       const tabShown = await run('getComputedStyle(document.querySelector(".rv-tabs [data-tab=md]")).display !== "none"');
-      check(tabShown === elements.length > 0, 'the Model tab is ' + (elements.length ? 'there' : 'not there, for want of a model'));
-      if (elements.length) {
+      check(tabShown === models.length > 0, 'the Model tab is ' + (models.length ? 'there' : 'not there, for want of a model'));
+      if (models.length) {
         await run('window.RV.tab("md")');
-        await until('document.querySelectorAll("#rv-md .mv-element").length > 0', 'the model to be laid out');
-        const drawn = await run('document.querySelectorAll("#rv-md .mv-element").length');
-        check(drawn === elements.length, 'the model has every element (' + drawn + ' of ' + elements.length + ')');
-        check(await run('[].every.call(document.querySelectorAll("#rv-md .mv-element"), function (e) { return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; })'), 'every name fits its box');
-        check(await run('document.documentElement.scrollWidth <= window.innerWidth'), 'nothing is wider than the screen');
+        const largest = models.reduce((one, other) => (partIdsUnder(variablesOf(other)).size > partIdsUnder(variablesOf(one)).size ? other : one)), variables = variablesOf(largest);
+        if (models.length > 1) check(await run('document.querySelector("#mv-bar select").value') === largest.id, 'it opens on the model with the most parts, ' + largest.name);
+        const listed = await run('[].map.call(document.querySelectorAll("#rv-md .mv-variable"), function (e) { return e.dataset.element; })');
+        check(listed.join() === variables.map((v) => v.id).join(), 'it opens on the variables alone (' + listed.length + ' of ' + variables.length + ')');
+        check(await run('[].every.call(document.querySelectorAll("#rv-md .mv-variable"), function (e) { return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1; }) && document.documentElement.scrollWidth <= window.innerWidth'), 'every name fits its box and nothing is wider than the screen');
+        const watched = await run('document.getElementById("fd").textContent');
+        check(!/No test states|not an alternative of/.test(watched), 'the findings say nothing of actions and invariants without a test');
         await shot('model-' + name);
-        const said = async (element) => { await run('[].filter.call(document.querySelectorAll("#rv-md .mv-element"), function (e) { return e.dataset.element === ' + JSON.stringify(element.id) + '; })[0].click()'); return run('document.getElementById("mv-sheet").textContent'); };
-        const action = elements.find((e) => e.precondition) || elements.find((e) => e.kind === 'action'), untested = elements.find((e) => e.statedBy && !e.statedBy.length), tested = elements.find((e) => e.statedBy && e.statedBy.length);
-        if (action) { const text = await said(action); check(text.includes(action.sentence) && text.includes(action.precondition || ''), 'an action says its sentence, and its precondition when it has one'); await shot('model-action-' + name); }
-        if (untested) check((await said(untested)).includes('No test states this.'), 'an invariant without a test says so');
-        if (tested) { check((await said(tested)).includes(tested.statedBy[0].reference), 'an invariant names the test that states it'); await shot('model-invariant-' + name); }
-        // A tap on a variable made of parts opens it instead of saying something of it.
-        const isMadeOfParts = (e) => (e.heldParts || []).length > 0;
-        const covered = elements.find((e) => e.cover === 'checked' && !isMadeOfParts(e));
-        if (covered) check((await said(covered)).includes('checked by TLC'), 'an element says how far it is verified');
-        const nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n])), leadsToOneClass = (e) => (e.code || []).some((c) => (c.classes || []).length === 1);
-        for (const variable of elements.filter(isMadeOfParts)) {
-          const reached = new Set(), waiting = variable.heldParts.map((held) => held.part);
-          while (waiting.length) { const partId = waiting.pop(); if (!reached.has(partId)) { reached.add(partId); nodesById[partId].fields.forEach((f) => (f.heldParts || []).forEach((held) => waiting.push(held.part))); } }
-          await said(variable);
+        const isMadeOfParts = (e) => (e.heldParts || []).length > 0, leadsToOneClass = (e) => (e.code || []).some((c) => (c.classes || []).length === 1);
+        const tapVariable = (element) => run('[].filter.call(document.querySelectorAll("#rv-md .mv-variable"), function (e) { return e.dataset.element === ' + JSON.stringify(element.id) + '; })[0].click()');
+        const bareModel = models.find((model) => variablesOf(model).some((v) => !isMadeOfParts(v)));
+        if (bareModel) {
+          const showModel = (model) => run('(function () { var s = document.querySelector("#mv-bar select"); if (s) { s.value = ' + JSON.stringify(model.id) + '; s.onchange(); } })()');
+          await showModel(bareModel); const bare = variablesOf(bareModel).find((v) => !isMadeOfParts(v)); await tapVariable(bare);
+          check((await run('document.getElementById("mv-sheet").textContent')).includes(bare.sentence), 'a variable without parts says its sentence');
+          await showModel(largest);
+        }
+        for (const variable of variables.filter(isMadeOfParts)) {
+          const reached = partIdsUnder([variable]);
+          await tapVariable(variable);
           const shown = await run('[].map.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element; })');
           check(shown.length === reached.size && shown.every((partId) => reached.has(partId)), variable.name + ' opens into its parts (' + shown.length + ' of ' + reached.size + ')');
           check(await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-variable .vp-box"), function (e) { return e.getBoundingClientRect(); }); return document.documentElement.scrollWidth <= window.innerWidth && boxes.every(function (box, i) { return !i || box.top >= boxes[i - 1].bottom; }); })()'), 'no part covers another and nothing is wider than the screen');
@@ -157,12 +163,50 @@ try {
             check(await run('!!document.querySelector("#mv-sheet li button")'), 'the part ' + implementedPart.name + ' says its code');
           }
           await run('document.querySelector(".vp-back").click()');
-          check(await run('document.getElementById("mv-variable").hidden && document.getElementById("mv-sheet").hidden && document.querySelector("#rv-md .mv-element").offsetWidth > 0'), 'one tap leads back to the whole model');
+          check(await run('document.getElementById("mv-variable").hidden && document.getElementById("mv-sheet").hidden && document.querySelector("#rv-md .mv-variable").offsetWidth > 0'), 'one tap leads back to the variables');
         }
-        const implemented = elements.find((e) => leadsToOneClass(e) && !isMadeOfParts(e));
+        // All of it in one picture.
+        await run('document.querySelector("[data-mode=full]").click()'); await sleep(200);
+        const partIds = partIdsUnder(variables), whole = await run('[].map.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.dataset.element; })');
+        check(variables.every((v) => whole.includes(v.id)) && [...partIds].every((partId) => whole.includes(partId)), 'the whole state has every variable and every part (' + variables.length + ' and ' + partIds.size + ')');
+        const uncovered = '(function () { var all = [].map.call(document.querySelectorAll("#mv-full .fs-box, #mv-full .fs-reference"), function (e) { return e.getBoundingClientRect(); }); return all.every(function (a, i) { return all.every(function (b, j) { return i >= j || a.left >= b.right - .5 || b.left >= a.right - .5 || a.top >= b.bottom - .5 || b.top >= a.bottom - .5; }); }); })()';
+        check(await run(uncovered), 'no box and no name of an arrow covers another');
+        check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.scrollWidth <= e.clientWidth + 1; }) && document.documentElement.scrollWidth <= window.innerWidth'), 'every name fits its box and nothing is wider than the screen');
+        const nameHeight = await run('14 * new DOMMatrix(getComputedStyle(document.querySelector("#mv-full .fs-drawing")).transform).a');
+        check(nameHeight >= 10, 'the names can be read when it opens (' + nameHeight.toFixed(1) + ' px)');
+        await shot('model-full-' + name);
+        const references = [...partIds].flatMap((partId) => nodesById[partId].fields.flatMap((f) => (f.references || []).filter((reference) => partIds.has(reference.part))));
+        check(await run('document.querySelectorAll("#mv-full .fs-reference").length') === references.length, 'every reference has an arrow with a name (' + references.length + ')');
+        // As a finger or the mouse does it, where the picture is moved with the same gestures.
+        const press = async (selector, moveBy = 0) => {
+          const at = await run('(function () { var r = document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 9 }; })()');
+          await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+          if (moveBy) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y + moveBy, button: 'left', buttons: 1 });
+          await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y + moveBy, button: 'left', clickCount: 1 }); await sleep(500);
+        };
+        const place = () => run('document.querySelector("#mv-full .fs-drawing").style.transform');
+        if (partIds.size) {
+          const heading = '#mv-full .fs-part .vp-heading[aria-expanded]', fitted = await place();
+          await press(heading); check(await run('document.querySelectorAll("#mv-full .vp-fields").length') === 1 && await run(uncovered), 'a tap on a part opens its fields and the others make room');
+          await shot('model-full-opened-' + name);
+          await press('#mv-full .vp-fields'); check(await run('!document.getElementById("mv-sheet").hidden'), 'a tap on the fields says more of the part');
+          await run('document.querySelector(".mv-close").click()');
+          await press(heading); check(await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a tap on its name closes it again');
+          await press(heading, 60); check(await place() !== fitted && await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a drag moves the picture and opens nothing');
+          await run('document.querySelector(".mv-fit").click()'); await sleep(500); check(await place() === fitted, 'Fit shows it as it opened');
+        }
+        if (references.length) {
+          check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-reference"), function (e) { return e.offsetHeight - 2 * parseFloat(getComputedStyle(e, "::after").top) >= 40; })'), 'the name of an arrow is at least 40 px high to tap');
+          await press('#mv-full .fs-reference');
+          const invariant = nodesById[await run('document.querySelector("#mv-full .fs-reference").dataset.element')];
+          check((await run('document.getElementById("mv-sheet").textContent')).includes(invariant.sentence), 'a tap on it opens the invariant that states it, ' + invariant.name);
+          await shot('model-full-reference-' + name);
+        }
+        await run('document.querySelector("[data-mode=byVariable]").click()');
+        const implemented = graph.nodes.find((n) => n.kind === 'part' && partIds.has(n.id) && leadsToOneClass(n));
         if (implemented) {
-          await said(implemented); await run('document.querySelector("#mv-sheet li button").click()');
-          check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of an element leads to its class on the map');
+          await run('window.RV.modelFocus(' + JSON.stringify(implemented.id) + ')'); await run('document.querySelector("#mv-sheet li button").click()');
+          check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of a part leads to its class on the map');
         }
       }
     }

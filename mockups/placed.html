@@ -136,7 +136,8 @@
   var view = document.getElementById('pm'), world = document.getElementById('pm-world'), sheet = document.getElementById('pm-sheet');
   var where = document.getElementById('pm-where'), key = document.getElementById('pm-key');
   var G = null, L = null, by = {}, links = [], libUses = [], libs = {}, out = {}, into = {};
-  var S = { k: 1, x: 0, y: 0 }, sel = null, boxes = {}, wires = [], mwires = [], over = null, anim = 0, D = null, rust = false;
+  var gestures = panAndZoom(view, { drawnSize: extent, isControl: function (e) { return e.closest('.pm-sheet, .pm-tools, .pm-trace'); }, moved: apply, tapped: tap });
+  var S = gestures.position, to = gestures.moveTo, zoomAt = gestures.zoomAt, sel = null, boxes = {}, wires = [], mwires = [], over = null, D = null, rust = false;
   var trace = null, mapS = null, tbar = null;
 
   function el(to, tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; to.appendChild(e); return e; }
@@ -282,7 +283,7 @@
   }
   function markBox(id, a, b) { (boxes[id] || []).forEach(function (e) { e.classList.add(a); if (b) e.classList.add(b); }); }
 
-  // ---- pan and zoom ----------------------------------------------------------------------
+  // ---- pan and zoom (pan-and-zoom.js) -------------------------------------------------
   function size() { return { w: view.clientWidth, h: view.clientHeight - (sheet.hidden ? 0 : sheet.offsetHeight) }; }
   function lod() { return trace ? 2 : S.k < 0.36 ? 0 : S.k < 0.5 ? 1 : 2; }
   function apply() {
@@ -296,12 +297,6 @@
     where.textContent = ''; var l = lod(); el(where, 'b', l && here ? here.n : G.repo);
     where.appendChild(document.createTextNode(l === 0 ? '  modules' : l === 1 ? '  main classes' : '  classes and what they use'));
   }
-  function to(k, x, y, smooth) {
-    cancelAnimationFrame(anim);
-    if (!smooth) { S.k = k; S.x = x; S.y = y; apply(); return; }
-    var a = { k: S.k, x: S.x, y: S.y }, t0 = performance.now();
-    (function step(now) { var t = Math.min(1, (now - t0) / 320), q = t * (2 - t); S.k = a.k + (k - a.k) * q; S.x = a.x + (x - a.x) * q; S.y = a.y + (y - a.y) * q; apply(); if (t < 1) anim = requestAnimationFrame(step); })(t0);
-  }
   var TOP = 44;
   // Shows the rectangle r, centred (or from the top, for the whole map on a tall screen).
   function fit(r, pad, smooth, maxK, minK, fromTop) {
@@ -310,7 +305,6 @@
     to(k, (s.w - r.w * k) / 2 - r.x * k, top + (fromTop ? 8 : (h - r.h * k) / 2) - r.y * k, smooth);
   }
   function extent() { return trace ? trace.ext : { x: 0, y: 0, w: D.w, h: D.h }; }
-  function zoomAt(f, px, py, smooth) { var e = extent(), min = Math.min(view.clientWidth / e.w, view.clientHeight / e.h) * 0.7, k = Math.max(min, Math.min(2.6, S.k * f)); to(k, px - (px - S.x) * k / S.k, py - (py - S.y) * k / S.k, smooth); }
   function all(smooth) { if (D) fit(extent(), trace ? 10 : 0, smooth, trace ? 1.2 : 1.6, 0, true); }
 
   // ---- selection and the sheet -----------------------------------------------------------
@@ -485,11 +479,10 @@
   }
   function leaveTrace() {
     if (!trace) return; clear(); trace.world.remove(); trace = null; world.style.display = ''; if (tbar) { tbar.remove(); tbar = null; }
-    if (mapS) { S = mapS; mapS = null; } apply();
+    if (mapS) { Object.assign(S, mapS); mapS = null; } apply();
   }
 
   // ---- input -----------------------------------------------------------------------------
-  var ptrs = {}, startP = null, moved = false, pinch = null;
   function tap(t) {
     if (!D) return;
     var c = t.closest && t.closest('.pm-c0, .pm-s'), g = t.closest && t.closest('.pm-g'), m = t.closest && t.closest('.pm-mod'), h = t.classList && t.classList.contains('pm-hit');
@@ -506,29 +499,6 @@
     if (m && l === 0) { clear(); fit(D.modules[+m.dataset.mod], 14, true, 1.6, 0.38); return; }
     clear();
   }
-  view.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('.pm-sheet, .pm-tools, .pm-trace')) return;
-    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs); cancelAnimationFrame(anim);
-    if (ids.length === 1) { startP = { x: e.clientX, y: e.clientY, sx: S.x, sy: S.y, t: e.target }; moved = false; }
-    if (ids.length === 2) { var a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: S.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sx: S.x, sy: S.y }; moved = true; }
-    try { view.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ }
-  });
-  view.addEventListener('pointermove', function (e) {
-    if (!ptrs[e.pointerId]) return; ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(ptrs), r = view.getBoundingClientRect();
-    if (ids.length >= 2 && pinch) {
-      var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, k = Math.max(0.02, Math.min(2.6, pinch.k * d / pinch.d));
-      S.x = mx - r.left - (pinch.mx - r.left - pinch.sx) * k / pinch.k; S.y = my - r.top - (pinch.my - r.top - pinch.sy) * k / pinch.k; S.k = k; apply();
-    } else if (startP) {
-      var dx = e.clientX - startP.x, dy = e.clientY - startP.y; if (!moved && Math.hypot(dx, dy) < 7) return; moved = true; S.x = startP.sx + dx; S.y = startP.sy + dy; apply();
-    }
-  });
-  function up(e) {
-    if (!ptrs[e.pointerId]) return; delete ptrs[e.pointerId]; var left = Object.keys(ptrs);
-    if (!left.length) { if (!moved && startP) tap(startP.t); startP = null; pinch = null; }
-    else if (left.length === 1) { var p = ptrs[left[0]]; startP = { x: p.x, y: p.y, sx: S.x, sy: S.y, t: view }; pinch = null; }
-  }
-  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  view.addEventListener('wheel', function (e) { if (e.target.closest('.pm-sheet')) return; e.preventDefault(); var r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, false); }, { passive: false });
   view.querySelector('.pm-tools').addEventListener('click', function (e) {
     var z = e.target.dataset.z; if (z === undefined || !D) return; var s = size();
     if (+z) zoomAt(+z, s.w / 2, s.h / 2, true); else { clear(); all(true); }
@@ -673,6 +643,7 @@
 
   // ---- hand-overs with the rest of the review page -----------------------------------------
   RV.startMap = start;
+  // The four columns of a model (model-layout.mjs): no tab draws them now.
   RV.layOutModels = function (text) { return compute(text, Drawing.Models); };
   RV.mapSvg = svgText;
   RV.trace = function (t) { if (t) showTrace(t); else leaveTrace(); };

@@ -5,29 +5,25 @@
         min-height: 100vh; background: var(--ground); color: var(--text); padding: 10px 14px 40px; box-sizing: border-box;
         font: 14px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .mv * { box-sizing: border-box; }
-  .mv-model { margin: 0 0 34px; }
-  .mv-model h2 { margin: 6px 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-  .mv-model p, .mv-none { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-  .mv-scroll { overflow-x: auto; margin: 14px 0 4px; padding-bottom: 10px; }
-  .mv-sized { position: relative; overflow: hidden; }
-  .mv-drawing { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .mv-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-  .mv-column { position: absolute; top: 4px; font: 500 11px/1.4 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--pale); }
+  .mv { --bar-of-model: 56px; }
+  .mv-none { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+  .mv-bar { position: sticky; top: var(--top, 0px); z-index: 3; display: flex; align-items: center; gap: 10px; height: var(--bar-of-model); margin: -10px -14px 6px; padding: 0 14px; background: var(--ground); }
+  .mv-bar[hidden] { display: none; }
+  .mv-bar select, .mv .mv-bar button { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: 600 13.5px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); white-space: nowrap; }
+  .mv-bar select { min-width: 0; flex: 0 1 auto; padding: 0 6px; }
+  .mv-modes { display: flex; flex: none; } .mv .mv-modes button { color: var(--muted); } .mv .mv-modes button[aria-pressed="true"] { color: var(--ground); background: var(--pale); border-color: var(--pale); }
+  .mv .mv-modes button:first-child { border-radius: 8px 0 0 8px; border-right: 0; } .mv .mv-modes button:last-child { border-radius: 0 8px 8px 0; }
+  .mv .mv-fit { margin-left: auto; }
+  .mv-variables { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; } .mv-variables[hidden] { display: none; }
   .mv button { font: inherit; color: inherit; cursor: pointer; }
-  .mv .mv-element { position: absolute; display: flex; align-items: center; padding: 4px 10px; text-align: left; font-size: 13.5px; line-height: 18px; font-weight: 500; overflow-wrap: anywhere;
-                    --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 1.5px solid var(--status); border-radius: 6px; }
-  .mv .mv-variable { border-width: 3px; font-weight: 600; }
-  .mv .mv-invariant { border-radius: 16px; }
+  .mv .mv-variable { padding: 9px 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere;
+                     --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 3px solid var(--status); border-radius: 6px; }
+  .mv .mv-variable small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); } .mv .mv-variable i { margin-left: 7px; font: 500 11px var(--mono); color: var(--text); }
   .mv .added { --status: var(--added); } .mv .changed { --status: var(--changed); } .mv .removed { --status: var(--removed); }
-  .mv .mv-element.removed { border-style: dashed; text-decoration: line-through; }
-  .mv .mv-element.selected { box-shadow: 0 0 0 2.5px var(--text); }
-  .mv-link { --status: var(--pale); fill: none; stroke: var(--status); stroke-width: 1.4; }
-  .mv-link.removed { stroke-dasharray: 6 5; }
-  .mv-link.mv-kept { stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 2; }
-  .has-selection .mv-element:not(.related) { opacity: .35; } .has-selection .mv-links { opacity: .2; } .has-selection .mv-link.related { stroke-width: 2.2; }
-  .mv-model h3, .mv-sheet h3 { margin: 10px 0 2px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
-  .mv-model ul, .mv-sheet ul { margin: 0; padding: 0; list-style: none; }
-  .mv-model li { padding: 2px 0; overflow-wrap: anywhere; color: var(--status, var(--text)); } .mv-model li.removed { text-decoration: line-through; }
+  .mv .mv-variable.removed { border-style: dashed; text-decoration: line-through; }
+  .mv .mv-variable.selected { box-shadow: 0 0 0 2.5px var(--text); }
+  .mv-sheet h3 { margin: 10px 0 2px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--pale); }
+  .mv-sheet ul { margin: 0; padding: 0; list-style: none; }
   .mv-sheet { position: fixed; left: 0; right: 0; bottom: var(--foot, 0px); z-index: 5; max-height: 50vh; overflow-y: auto; padding: 12px 16px 14px;
               background: color-mix(in srgb, var(--panel) 97%, transparent); border-top: 1px solid var(--pale); }
   .mv-sheet[hidden] { display: none; }
@@ -39,216 +35,165 @@
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
-<div class="mv"><div id="mv-models"></div><div id="mv-variable" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
+<div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
 <script>
-// The functional models of one graph (graph format, "The model"): each drawn on its own, and for
-// the element selected its sentence and the code or the test behind it. A variable made of parts opens
-// into their class diagram (variable-parts.html), which takes the place of the models. Started by
-// RV.startModels(graph, layout or null); the layout is worked out by layout-worker.js (built from
-// mockups/model-layout.mjs), and a page saved as one file carries it inlined.
+// What the functional models of one graph keep (graph format, "The model"): the variables of one model, each
+// opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
+// picture (full-state.html). For what is selected, its sentence and the code or the test behind it. The
+// actions, the state functions and the invariants are in the graph and not drawn; an invariant shows only
+// as what a reference between two parts rests on. Started by RV.startModels(graph).
 (function () {
-  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', RV = window.RV;
-  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', StateFunction: 'stateFunction', Invariant: 'invariant', Assumption: 'assumption', Class: 'class' });
-  var LinkKind = Object.freeze({ KeptBy: 'keptBy' });
-  var Status = Object.freeze({ Unchanged: 'unchanged', Added: 'added', Changed: 'changed', Removed: 'removed' });
+  var RV = window.RV;
+  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part' });
+  var StateMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full' });
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
-  var COLUMN_TITLES = { action: 'Actions', variable: 'Variables', stateFunction: 'State functions', invariant: 'Invariants' };
+  var MODE_NAMES = { byVariable: 'By variable', full: 'Full' };
   var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
   var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  // Below this scale the names are too small to read: the drawing scrolls sideways instead.
-  var SMALLEST_SCALE = 0.8;
-  var pane = document.querySelector('.mv'), modelsHost = document.getElementById('mv-models'), variableHost = document.getElementById('mv-variable'), sheet = document.getElementById('mv-sheet');
-  var graph = null, layout = null, nodesById = {}, drawings = [], selectedId = null, elementToSelect = null, scrollBeforeVariable = 0;
+  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
+  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, scrollBeforeVariable = 0;
 
-  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
-  function addSvg(parent, tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); parent.appendChild(element); return element; }
   // Those that several models share are shown once, with the first of them.
-  function nodesOf(modelId, kind) { return graph.nodes.filter(function (node) { return node.kind === kind && node.models[0] === modelId; }); }
+  function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
+  function partIdsOf(variable) {
+    return (function idsIn(heldParts) { return heldParts.flatMap(function (held) { return [held.part.id].concat(idsIn(held.partsUnder)); }); })(partsUnderVariable(variable, nodesById));
+  }
+  function partCountOf(model) { return new Set(variablesOf(model).flatMap(partIdsOf)).size; }
 
-  // ---- drawing ----------------------------------------------------------------------------
-  function start(newGraph, givenLayout) {
+  // ---- what is shown: one model, one mode ----------------------------------------------------
+  function start(newGraph) {
     // Another project of the same graph was picked: the models are the same.
-    if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base) && layout) return;
-    graph = newGraph; layout = null; nodesById = {}; drawings = []; elementToSelect = null;
-    showModels(); modelsHost.textContent = '';
+    if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
+    graph = newGraph; nodesById = {}; stateMode = StateMode.ByVariable;
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
-    if (!RV.hasModel(graph)) return;
-    if (givenLayout) { draw(givenLayout); return; }
-    if (window.RV_DATA) { add(modelsHost, 'p', 'mv-none', 'This file holds no drawing of the model.'); return; }
-    var graphAsked = graph, message = add(modelsHost, 'p', 'mv-none', 'Laying out the model…');
-    // The worker needs the models alone, not the code.
-    var modelNodes = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model || node.models; });
-    var modelNodeIds = {}; modelNodes.forEach(function (node) { modelNodeIds[node.id] = true; });
-    var modelLinks = graph.links.filter(function (link) { return modelNodeIds[link.from] && modelNodeIds[link.to]; });
-    RV.layOutModels(JSON.stringify({ nodes: modelNodes, links: modelLinks })).then(
-      function (newLayout) { if (graph === graphAsked) draw(newLayout); },
-      function (error) { if (graph === graphAsked) message.textContent = 'The model could not be laid out: ' + error.message; });
+    models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
+    shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
+    show();
   }
-  function draw(newLayout) {
-    layout = newLayout; modelsHost.textContent = '';
-    layout.models.forEach(function (placedModel) { drawings.push(drawModel(placedModel)); });
-    resize();
-    if (elementToSelect) { var id = elementToSelect; elementToSelect = null; focus(id); }
+  function show() {
+    clearSelection(); fullState = null; variablesHost.textContent = ''; fullHost.textContent = ''; bar.textContent = '';
+    bar.hidden = !shownModel; if (!shownModel) return;
+    var isFull = stateMode === StateMode.Full;
+    drawBar(); variablesHost.hidden = isFull; fullHost.hidden = !isFull; pane.classList.toggle('mv-whole', isFull);
+    variableHost.hidden = true; variableHost.textContent = '';
+    if (isFull) drawFull(); else variablesOf(shownModel).forEach(drawVariable);
   }
-  function drawModel(placedModel) {
-    var model = nodesById[placedModel.id], section = add(modelsHost, 'section', 'mv-model');
-    add(section, 'h2', '', model.name); add(section, 'p', '', model.sentence);
-    var sized = add(add(section, 'div', 'mv-scroll'), 'div', 'mv-sized'), drawing = add(sized, 'div', 'mv-drawing');
-    drawing.style.width = placedModel.w + 'px'; drawing.style.height = placedModel.h + 'px';
-    placedModel.columns.forEach(function (column) { add(drawing, 'div', 'mv-column', COLUMN_TITLES[column.kind]).style.left = column.x + 'px'; });
-    var svg = addSvg(drawing, 'svg', { width: placedModel.w, height: placedModel.h }), markers = addSvg(svg, 'defs', {});
-    [Status.Unchanged, Status.Added, Status.Removed].forEach(function (status) {
-      var marker = addSvg(markers, 'marker', { id: 'mv-' + status, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' });
-      addSvg(marker, 'path', { d: 'M0 .8 L7.2 4 L0 7.2 z', fill: 'var(--' + (status === Status.Unchanged ? 'pale' : status) + ')' });
-    });
-    var drawn = { placedModel: placedModel, sized: sized, drawing: drawing, svg: svg, linksGroup: addSvg(svg, 'g', { 'class': 'mv-links' }), boxes: {}, links: [], keptLinks: [] };
-    // Links that share a stretch lie over each other: what the branch does is drawn last, on top.
-    var byImportance = placedModel.links.slice().sort(function (left, right) { return (statusOfLink(left) !== Status.Unchanged) - (statusOfLink(right) !== Status.Unchanged); });
-    byImportance.forEach(function (placedLink) {
-      var status = statusOfLink(placedLink), path = placedLink.points.map(function (point, index) { return (index ? 'L' : 'M') + point[0] + ' ' + point[1]; }).join(' ');
-      drawn.links.push({ from: placedLink.from, to: placedLink.to, line: addSvg(drawn.linksGroup, 'path', { d: path, 'class': 'mv-link ' + status, 'marker-end': 'url(#mv-' + status + ')' }) });
-    });
-    Object.keys(placedModel.elements).forEach(function (id) {
-      var element = nodesById[id], place = placedModel.elements[id], box = add(drawing, 'button', 'mv-element mv-' + element.kind + ' ' + element.status, element.name);
-      box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.w + 'px'; box.style.height = place.h + 'px';
-      box.dataset.element = id; box.onclick = function () { if ((element.heldParts || []).length) openVariable(element); else toggleSelection(id); };
-      drawn.boxes[id] = box;
-    });
-    var assumptions = nodesOf(model.id, NodeKind.Assumption);
-    if (assumptions.length) {
-      add(section, 'h3', '', 'Assumptions'); var list = add(section, 'ul');
-      assumptions.forEach(function (assumption) { add(list, 'li', assumption.status, assumption.sentence); });
+  function drawBar() {
+    if (models.length > 1) {
+      var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
+      models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
+      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); };
     }
-    return drawn;
-  }
-  function statusOfLink(placedLink) {
-    return graph.links.filter(function (link) { return link.from === placedLink.from && link.to === placedLink.to && link.kind === placedLink.kind; })[0].status;
-  }
-  function resize() {
-    drawings.forEach(function (drawn) {
-      var room = drawn.sized.parentNode.clientWidth; if (!room) return;
-      var scale = Math.max(SMALLEST_SCALE, Math.min(1, room / drawn.placedModel.w));
-      drawn.drawing.style.transform = 'scale(' + scale + ')';
-      drawn.sized.style.width = drawn.placedModel.w * scale + 'px'; drawn.sized.style.height = drawn.placedModel.h * scale + 'px';
+    var modes = addElement(bar, 'div', 'mv-modes');
+    Object.values(StateMode).forEach(function (mode) {
+      var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === stateMode));
+      button.onclick = function () { if (mode === stateMode) return; stateMode = mode; window.scrollTo(0, 0); show(); };
     });
+    if (stateMode === StateMode.Full) addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
+  }
+  function drawVariable(variable) {
+    var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
+    addName(box, variable.name);
+    heldParts.forEach(function (held) {
+      var root = addElement(box, 'small', '', nodesById[held.part].name), multiplicity = multiplicityText([held.multiplicity]);
+      if (multiplicity) addElement(root, 'i', '', multiplicity);
+    });
+    box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
+  }
+  function drawFull() {
+    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, { select: toggleSelection });
+    shown();
+  }
+  /** The tab is shown, or the window has another size. */
+  function shown() {
+    if (!fullState) return;
+    try { fullState.resized(); } catch (error) {
+      console.error('drawing the whole state of ' + shownModel.name + ': ' + error.message);
+      fullState = null; fullHost.textContent = ''; addElement(fullHost, 'p', 'mv-none', 'This model could not be drawn in one picture.');
+    }
   }
 
   // ---- a variable opened into its parts ------------------------------------------------------
   function openVariable(variable) {
     clearSelection(); scrollBeforeVariable = window.scrollY;
-    modelsHost.hidden = true; variableHost.hidden = false;
+    bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
     RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
     window.scrollTo(0, 0);
   }
-  function closeVariable() { showModels(); window.scrollTo(0, scrollBeforeVariable); }
-  function showModels() {
-    clearSelection(); variableHost.hidden = true; variableHost.textContent = '';
-    modelsHost.hidden = false; resize();
-  }
+  function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
 
   // ---- selection --------------------------------------------------------------------------
-  function clearSelection() {
-    selectedId = null; sheet.hidden = true; pane.classList.remove('has-selection'); pane.style.paddingBottom = '';
-    [].forEach.call(pane.querySelectorAll('.related, .selected'), function (element) { element.classList.remove('related', 'selected'); });
-    drawings.forEach(function (drawn) { drawn.keptLinks.forEach(function (line) { line.remove(); }); drawn.keptLinks = [];
-      drawn.links.forEach(function (link) { drawn.linksGroup.appendChild(link.line); });
+  function markSelected() {
+    [variablesHost, variableHost].forEach(function (host) {
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId); });
     });
+    if (fullState) fullState.showSelected(selectedId, sheet.hidden ? 0 : sheet.offsetHeight);
   }
+  function clearSelection() { selectedId = null; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
-  function select(id) {
-    clearSelection(); selectedId = id; pane.classList.add('has-selection');
-    var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
-    if (drawn) highlight(drawn, id);
-    [].forEach.call(variableHost.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === id); });
-    describe(nodesById[id]);
-  }
-  // A part has no box among the models: a finding may still lead to it.
-  function highlight(drawn, id) {
-    drawn.boxes[id].classList.add('selected', 'related');
-    drawn.links.forEach(function (link) {
-      if (link.from !== id && link.to !== id) return;
-      // Out of the group, which fades as a whole: links that share a stretch would add up if each faded alone.
-      drawn.svg.appendChild(link.line); link.line.classList.add('related'); drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
-    });
-    graph.links.forEach(function (link) {
-      if ((link.from !== id && link.to !== id) || !drawn.boxes[link.from] || !drawn.boxes[link.to]) return;
-      drawn.boxes[link.from].classList.add('related'); drawn.boxes[link.to].classList.add('related');
-      if (link.kind === LinkKind.KeptBy) drawn.keptLinks.push(drawKeptLink(drawn, link));
-    });
-  }
-  // From the action to the invariant it keeps, in a curve over the columns between them.
-  function drawKeptLink(drawn, link) {
-    var action = drawn.placedModel.elements[link.to], invariant = drawn.placedModel.elements[link.from];
-    var startX = action.x + action.w, startY = action.y + action.h / 2, endX = invariant.x, endY = invariant.y + invariant.h / 2, reach = (endX - startX) / 3;
-    return addSvg(drawn.svg, 'path', { d: 'M' + startX + ' ' + startY + ' C' + (startX + reach) + ' ' + startY + ' ' + (endX - reach) + ' ' + endY + ' ' + endX + ' ' + endY,
-      'class': 'mv-link mv-kept related ' + link.status, 'marker-end': 'url(#mv-' + link.status + ')' });
-  }
+  function select(id) { selectedId = id; describe(nodesById[id]); markSelected(); }
+  /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
   function focus(id) {
-    if (!layout) { elementToSelect = id; return; }
-    if (!nodesById[id]) return;
-    showModels(); select(id);
-    var box = modelsHost.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center', inline: 'center' });
+    var element = nodesById[id]; if (!element) return;
+    var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
+    if (variable) { shownModel = nodesById[variable.models[0]]; stateMode = StateMode.ByVariable; show(); }
+    if (element.kind === NodeKind.Part && variable) openVariable(variable);
+    select(id);
+    var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' });
   }
 
   // ---- what is said of the element selected -------------------------------------------------
   function describe(element) {
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
-    var close = add(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
-    var title = add(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
-    add(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
-    add(sheet, 'p', '', element.sentence);
-    if (element.models.length > 1) { add(sheet, 'h3', '', 'Models'); add(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
-    if (element.precondition) { add(sheet, 'h3', '', 'Allowed when'); add(sheet, 'p', '', element.precondition); }
-    // The diagram of a variable shows the fields itself.
-    if (element.kind === NodeKind.Part && variableHost.hidden) { add(sheet, 'h3', '', 'Fields'); addFields(sheet, element); }
+    var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
+    var title = addElement(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
+    addElement(title, 'small', element.status, [KIND_NAMES[element.kind], COVER_NAMES[element.cover], status].filter(Boolean).join(' · '));
+    addElement(sheet, 'p', '', element.sentence);
+    if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
+    if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
     if (element.code) describeCode(element.code);
     if (element.statedBy) describeTests(element);
     describeTlaPlace(element);
-    pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
-  }
-  function addFields(parent, part) {
-    var list = add(parent, 'ul'); part.fields.forEach(function (field) { add(add(list, 'li', '', field.name), 'small', '', ' ' + field.set); });
+    if (stateMode === StateMode.ByVariable) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
   function describeCode(codeReferences) {
     if (!codeReferences.length) return;
-    add(sheet, 'h3', '', 'Code'); var list = add(sheet, 'ul');
+    addElement(sheet, 'h3', '', 'Code'); var list = addElement(sheet, 'ul');
     codeReferences.forEach(function (codeReference) {
-      var line = add(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
+      var line = addElement(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
       if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
       else {
-        add(line, 'span', '', codeReference.reference);
+        addElement(line, 'span', '', codeReference.reference);
         classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
       }
       addWhatIsMissing(line, codeReference.match);
     });
   }
   function addWhatIsMissing(line, match) {
-    if (match === CodeMatch.NoFile) add(line, 'span', 'mv-missing', ' no such file');
-    if (match === CodeMatch.NoItem) add(line, 'span', 'mv-missing', ' not in this file');
+    if (match === CodeMatch.NoFile) addElement(line, 'span', 'mv-missing', ' no such file');
+    if (match === CodeMatch.NoItem) addElement(line, 'span', 'mv-missing', ' not in this file');
   }
   function addClassButton(parent, classId, text) {
-    var classNode = nodesById[classId], button = add(parent, 'button', classNode.status, text);
+    var classNode = nodesById[classId], button = addElement(parent, 'button', classNode.status, text);
     button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
-    if (STATUS_NAMES[classNode.status]) add(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
+    if (STATUS_NAMES[classNode.status]) addElement(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
   }
   function describeTests(invariant) {
-    if (!invariant.statedBy.length) add(sheet, 'p', 'mv-missing', 'No test states this.');
+    if (!invariant.statedBy.length) addElement(sheet, 'p', 'mv-missing', 'No test states this.');
     else {
-      add(sheet, 'h3', '', 'Stated by'); var list = add(sheet, 'ul');
-      invariant.statedBy.forEach(function (testReference) { var line = add(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
+      addElement(sheet, 'h3', '', 'Stated by'); var list = addElement(sheet, 'ul');
+      invariant.statedBy.forEach(function (testReference) { var line = addElement(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
     }
   }
   function describeTlaPlace(element) {
     var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
-    add(sheet, 'h3', '', 'TLA+'); add(add(sheet, 'ul'), 'li', '', written);
+    addElement(sheet, 'h3', '', 'TLA+'); addElement(addElement(sheet, 'ul'), 'li', '', written);
   }
 
   RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
   RV.startModels = start;
-  RV.modelsShown = resize;
+  RV.modelsShown = shown;
   RV.modelFocus = focus;
-  // The layout drawn, or null, for the page saved as one file.
-  RV.modelLayout = function () { return layout; };
 })();
 </script>

@@ -15,10 +15,10 @@ function partsHeldDirectly(owner) {
 
 /**
  * The parts under a variable: [{ part, multiplicities, isDrawnAbove, partsUnder }]. A part that several
- * hold hangs under the first of them, from the top down; under the others it is `isDrawnAbove`.
+ * hold hangs under the first of them, from the top down; under the others it is `isDrawnAbove`. Variables drawn
+ * together share `drawnPartIds`, the ids of the parts drawn so far.
  */
-function partsUnderVariable(variable, nodesById) {
-  var drawnPartIds = new Set();
+function partsUnderVariable(variable, nodesById, drawnPartIds = new Set()) {
   function partsUnder(owner) {
     return partsHeldDirectly(owner).map(function (held) {
       var part = nodesById[held.partId], isDrawnAbove = drawnPartIds.has(held.partId);

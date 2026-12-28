@@ -38,54 +38,37 @@
 // arrow to its box; a tap on it selects the invariant that says the part exists.
 // RV.drawVariableParts(host, variable, nodesById, { close, select }).
 (function () {
-  var MULTIPLICITY_SIGNS = Object.freeze({ one: '1', optional: '0..1', many: '*' });
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', LANE_WIDTH = 9, WAY_TO_FIRST_LANE = 14;
-  var Cover = Object.freeze({ Declared: 'declared' });
 
-  function add(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
-  function addBox(parent, element, className, select) {
-    // The heading is the button that a keyboard reaches; a tap anywhere on the box does the same.
-    var box = add(parent, 'div', 'vp-box ' + className + ' ' + element.status), heading = add(box, 'button', 'vp-heading');
-    if (element.cover === Cover.Declared) box.classList.add('vp-declared');
-    add(heading, 'span', 'vp-name', element.name);
-    if (element.cover) add(heading, 'span', 'vp-cover', element.cover);
-    box.dataset.element = element.id; box.onclick = function () { select(element.id); };
-    return box;
-  }
   function addFields(box, part, nodesById, select) {
-    var fields = add(box, 'div', 'vp-fields');
+    var fields = addElement(box, 'div', 'vp-fields');
     part.fields.forEach(function (field) {
-      var line = add(fields, 'div', 'vp-field', field.name + ' : '); add(line, 'span', 'vp-set', setInSigns(field.set));
+      addFieldLine(fields, field);
       (field.references || []).forEach(function (reference) { addReference(fields, reference, nodesById, select); });
     });
   }
   function addReference(parent, reference, nodesById, select) {
-    var button = add(parent, 'button', 'vp-reference', '→ ' + nodesById[reference.part].name + '.' + reference.field);
-    if (reference.optional) add(button, 'small', '', MULTIPLICITY_SIGNS.optional);
-    if (reference.otherAllowedValue) add(button, 'small', '', 'or ' + reference.otherAllowedValue);
-    if (reference.everyTargetUsed) add(button, 'small', '', 'every target used');
+    var button = addElement(parent, 'button', 'vp-reference', '→ ' + nodesById[reference.part].name + '.' + reference.field);
+    if (reference.optional) addElement(button, 'small', '', MultiplicitySign.optional);
+    if (reference.otherAllowedValue) addElement(button, 'small', '', 'or ' + reference.otherAllowedValue);
+    if (reference.everyTargetUsed) addElement(button, 'small', '', 'every target used');
     button.dataset.element = reference.invariant; button.dataset.target = reference.part;
     button.onclick = function (event) { event.stopPropagation(); select(reference.invariant); };
   }
-  function multiplicityText(multiplicities) {
-    // One is what a line says when nothing stands on it.
-    if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
-    return multiplicities.map(function (multiplicity) { return MULTIPLICITY_SIGNS[multiplicity]; }).join(', ');
-  }
   function addParts(parent, heldParts, host, nodesById, select) {
     if (!heldParts.length) return;
-    var list = add(parent, 'div', 'vp-parts');
+    var list = addElement(parent, 'div', 'vp-parts');
     heldParts.forEach(function (held) {
-      var place = add(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
-      if (multiplicity) add(place, 'span', 'vp-multiplicity', multiplicity);
+      var place = addElement(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
+      if (multiplicity) addElement(place, 'span', 'vp-multiplicity', multiplicity);
       if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
-      addFields(addBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
+      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
       addParts(place, held.partsUnder, host, nodesById, select);
     });
   }
   function addWayToBoxAbove(parent, part, host) {
-    var way = add(parent, 'button', 'vp-box vp-above ' + part.status);
-    add(add(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
+    var way = addElement(parent, 'button', 'vp-box vp-above ' + part.status);
+    addElement(addElement(way, 'span', 'vp-heading'), 'span', 'vp-name', part.name + ' ↑');
     way.onclick = function () {
       boxOfPart(host, part.id).scrollIntoView({ block: 'center' });
     };
@@ -108,7 +91,7 @@
     var frame = diagram.getBoundingClientRect(), boxes = [].slice.call(diagram.querySelectorAll('.vp-box'));
     var left = frame.left - diagram.scrollLeft, sideOfBoxes = Math.max.apply(null, boxes.map(function (box) { return box.getBoundingClientRect().right - left; }));
     arrows.setAttribute('width', 1); arrows.setAttribute('height', 1);
-    function add(tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); arrows.appendChild(element); }
+    function addSvg(tag, attributes) { var element = document.createElementNS(SVG_NAMESPACE, tag); Object.keys(attributes).forEach(function (name) { element.setAttribute(name, attributes[name]); }); arrows.appendChild(element); }
     function rightMiddle(box, line) {
       var middle = line.getBoundingClientRect(); return { x: box.getBoundingClientRect().right - left, y: middle.top + middle.height / 2 - frame.top };
     }
@@ -117,15 +100,15 @@
       var targetBox = boxOfPart(diagram, button.dataset.target), end = rightMiddle(targetBox, targetBox.querySelector('.vp-heading')), start = rightMiddle(button.closest('.vp-box'), button);
       var laneX = sideOfBoxes + WAY_TO_FIRST_LANE + laneOfPart.get(button.dataset.target) * LANE_WIDTH;
       // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-      add('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
-      add('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
+      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
+      addSvg('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
     });
   }
   window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
     host.textContent = '';
-    var back = add(add(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
-    var diagram = add(host, 'div', 'vp');
-    addBox(diagram, variable, 'vp-variable', actions.select);
+    var back = addElement(addElement(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
+    var diagram = addElement(host, 'div', 'vp');
+    addPartBox(diagram, variable, 'vp-variable', actions.select);
     var placedParts = partsUnderVariable(variable, nodesById);
     addParts(diagram, placedParts, host, nodesById, actions.select);
     addArrows(diagram, lanesOfReferences(placedParts));

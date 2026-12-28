@@ -32,6 +32,12 @@ test('a part that holds itself does not hang under itself without end', () => {
   assert.deepEqual(outline(partsUnderVariable(variable(held('Group')), nodesById)), [['Group', 'one', ['Group above', 'many']]]);
 });
 
+test('a part that two variables hold is drawn under the first of them when they are drawn together', () => {
+  const nodesById = byId(part('Address')), drawnPartIds = new Set();
+  partsUnderVariable(variable(held('Address')), nodesById, drawnPartIds);
+  assert.deepEqual(outline(partsUnderVariable(variable(held('Address')), nodesById, drawnPartIds)), [['Address above', 'one']]);
+});
+
 test('a variable that no set gives a part has nothing under it', () => {
   assert.deepEqual(partsUnderVariable({ id: 'ore', kind: 'variable' }, {}), []);
 });

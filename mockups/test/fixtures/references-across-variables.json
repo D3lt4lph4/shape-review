@@ -1,0 +1,46 @@
+{
+  "version": 8,
+  "repo": "shop",
+  "base": null,
+  "head": { "ref": "main", "commit": "0000000000000000000000000000000000000001" },
+  "nodes": [
+    { "kind": "model", "id": "model:Shop", "name": "Shop", "status": "unchanged", "sentence": "What a small shop keeps." },
+    { "kind": "variable", "id": "variable:Shop/orders", "name": "orders", "status": "unchanged", "models": ["model:Shop"], "sentence": "Every order taken.", "cover": "tested", "code": [], "heldParts": [{ "part": "part:Shop/Order", "multiplicity": "many" }] },
+    { "kind": "variable", "id": "variable:Shop/catalogue", "name": "catalogue", "status": "unchanged", "models": ["model:Shop"], "sentence": "What is for sale.", "cover": "checked", "code": [], "heldParts": [{ "part": "part:Shop/Catalogue", "multiplicity": "one" }] },
+    { "kind": "variable", "id": "variable:Shop/customers", "name": "customers", "status": "unchanged", "models": ["model:Shop"], "sentence": "Who has an account.", "cover": "tested", "code": [], "heldParts": [{ "part": "part:Shop/Customer", "multiplicity": "many" }] },
+    { "kind": "variable", "id": "variable:Shop/isOpen", "name": "isOpen", "status": "unchanged", "models": ["model:Shop"], "sentence": "Whether the shop takes orders.", "cover": "checked", "code": [] },
+    { "kind": "part", "id": "part:Shop/Order", "name": "Order", "status": "unchanged", "models": ["model:Shop"], "sentence": "One order.", "cover": "tested", "code": [], "fields": [
+      { "name": "number", "set": "Nat" },
+      { "name": "customerKey", "set": "Texts \\cup {None}", "references": [{ "part": "part:Shop/Customer", "field": "key", "optional": true, "invariant": "invariant:Shop/OrdersNameKnownCustomers" }] },
+      { "name": "orderLines", "set": "Seq(OrderLine)", "heldParts": [{ "part": "part:Shop/OrderLine", "multiplicity": "many" }] },
+      { "name": "deliveryAddress", "set": "Address \\cup {None}", "heldParts": [{ "part": "part:Shop/Address", "multiplicity": "optional" }] }
+    ] },
+    { "kind": "part", "id": "part:Shop/OrderLine", "name": "OrderLine", "status": "unchanged", "models": ["model:Shop"], "sentence": "One product ordered.", "cover": "declared", "code": [], "fields": [
+      { "name": "productId", "set": "Nat", "references": [{ "part": "part:Shop/Product", "field": "id", "invariant": "invariant:Shop/OrderLinesPointToProducts" }] },
+      { "name": "pieceCount", "set": "Nat" }
+    ] },
+    { "kind": "part", "id": "part:Shop/Address", "name": "Address", "status": "unchanged", "models": ["model:Shop"], "sentence": "Where a parcel goes.", "cover": "declared", "code": [], "fields": [{ "name": "street", "set": "Texts" }, { "name": "town", "set": "Texts" }] },
+    { "kind": "part", "id": "part:Shop/Catalogue", "name": "Catalogue", "status": "unchanged", "models": ["model:Shop"], "sentence": "The products and how they are sorted.", "cover": "declared", "code": [], "fields": [
+      { "name": "products", "set": "SUBSET Product", "heldParts": [{ "part": "part:Shop/Product", "multiplicity": "many" }] },
+      { "name": "categories", "set": "SUBSET Category", "heldParts": [{ "part": "part:Shop/Category", "multiplicity": "many" }] }
+    ] },
+    { "kind": "part", "id": "part:Shop/Product", "name": "Product", "status": "unchanged", "models": ["model:Shop"], "sentence": "Something for sale.", "cover": "checked", "code": [], "fields": [
+      { "name": "id", "set": "Nat" },
+      { "name": "categoryName", "set": "Texts", "references": [{ "part": "part:Shop/Category", "field": "name", "invariant": "invariant:Shop/ProductsAreInACategory" }] }
+    ] },
+    { "kind": "part", "id": "part:Shop/Category", "name": "Category", "status": "unchanged", "models": ["model:Shop"], "sentence": "A shelf of the shop.", "cover": "declared", "code": [], "fields": [{ "name": "name", "set": "Texts" }] },
+    { "kind": "part", "id": "part:Shop/Customer", "name": "Customer", "status": "unchanged", "models": ["model:Shop"], "sentence": "One account.", "cover": "tested", "code": [], "fields": [
+      { "name": "key", "set": "Texts" },
+      { "name": "homeAddress", "set": "Address", "heldParts": [{ "part": "part:Shop/Address", "multiplicity": "one" }] },
+      { "name": "favouriteProductId", "set": "Nat \\cup {None}", "references": [{ "part": "part:Shop/Product", "field": "id", "optional": true, "invariant": "invariant:Shop/FavouritesAreProducts" }] }
+    ] },
+    { "kind": "invariant", "id": "invariant:Shop/OrdersNameKnownCustomers", "name": "OrdersNameKnownCustomers", "status": "unchanged", "models": ["model:Shop"], "sentence": "An order with a customer names one that has an account.", "cover": "tested", "statedBy": [] },
+    { "kind": "invariant", "id": "invariant:Shop/OrderLinesPointToProducts", "name": "OrderLinesPointToProducts", "status": "unchanged", "models": ["model:Shop"], "sentence": "Every order line is about a product of the catalogue.", "cover": "tested", "statedBy": [] },
+    { "kind": "invariant", "id": "invariant:Shop/ProductsAreInACategory", "name": "ProductsAreInACategory", "status": "unchanged", "models": ["model:Shop"], "sentence": "Every product stands in a category that exists.", "cover": "checked", "statedBy": [] },
+    { "kind": "invariant", "id": "invariant:Shop/FavouritesAreProducts", "name": "FavouritesAreProducts", "status": "unchanged", "models": ["model:Shop"], "sentence": "A favourite is a product of the catalogue.", "cover": "tested", "statedBy": [] }
+  ],
+  "links": [],
+  "overlaps": [],
+  "findings": [],
+  "projects": []
+}

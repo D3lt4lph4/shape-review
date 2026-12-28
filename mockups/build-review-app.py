@@ -10,10 +10,16 @@
                       docs/graph-format.md, "Findings");
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
-- model-view.html     the Model tab, shown when the graph has a functional model, laid out in the
-                      browser by layout-worker.js;
+- model-view.html     the Model tab, shown when the graph has a functional model: its state only,
+                      the variables one by one or all in one picture;
 - variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
                       under which, and where the references run: variable-parts.js);
+- full-state.html     every variable of a model with its parts in one picture (which cell each box
+                      stands in: full-state-cells.js; the arrows of the references and their names:
+                      reference-routes.js and reference-labels.js; the drawing: full-state-layout.js);
+- part-box.js         the box of a variable or a part, in both of these;
+- state-findings.js   which findings are left out while the Model tab shows the state only;
+- pan-and-zoom.js     moving over the map and over the whole state;
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
 It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
@@ -28,11 +34,21 @@ import os, re
 NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
-cs, mr, pm, fd, st, hp, md, vp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html')
+cs, mr, pm, fd, st, hp, md, vp, fs = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
-variable_parts_js = read('variable-parts.js').replace('export { partsUnderVariable, lanesOfReferences, setInSigns };' + NL, '')
-assert 'export' not in variable_parts_js
+def without_modules(js):
+    """A module as a plain script: without the lines that take from other modules or give to them."""
+    js = re.sub(r'^(import|export) \{[^}]*\}.*;\n', '', js, flags=re.M)
+    assert not re.search(r'^(import|export)\b', js, re.M)
+    return js
+variable_parts_js = without_modules(read('variable-parts.js'))
+state_findings_js = without_modules(read('state-findings.js'))
+pan_and_zoom_js, part_box_js = read('pan-and-zoom.js'), read('part-box.js')
+# The layout keeps the names of its own parts to itself.
+full_state_layout_js = ('var { arrangeFullState, placeFullState } = (function () {' + NL
+    + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'reference-routes.js', 'reference-labels.js', 'full-state-layout.js'])
+    + 'return { arrangeFullState, placeFullState };' + NL + '})();' + NL)
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
@@ -58,6 +74,8 @@ fd_css, fd_html, fd_js = parts(fd)
 md_css, md_html, md_js = parts(md)
 vp_css, vp_html, vp_js = parts(vp)
 assert not vp_html.strip()
+fs_css, fs_html, fs_js = parts(fs)
+assert not fs_html.strip()
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -131,13 +149,14 @@ page = '''<!doctype html>
   .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+  #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
     body:not(.rv-listing) #rv-fd, body:not(.rv-listing) #rv-fd.off { display: block; position: fixed; left: 0; top: calc(var(--top) - 44px); bottom: 0; width: 400px; box-sizing: border-box; overflow: auto; padding: 0; border-right: 1px solid #1f426f; z-index: 4; }
     body:not(.rv-listing) #rv-fd .fd { min-height: 100%; }
     body:not(.rv-listing) .rv-tabs { left: 400px; } .rv-tabs [data-tab="fd"] { display: none; }
-    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
+    body:not(.rv-listing) #rv-cs, body:not(.rv-listing) #rv-md { margin-left: 400px; } #rv-md .mv-sheet, #rv-md .fs { left: 400px; } body:not(.rv-listing) #rv-om { left: 400px; }
   }
 </style>
 ''' + mr_html.strip() + '''
@@ -171,13 +190,13 @@ var RV = (function () {
   document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
   window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
   // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
-  // The models belong to no project: they are drawn from the whole graph, with their own layout.
-  RV.show = function (text, layout, wholeGraph, modelLayout) {
+  // The models belong to no project: they are drawn from the whole graph.
+  RV.show = function (text, layout, wholeGraph) {
     at = {}; window.scrollTo(0, 0);
     var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
     RV.startFindings(g); RV.startMap(g, l, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
-    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph, modelLayout);
+    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph);
     settle();
   };
   RV.loaded = function () {
@@ -190,7 +209,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + md_js + variable_parts_js + vp_js + '''</script>
+''' + pan_and_zoom_js + part_box_js + state_findings_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

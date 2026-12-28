@@ -1,0 +1,39 @@
+// Which findings the page shows while the Model tab shows the state only: node --test mockups/test/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findingsOfState } from '../state-findings.js';
+
+const fault = (kind, text) => ({ kind, text, place: { file: 'model/tla/Till.tla', line: 8 } });
+const unclassified = { kind: 'modelUnclassified', text: 'The TLA+ model holds 2 things that could not be classified.', evidence: [] };
+const codeMissing = { kind: 'modelCodeMissing', text: 'The model names code that does not exist (2 references).', element: 'action:Till/PayIn', evidence: [] };
+
+test('an invariant without a test is not shown', () => {
+  assert.deepEqual(findingsOfState({ nodes: [], findings: [{ kind: 'invariantWithoutTest', text: 'No test states 4 invariants.' }] }), []);
+});
+
+test('an invariant over two parts that is no reference is shown', () => {
+  const [finding] = findingsOfState({ nodes: [], findings: [unclassified], modelFaults: [fault('changeOutsideNext', 'Put changes ore'), fault('invariantOverTwoParts', 'OreLies is an invariant over two parts')] });
+  assert.equal(finding.text, 'The TLA+ model holds 1 thing that could not be classified.');
+  assert.deepEqual(finding.evidence, [{ text: 'model/tla/Till.tla:8: OreLies is an invariant over two parts' }]);
+});
+
+test('nothing is shown as unclassified when it is all about actions', () => {
+  assert.deepEqual(findingsOfState({ nodes: [], findings: [unclassified], modelFaults: [fault('unfollowedNext', 'an alternative of Next')] }), []);
+});
+
+test('the missing code of a part is shown and that of an action is not', () => {
+  const nodes = [{ kind: 'action', id: 'action:Till/PayIn', name: 'PayIn', code: [{ reference: 'src/till.rs::pay', match: 'noItem' }] }, { kind: 'part', id: 'part:Till/Payment', name: 'Payment', code: [{ reference: 'src/till.rs::Payment', match: 'noItem' }] }];
+  const [finding] = findingsOfState({ nodes, findings: [codeMissing] });
+  assert.equal(finding.element, 'part:Till/Payment');
+  assert.deepEqual(finding.evidence, [{ text: 'Payment: no Payment in src/till.rs', element: 'part:Till/Payment' }]);
+});
+
+test('a finding about the code stays as it is', () => {
+  const cycle = { kind: 'cycle', text: 'two modules depend on each other', evidence: [] };
+  assert.deepEqual(findingsOfState({ nodes: [], findings: [cycle] }), [cycle]);
+});
+
+test('the graph keeps every finding', () => {
+  const graph = { nodes: [], findings: [{ kind: 'invariantWithoutTest', text: 'No test states 4 invariants.' }] };
+  findingsOfState(graph); assert.equal(graph.findings.length, 1);
+});
