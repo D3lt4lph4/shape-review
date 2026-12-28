@@ -88,6 +88,44 @@ pub struct PartField {
     /// The parts that set names, each once.
     #[serde(rename = "heldParts", default, skip_serializing_if = "Vec::is_empty")]
     pub held_parts: Vec<HeldPart>,
+    /// The parts it holds the name, key or identifier of, as the invariants say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<PartReference>,
+}
+
+/// What a field holds the name, key or identifier of, by an invariant that says it exists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartReference {
+    /// The id of the part referred to.
+    #[serde(rename = "part")]
+    pub part_id: String,
+    /// The field of that part whose value is held.
+    #[serde(rename = "field")]
+    pub field_name: String,
+    /// Whether the field may refer to nothing.
+    #[serde(
+        rename = "optional",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub is_optional: bool,
+    /// The constant that the field may hold in place of a reference, other than `None`.
+    #[serde(
+        rename = "otherAllowedValue",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub other_allowed_value: Option<String>,
+    /// Whether the invariant also says that every target is referred to.
+    #[serde(
+        rename = "everyTargetUsed",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub uses_every_target: bool,
+    /// The id of the invariant that states it.
+    #[serde(rename = "invariant")]
+    pub invariant_id: String,
 }
 
 /// A part that a variable or a field holds.
@@ -247,6 +285,8 @@ pub enum ModelFaultKind {
     ConstantWithoutKind,
     /// A module that belongs to no model, or a configuration that belongs to no module.
     NoModel,
+    /// An invariant that compares fields of two parts and is not read as a reference.
+    InvariantOverTwoParts,
     /// Text that the reader does not read.
     UnreadText,
 }

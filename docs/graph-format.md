@@ -1,4 +1,4 @@
-# Graph file format (version 7)
+# Graph file format (version 8)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 7,
+  "version": 8,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -31,6 +31,8 @@ Version 5 adds the functional model of the repository (see "The model"): six kin
 Version 6 reads that model from the TLA+ files of the repository (see "The model"). It adds the `part` nodes and the `holds` links, `cover`, `definition` and `place` on the elements, `modelFaults` on the graph and the finding `modelUnclassified`; actions and invariants have `reads` links and state functions have `builtFrom` links. Two fields changed: an element has `models`, a list, in place of `model`, since models may share a definition; and a test in `statedBy` has `match`, as a code reference does, in place of `fileExists`.
 
 Version 7 adds `heldParts` on variables and on the fields of parts: the parts each holds, and how many. Nothing else changed.
+
+Version 8 adds `references` on the fields of parts: the parts a field holds the name, key or identifier of. It also adds the kind `invariantOverTwoParts` to `modelFaults`. Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -243,6 +245,26 @@ All but `model` also have `models`, the ids of the models the element belongs to
 - `one`: otherwise, also when an operator the reader does not know stands around the part.
 
 ```json
+"fields": [ { "name": "appliesTo", "set": "Texts \\cup {AllLines}", "references": [
+  { "part": "part:Floor/Line", "field": "key", "optional": true, "otherAllowedValue": "AllLines", "invariant": "invariant:Floor/ChecksApplyToExistingLines" } ] } ]
+```
+
+`references` are the parts whose name, key or identifier the field holds, absent when there is none. A reference is only read from an invariant that says that its target exists: one whose body, after an optional guard `Guard =>`, is one of these two, alone or as a member of a conjunction. `HolderSet` and `TargetSet` are a field of a variable, or `Members(...)` of one:
+
+```
+\A holder \in HolderSet : \E target \in TargetSet : target.field = holder.field
+{holder.field : holder \in HolderSet} \subseteq {target.field : target \in TargetSet}
+```
+
+- `part` and `field` are the part referred to and the field of it whose value is held;
+- `optional` is `true` when the field may refer to nothing, else absent: `holder.field = None \/ \E ...` or `holder.field # None => \E ...` in the first, `\cup {None}` or `\cup {Constant}` at the end of the second;
+- `otherAllowedValue` is that constant when it is not `None`, else absent;
+- `everyTargetUsed` is `true` when the second is written with `=` in place of `\subseteq`, so that every target is also referred to, else absent;
+- `invariant` is the id of the invariant. Two invariants that state the same reference give it twice.
+
+The holder may go through a field that holds one part (`holder.inner.field`): the reference is then on the field of that inner part.
+
+```json
 "code": [ { "reference": "src/till.rs::pay_in", "match": "member", "classes": ["cls:crate.till"] } ],
 "statedBy": [ { "reference": "tests/till.rs::the_balance_is_never_negative", "match": "text" } ]
 ```
@@ -291,6 +313,7 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `changeOutsideNext` | a definition that changes a variable and is not an alternative of `Next` |
 | `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
 | `noModel` | a module that belongs to no model, or a `.cfg` that belongs to no module |
+| `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |
 
 `modelFaults` is absent when there is none.

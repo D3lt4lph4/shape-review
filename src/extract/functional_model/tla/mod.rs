@@ -12,6 +12,7 @@ mod configured_check;
 mod cover;
 mod element_comment;
 mod held_names;
+mod held_parts;
 mod mark;
 mod model_elements;
 mod module;
@@ -19,6 +20,10 @@ mod module_set;
 mod named_statements;
 mod next_alternatives;
 mod record_fields;
+mod reference_between_parts;
+mod reference_shape;
+mod relation_between_parts;
+mod stated_conditions;
 #[cfg(test)]
 mod tests;
 mod token;
@@ -27,10 +32,12 @@ use self::classification::{fault_at, ClassifiedStatements};
 use self::configuration::Configuration;
 use self::configured_check::ConfiguredCheck;
 use self::cover::CoveredStatements;
+use self::held_parts::HeldParts;
 use self::model_elements::ModelElements;
 use self::module::{read_module, Module, ModuleFault};
 use self::module_set::ModuleSet;
 use self::named_statements::NamedStatements;
+use self::reference_between_parts::{references_between_parts, ReferenceBetweenParts};
 use super::code_reference::CodeAtCommit;
 use super::model_links::ModelLinks;
 use super::FunctionalModel;
@@ -104,11 +111,19 @@ fn functional_model(
         &classified_statements,
         &checks,
     );
+    let held_parts: HeldParts = HeldParts {
+        module_set: &module_set,
+        named_statements: &named_statements,
+        classified_statements: &classified_statements,
+    };
+    let references: Vec<ReferenceBetweenParts> = references_between_parts(&held_parts, &mut faults);
     let model_elements: ModelElements = ModelElements {
         module_set: &module_set,
         named_statements: &named_statements,
         classified_statements: &classified_statements,
         covered_statements: &covered_statements,
+        held_parts,
+        references: &references,
         code,
     };
     let nodes: Vec<Node> = model_elements.nodes()?;

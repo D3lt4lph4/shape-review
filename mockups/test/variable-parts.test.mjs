@@ -1,7 +1,7 @@
 // Which part hangs under which when a variable is opened: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partsUnderVariable, setInSigns } from '../variable-parts.js';
+import { partsUnderVariable, lanesOfReferences, setInSigns } from '../variable-parts.js';
 
 const part = (id, ...fields) => ({ id, kind: 'part', fields: fields.map((heldParts, index) => ({ name: 'field' + index, set: 'Set', heldParts })) });
 const held = (partId, multiplicity = 'one') => ({ part: partId, multiplicity });
@@ -34,6 +34,21 @@ test('a part that holds itself does not hang under itself without end', () => {
 
 test('a variable that no set gives a part has nothing under it', () => {
   assert.deepEqual(partsUnderVariable({ id: 'ore', kind: 'variable' }, {}), []);
+});
+
+const referring = (id, fieldsHeld, ...targetIds) => { const holder = part(id, ...fieldsHeld); holder.fields.push(...targetIds.map((target) => ({ name: 'to' + target, set: 'Texts', references: [{ part: target, field: 'key', invariant: 'invariant' }] }))); return holder; };
+const lanes = (...parts) => Object.fromEntries(lanesOfReferences(partsUnderVariable(variable(held(parts[0].id)), byId(...parts))));
+
+test('the references to one part share a lane, the shortest run beside the boxes', () => {
+  assert.deepEqual(lanes(referring('Floor', [[held('Factory')], [held('Line')], [held('Check')]]), part('Factory'), referring('Line', [], 'Factory', 'Line'), referring('Check', [], 'Factory')), { Line: 0, Factory: 1 });
+});
+
+test('two references that run beside different boxes take the same lane', () => {
+  assert.deepEqual(lanes(referring('Floor', [[held('Line')], [held('Check')]]), referring('Line', [], 'Line'), referring('Check', [], 'Check')), { Line: 0, Check: 0 });
+});
+
+test('a reference to a part of another variable has no lane', () => {
+  assert.deepEqual(lanes(referring('Floor', [], 'WorkItem'), part('WorkItem')), {});
 });
 
 test('a set is shown with the signs of TLA+', () => {

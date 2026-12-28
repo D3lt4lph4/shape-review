@@ -142,6 +142,15 @@ try {
           check(shown.length === reached.size && shown.every((partId) => reached.has(partId)), variable.name + ' opens into its parts (' + shown.length + ' of ' + reached.size + ')');
           check(await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-variable .vp-box"), function (e) { return e.getBoundingClientRect(); }); return document.documentElement.scrollWidth <= window.innerWidth && boxes.every(function (box, i) { return !i || box.top >= boxes[i - 1].bottom; }); })()'), 'no part covers another and nothing is wider than the screen');
           await shot('model-parts-' + variable.name + '-' + name);
+          const references = [...reached].flatMap((partId) => nodesById[partId].fields.flatMap((f) => f.references || [])), drawnReferences = references.filter((reference) => reached.has(reference.part));
+          const drawnFor = await run('({ markers: document.querySelectorAll("#mv-variable .vp-reference").length, arrows: document.querySelectorAll("#mv-variable .vp-arrow").length })');
+          check(drawnFor.markers === references.length && drawnFor.arrows === drawnReferences.length, 'every reference is told on its field and has an arrow (' + drawnFor.markers + ', ' + drawnFor.arrows + ')');
+          if (references.length) {
+            check(await run('[].every.call(document.querySelectorAll("#mv-variable .vp-reference"), function (e) { var row = e.getBoundingClientRect(), after = getComputedStyle(e, "::after"); return row.height - parseFloat(after.top) >= 40; })'), 'a reference is at least 40 px high to tap');
+            const stated = await run('(function () { var e = document.querySelector("#mv-variable .vp-reference"); e.click(); return { invariant: e.dataset.element, said: document.getElementById("mv-sheet").textContent, selected: document.querySelectorAll("#mv-variable .vp-reference.selected, #mv-variable .vp-arrow.selected").length }; })()');
+            check(stated.said.includes(nodesById[stated.invariant].sentence) && stated.selected >= 1, 'a tap on a reference opens the invariant that states it, ' + nodesById[stated.invariant].name);
+            await shot('model-reference-' + variable.name + '-' + name);
+          }
           const implementedPart = [...reached].map((partId) => nodesById[partId]).find(leadsToOneClass);
           if (implementedPart) {
             await run('[].filter.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element === ' + JSON.stringify(implementedPart.id) + '; })[0].click()');

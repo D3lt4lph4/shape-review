@@ -139,7 +139,8 @@ pub(super) fn is_temporal(body: &[Token]) -> bool {
         })
 }
 
-fn ends_expression(token: &Token) -> bool {
+/// Whether an expression may end with this token.
+pub(super) fn ends_expression(token: &Token) -> bool {
     use super::token::TokenKind;
     let is_word_of_language: bool = matches!(token.written, "IN" | "THEN" | "ELSE" | "LET");
     match token.kind {

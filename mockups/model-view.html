@@ -160,7 +160,7 @@
     clearSelection(); selectedId = id; pane.classList.add('has-selection');
     var drawn = drawings.filter(function (candidate) { return candidate.boxes[id]; })[0];
     if (drawn) highlight(drawn, id);
-    [].forEach.call(variableHost.querySelectorAll('.vp-box'), function (box) { box.classList.toggle('selected', box.dataset.element === id); });
+    [].forEach.call(variableHost.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === id); });
     describe(nodesById[id]);
   }
   // A part has no box among the models: a finding may still lead to it.

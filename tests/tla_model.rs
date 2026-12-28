@@ -36,6 +36,8 @@ TypeOk == payments \in Seq(Payment)
 ====
 ";
 
+const ORDERS_MODULE: &str = include_str!("../src/extract/functional_model/tla/fixtures/Orders.tla");
+
 fn till_repository(folder: &TempDir) -> PathBuf {
     let repo: PathBuf = folder.path().join("till");
     std::fs::create_dir_all(&repo).expect("creates the repository's folder");
@@ -110,6 +112,51 @@ fn a_variable_and_a_field_name_the_parts_they_hold_with_how_many() {
                 "heldParts": [{ "part": "part:Till/Refund", "multiplicity": "optional" }]
             }
         ])
+    );
+}
+
+#[test]
+fn a_field_names_the_part_it_refers_to_with_the_invariant_that_says_so() {
+    let folder: TempDir = TempDir::new("tla-references");
+    let repo: PathBuf = till_repository(&folder);
+    let module: String = ORDERS_MODULE.replace(
+        "Stated ==\n    TRUE\n",
+        r"Stated ==
+    /\ {order.customerKey : order \in Members(shop.orders)}
+        \subseteq {customer.key : customer \in Members(shop.customers)} \cup {Anyone}
+    /\ {order.shelfNumber : order \in Members(shop.orders)}
+        = {shelf.number : shelf \in stock.shelves}
+    /\ \A shelf \in stock.shelves : shelf.aisle # shop.mainCustomerKey
+",
+    );
+    write(&repo, "model/tla/Orders.tla", &module);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    let fields: &Value = &node(&graph, "part:Orders/Order")["fields"];
+    assert_eq!(
+        fields[1]["references"],
+        json!([{
+            "part": "part:Orders/Customer",
+            "field": "key",
+            "optional": true,
+            "otherAllowedValue": "Anyone",
+            "invariant": "invariant:Orders/Stated"
+        }])
+    );
+    assert_eq!(
+        fields[2]["references"],
+        json!([{
+            "part": "part:Orders/Shelf",
+            "field": "number",
+            "everyTargetUsed": true,
+            "invariant": "invariant:Orders/Stated"
+        }])
+    );
+    assert!(fields[0].get("references").is_none());
+    assert_eq!(graph["modelFaults"][0]["kind"], "invariantOverTwoParts");
+    let unclassified: &Value = finding(&graph, "modelUnclassified").expect("a finding");
+    assert_eq!(
+        unclassified["evidence"][0]["text"],
+        "model/tla/Orders.tla:53: Stated is an invariant over two parts, not read as a reference: it relates Shelf.aisle to Shop.mainCustomerKey"
     );
 }
 

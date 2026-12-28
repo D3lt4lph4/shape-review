@@ -6,7 +6,7 @@ use super::token::{closing_index, split_outside_brackets, Token};
 use crate::model::Multiplicity;
 
 /// The name that stands for something absent.
-const ABSENT: &str = "None";
+pub(super) const ABSENT: &str = "None";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct HeldName<'a> {

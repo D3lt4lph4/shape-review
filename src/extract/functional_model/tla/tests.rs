@@ -1,5 +1,7 @@
 //! Tests of the conventions, on TLA+ files that the official parser accepts (`fixtures/`).
 
+mod references_between_parts;
+
 use super::super::code_reference::CodeAtCommit;
 use super::super::FunctionalModel;
 use super::{functional_model, TlaFile};
@@ -197,6 +199,7 @@ fn a_set_of_records_is_a_part_with_its_fields() {
         name: name.to_string(),
         set: set.to_string(),
         held_parts,
+        references: vec![],
     };
     assert_eq!(
         drawer.fields,

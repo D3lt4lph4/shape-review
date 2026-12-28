@@ -13,7 +13,7 @@
 - model-view.html     the Model tab, shown when the graph has a functional model, laid out in the
                       browser by layout-worker.js;
 - variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
-                      under which: variable-parts.js);
+                      under which, and where the references run: variable-parts.js);
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
 It also writes mockups/layout-worker.js, the Web Worker that lays out a map in the browser:
@@ -31,7 +31,7 @@ def read(name): return open(M + name, encoding='utf-8').read()
 cs, mr, pm, fd, st, hp, md, vp = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
-variable_parts_js = read('variable-parts.js').replace('export { partsUnderVariable, setInSigns };' + NL, '')
+variable_parts_js = read('variable-parts.js').replace('export { partsUnderVariable, lanesOfReferences, setInSigns };' + NL, '')
 assert 'export' not in variable_parts_js
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
