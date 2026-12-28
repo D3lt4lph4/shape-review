@@ -5,13 +5,14 @@
 //! \A holder \in HolderSet : \E target \in TargetSet : target.field = holder.field
 //! {holder.field : holder \in HolderSet} \subseteq {target.field : target \in TargetSet}
 //! ```
+//!
+//! A set is `variable.field`, or a name: that of a variable or of a state function; each of them
+//! also inside `Members(...)`.
 
 use super::held_names::ABSENT;
+use super::set_members::MEMBERS;
 use super::stated_conditions::without_parentheses;
 use super::token::{split_outside_brackets, Token};
-
-/// The operator that gives the set of the members of a sequence.
-const MEMBERS: &str = "Members";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ReferenceShape<'a> {
@@ -32,11 +33,15 @@ pub(super) struct FieldOfMembers<'a> {
     pub field_names: Vec<&'a str>,
 }
 
-/// `variable.field`, or `Members(variable.field)` when the field is a sequence.
+/// The set that members are taken from, without the `Members(...)` of a sequence around it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct MemberSet<'a> {
-    pub variable_name: &'a str,
-    pub field_name: &'a str,
+pub(super) enum MemberSet<'a> {
+    /// A variable or a state function.
+    Named(&'a str),
+    FieldOfVariable {
+        variable_name: &'a str,
+        field_name: &'a str,
+    },
 }
 
 pub(super) fn reference_shape<'a>(condition: &[Token<'a>]) -> Option<ReferenceShape<'a>> {
@@ -198,12 +203,13 @@ fn bound_member<'a>(tokens: &[Token<'a>]) -> Option<(&'a str, MemberSet<'a>)> {
 
 fn member_set<'a>(tokens: &[Token<'a>]) -> Option<MemberSet<'a>> {
     match tokens {
-        [variable, point, field] if point.is(".") => Some(MemberSet {
+        [name] => Some(MemberSet::Named(name.name()?)),
+        [variable, point, field] if point.is(".") => Some(MemberSet::FieldOfVariable {
             variable_name: variable.name()?,
             field_name: field.name()?,
         }),
         [members, opening, inside @ .., closing]
-            if members.is(MEMBERS) && opening.is("(") && closing.is(")") && inside.len() == 3 =>
+            if members.is(MEMBERS) && opening.is("(") && closing.is(")") =>
         {
             member_set(inside)
         }

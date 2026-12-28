@@ -28,7 +28,7 @@
   .mv button { font: inherit; color: inherit; cursor: pointer; }
   .mv .mv-variable { padding: 9px 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 600; overflow-wrap: anywhere;
                      --status: var(--pale); color: var(--text); background: color-mix(in srgb, var(--status) 12%, var(--ground)); border: 3px solid var(--status); border-radius: 6px; }
-  .mv .mv-variable small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); } .mv .mv-variable i { margin-left: 7px; font: 500 11px var(--mono); color: var(--text); }
+  .mv .mv-variable small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); } .mv .mv-variable i { margin-left: 7px; white-space: nowrap; font: 500 11px var(--mono); color: var(--text); }
   .mv .added { --status: var(--added); } .mv .changed { --status: var(--changed); } .mv .removed { --status: var(--removed); }
   .mv .mv-variable.removed { border-style: dashed; text-decoration: line-through; }
   .mv .mv-variable.selected { box-shadow: 0 0 0 2.5px var(--text); }
@@ -64,6 +64,8 @@
     [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
   };
+  // How much of its root part a variable is, said on its box.
+  var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
@@ -130,8 +132,7 @@
     var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
     addName(box, variable.name);
     heldParts.forEach(function (held) {
-      var root = addElement(box, 'small', '', nodesById[held.part].name), multiplicity = multiplicityText([held.multiplicity]);
-      if (multiplicity) addElement(root, 'i', '', multiplicity);
+      addElement(addElement(box, 'small', '', nodesById[held.part].name), 'i', '', ROOT_PART_COUNT_NAMES[held.multiplicity]);
     });
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }

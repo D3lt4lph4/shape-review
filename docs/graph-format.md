@@ -256,7 +256,7 @@ All but `model` also have `models`, the ids of the models the element belongs to
   { "part": "part:Floor/Line", "field": "key", "optional": true, "otherAllowedValue": "AllLines", "invariant": "invariant:Floor/ChecksApplyToExistingLines" } ] } ]
 ```
 
-`references` are the parts whose name, key or identifier the field holds, absent when there is none. A reference is only read from an invariant that says that its target exists: one whose body, after an optional guard `Guard =>`, is one of these two, alone or as a member of a conjunction. `HolderSet` and `TargetSet` are a field of a variable, or `Members(...)` of one:
+`references` are the parts whose name, key or identifier the field holds, absent when there is none. A reference is only read from an invariant that says that its target exists: one whose body, after an optional guard `Guard =>`, is one of these two, alone or as a member of a conjunction. `HolderSet` and `TargetSet` are a field of a variable, a variable that is a collection of a part, or a state function without parameters whose members are followed; each of them also inside `Members(...)`:
 
 ```
 \A holder \in HolderSet : \E target \in TargetSet : target.field = holder.field
@@ -270,6 +270,8 @@ All but `model` also have `models`, the ids of the models the element belongs to
 - `invariant` is the id of the invariant. Two invariants that state the same reference give it twice.
 
 The holder may go through a field that holds one part (`holder.inner.field`): the reference is then on the field of that inner part.
+
+The members of a state function are followed when its body only flattens what the variables hold: a name of such a set, `set.field`, `Members(set)`, `UNION {set : member \in set}`, `{member : member \in set}`, `{member.field : member \in set}` or `{[field |-> member.field, ...] : member \in set}`. A field of a record written there is the field of the part it copies, and the reference is on that one. A filter, `\cup`, `IF` or a computed value is not followed: an invariant of one of the two shapes over such a set is reported as `invariantOverTwoParts`.
 
 ```json
 "matches": [ {

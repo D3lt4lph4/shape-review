@@ -6,8 +6,9 @@ use super::held_parts::{FieldOfPart, HeldPartStatement, HeldParts};
 use super::module::Definition;
 use super::module_set::{Heading, ModuleSet, StatementId, StatementKind};
 use super::named_statements::NamedStatements;
-use super::reference_shape::{reference_shape, FieldOfMembers, MemberSet, ReferenceShape};
+use super::reference_shape::{reference_shape, FieldOfMembers, MemberSet};
 use super::relation_between_parts::{relation_between_parts, RelationBetweenParts};
+use super::set_members::{members_of_field_of_variable, members_of_named_set, SetMembers};
 use super::stated_conditions::stated_conditions;
 use super::token::Token;
 use crate::extract::functional_model::element_kind::ElementKind;
@@ -23,8 +24,16 @@ pub(super) struct ReferenceBetweenParts<'a> {
     pub invariant_id: StatementId,
 }
 
-/// The references that the invariants state. An invariant that relates two parts in another way is
-/// reported, once.
+/// What one condition of an invariant says of two parts.
+enum StatedReference<'a> {
+    Read(ReferenceBetweenParts<'a>),
+    /// It has the shape of a reference, over a set whose members are not followed.
+    OverUnfollowedSet(&'a str),
+    Unrecognised,
+}
+
+/// The references that the invariants state. An invariant that relates two parts in another way, or
+/// over a set that is not followed, is reported, once.
 pub(super) fn references_between_parts<'a>(
     held_parts: &HeldParts<'_, 'a>,
     faults: &mut Vec<ModelFault>,
@@ -36,44 +45,59 @@ pub(super) fn references_between_parts<'a>(
         let Some(definition) = module_set.definition(invariant_id) else {
             continue;
         };
-        let mut unread_relation: Option<RelationBetweenParts> = None;
+        let mut unread_reason: Option<String> = None;
         for condition in stated_conditions(&definition.body) {
             match reference_stated(held_parts, invariant_id, condition) {
-                Some(reference) if !references.contains(&reference) => references.push(reference),
-                Some(_) => {}
-                None => {
-                    unread_relation = unread_relation.or_else(|| {
+                StatedReference::Read(reference) if !references.contains(&reference) => {
+                    references.push(reference)
+                }
+                StatedReference::Read(_) => {}
+                StatedReference::OverUnfollowedSet(set_name) => {
+                    unread_reason = unread_reason
+                        .or_else(|| Some(format!("the members of {set_name} are not followed")));
+                }
+                StatedReference::Unrecognised => {
+                    unread_reason = unread_reason.or_else(|| {
                         relation_between_parts(held_parts, invariant_id.module_index, condition)
+                            .map(|relation: RelationBetweenParts| {
+                                written_relation(module_set, relation)
+                            })
                     });
                 }
             }
         }
-        if let Some(relation) = unread_relation {
+        if let Some(reason) = unread_reason {
             faults.push(unread_relation_fault(
                 module_set,
                 invariant_id,
                 definition,
-                relation,
+                &reason,
             ));
         }
     }
     references
 }
 
+fn written_relation(module_set: &ModuleSet, relation: RelationBetweenParts) -> String {
+    let written = |field: FieldOfPart| -> String {
+        format!("{}.{}", module_set.heading(field.part_id).name, field.name)
+    };
+    format!(
+        "it relates {} to {}",
+        written(relation.left),
+        written(relation.right)
+    )
+}
+
 fn unread_relation_fault(
     module_set: &ModuleSet,
     invariant_id: StatementId,
     definition: &Definition,
-    relation: RelationBetweenParts,
+    reason: &str,
 ) -> ModelFault {
-    let written = |field: FieldOfPart| -> String {
-        format!("{}.{}", module_set.heading(field.part_id).name, field.name)
-    };
     let text: String = format!(
-        "{} is an invariant over two parts, not read as a reference: it relates {} to {}",
-        definition.name,
-        written(relation.left),
-        written(relation.right)
+        "{} is an invariant over two parts, not read as a reference: {reason}",
+        definition.name
     );
     fault_at(
         module_set,
@@ -88,23 +112,46 @@ fn reference_stated<'a>(
     held_parts: &HeldParts<'_, 'a>,
     invariant_id: StatementId,
     condition: &[Token<'a>],
-) -> Option<ReferenceBetweenParts<'a>> {
-    let shape: ReferenceShape = reference_shape(condition)?;
+) -> StatedReference<'a> {
     let module_index: usize = invariant_id.module_index;
+    let Some(shape) = reference_shape(condition) else {
+        return StatedReference::Unrecognised;
+    };
     let stands_for_constant: bool = shape
         .other_allowed_value
         .is_none_or(|name: &str| is_constant(held_parts, module_index, name));
     if !stands_for_constant {
-        return None;
+        return StatedReference::Unrecognised;
     }
-    Some(ReferenceBetweenParts {
-        holder: field_of_part(held_parts, module_index, &shape.holder)?,
-        target: field_of_part(held_parts, module_index, &shape.target)?,
-        is_optional: shape.is_optional,
-        other_allowed_value: shape.other_allowed_value,
-        uses_every_target: shape.uses_every_target,
-        invariant_id,
-    })
+    let holder: Option<FieldOfPart> = field_of_part(held_parts, module_index, &shape.holder);
+    let target: Option<FieldOfPart> = field_of_part(held_parts, module_index, &shape.target);
+    match (holder, target) {
+        // A field that is said to hold its own values says nothing.
+        (Some(holder), Some(target)) if holder != target => {
+            StatedReference::Read(ReferenceBetweenParts {
+                holder,
+                target,
+                is_optional: shape.is_optional,
+                other_allowed_value: shape.other_allowed_value,
+                uses_every_target: shape.uses_every_target,
+                invariant_id,
+            })
+        }
+        _ => [(holder, shape.holder), (target, shape.target)]
+            .into_iter()
+            .filter(|(field, _): &(Option<FieldOfPart>, FieldOfMembers)| field.is_none())
+            .find_map(
+                |(_, field): (Option<FieldOfPart>, FieldOfMembers<'a>)| match field.members {
+                    MemberSet::Named(set_name) => {
+                        (!is_constant(held_parts, module_index, set_name)
+                            && held_parts.module_set.find(module_index, set_name).is_some())
+                        .then_some(StatedReference::OverUnfollowedSet(set_name))
+                    }
+                    MemberSet::FieldOfVariable { .. } => None,
+                },
+            )
+            .unwrap_or(StatedReference::Unrecognised),
+    }
 }
 
 /// Whether a name stands for the same value in every state: a constant, or a definition without
@@ -129,7 +176,22 @@ fn field_of_part<'a>(
     field: &FieldOfMembers<'a>,
 ) -> Option<FieldOfPart<'a>> {
     let (name, names_of_holding_fields): (&&str, &[&str]) = field.field_names.split_last()?;
-    let mut parts: Vec<StatementId> = parts_in_set(held_parts, module_index, &field.members);
+    let set_members: SetMembers = match field.members {
+        MemberSet::Named(set_name) => members_of_named_set(held_parts, module_index, set_name),
+        MemberSet::FieldOfVariable {
+            variable_name,
+            field_name,
+        } => members_of_field_of_variable(held_parts, module_index, variable_name, field_name),
+    }?;
+    let mut parts: Vec<StatementId> = match set_members {
+        SetMembers::Parts(part_ids) => part_ids,
+        SetMembers::Records(copied_fields) => {
+            return copied_fields
+                .get(name)
+                .copied()
+                .filter(|_: &FieldOfPart| names_of_holding_fields.is_empty());
+        }
+    };
     for holding_field_name in names_of_holding_fields {
         parts = parts
             .into_iter()
@@ -144,25 +206,4 @@ fn field_of_part<'a>(
         [part_id] => Some(FieldOfPart { part_id, name }),
         _ => None,
     }
-}
-
-/// The parts that a field of a variable holds several of.
-fn parts_in_set(
-    held_parts: &HeldParts,
-    module_index: usize,
-    members: &MemberSet,
-) -> Vec<StatementId> {
-    held_parts
-        .module_set
-        .find(module_index, members.variable_name)
-        .filter(|id: &StatementId| id.kind == StatementKind::Variable)
-        .map_or(vec![], |variable_id: StatementId| {
-            held_parts.of_variable(variable_id)
-        })
-        .into_iter()
-        .filter_map(|root: HeldPartStatement| held_parts.of_field(root.part_id, members.field_name))
-        .flatten()
-        .filter(|held_part: &HeldPartStatement| held_part.multiplicity == Multiplicity::Many)
-        .map(|held_part: HeldPartStatement| held_part.part_id)
-        .collect()
 }

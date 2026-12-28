@@ -4,6 +4,7 @@ mod cover;
 mod matches_between_parts;
 mod models_in_folders;
 mod references_between_parts;
+mod references_over_sets;
 
 use super::super::code_reference::CodeAtCommit;
 use super::super::FunctionalModel;

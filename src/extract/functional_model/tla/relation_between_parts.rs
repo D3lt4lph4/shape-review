@@ -4,6 +4,7 @@
 use super::body_names::stands_for_a_value;
 use super::held_parts::{FieldOfPart, HeldPartStatement, HeldParts};
 use super::module_set::{StatementId, StatementKind};
+use super::set_members::{members_of_named_set, SetMembers, MEMBERS};
 use super::stated_conditions::without_parentheses;
 use super::token::{closing_index, split_outside_brackets, Token};
 
@@ -30,8 +31,6 @@ const SIDE_ENDS: [&str; 22] = [
     "/\\", "\\/", "=>", "<=>", "\\equiv", "~>", "~", "\\lnot", ":", ",", "==", "|->", "->", "[]",
     "THEN", "ELSE", "IN", "IF", "LET", "CASE", "\\A", "\\E",
 ];
-/// The operator whose values are those it is given: the values of the others are their own.
-const MEMBERS: &str = "Members";
 
 /// The two fields of a comparison, each of another part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,6 +218,9 @@ impl<'a> NamedFields<'_, '_, 'a> {
         let Some((name, names_of_holding_fields)) = path.field_names.split_last() else {
             return vec![];
         };
+        if let Some(copied_field) = self.copied_field(path, members) {
+            return vec![copied_field];
+        }
         self.parts_at(path.name, names_of_holding_fields, members)
             .into_iter()
             .filter(|part_id: &StatementId| {
@@ -228,6 +230,25 @@ impl<'a> NamedFields<'_, '_, 'a> {
             })
             .map(|part_id: StatementId| FieldOfPart { part_id, name })
             .collect()
+    }
+
+    /// The field that `member.field` copies, for a member of a state function whose members are
+    /// records written in place.
+    fn copied_field(
+        &self,
+        path: &Path<'_, 'a>,
+        members: &[Member<'_, 'a>],
+    ) -> Option<FieldOfPart<'a>> {
+        let [field_name] = path.field_names[..] else {
+            return None;
+        };
+        let [set_name] = member_named(path.name, members)?.set else {
+            return None;
+        };
+        match members_of_named_set(self.held_parts, self.module_index, set_name.written)? {
+            SetMembers::Records(copied_fields) => copied_fields.get(field_name).copied(),
+            SetMembers::Parts(_) => None,
+        }
     }
 
     /// The parts that a name stands for, or that the fields after it lead to.
@@ -266,8 +287,8 @@ impl<'a> NamedFields<'_, '_, 'a> {
         parts
     }
 
-    /// The parts among the members of `variable.field`, `Members(variable.field)` or
-    /// `{member \in Set : condition}`.
+    /// The parts among the members of `variable.field`, `Members(variable.field)`,
+    /// `{member \in Set : condition}`, or of a variable or a state function named alone.
     fn parts_in_set(&self, set: &[Token<'a>], members: &[Member<'_, 'a>]) -> Vec<StatementId> {
         match without_parentheses(set) {
             [operator, opening, inside @ .., closing]
@@ -281,6 +302,13 @@ impl<'a> NamedFields<'_, '_, 'a> {
                         self.parts_in_set(set, members)
                     }
                     _ => vec![],
+                }
+            }
+            [name] if name.name().is_some() && member_named(name, members).is_none() => {
+                match members_of_named_set(self.held_parts, self.module_index, name.written) {
+                    Some(SetMembers::Parts(part_ids)) => part_ids,
+                    Some(SetMembers::Records(_)) => vec![],
+                    None => self.parts_at(name, &[], members),
                 }
             }
             path_tokens @ [name, ..] if name.name().is_some() => {
