@@ -18,7 +18,7 @@ pub(super) struct HeldPartStatement {
     pub multiplicity: Multiplicity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct FieldOfPart<'a> {
     pub part_id: StatementId,
     pub name: &'a str,

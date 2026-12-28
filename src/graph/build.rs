@@ -59,6 +59,8 @@ pub fn diff_graph(
         projects: vec![],
         model_refusal: comparison.model_refusal,
         model_faults: comparison.model_faults,
+        matches: comparison.matches,
+        unfollowed_comparisons: comparison.unfollowed_comparisons,
     };
     passes::run(&mut graph);
     Ok(graph)
@@ -90,6 +92,8 @@ pub fn snapshot_graph(
         projects: vec![],
         model_refusal: comparison.model_refusal,
         model_faults: comparison.model_faults,
+        matches: comparison.matches,
+        unfollowed_comparisons: comparison.unfollowed_comparisons,
     };
     passes::run(&mut graph);
     Ok(graph)

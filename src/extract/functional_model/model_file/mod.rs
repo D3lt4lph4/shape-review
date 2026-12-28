@@ -99,6 +99,8 @@ fn functional_model(
         nodes,
         links: links.into_links(),
         faults: vec![],
+        matches: vec![],
+        unfollowed_comparisons: vec![],
     })
 }
 

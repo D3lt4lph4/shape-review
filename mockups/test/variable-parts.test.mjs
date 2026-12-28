@@ -1,7 +1,7 @@
 // Which part hangs under which when a variable is opened: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { partsUnderVariable, lanesOfReferences, setInSigns } from '../variable-parts.js';
+import { partsUnderVariable, lanesOfLinks, setInSigns } from '../variable-parts.js';
 
 const part = (id, ...fields) => ({ id, kind: 'part', fields: fields.map((heldParts, index) => ({ name: 'field' + index, set: 'Set', heldParts })) });
 const held = (partId, multiplicity = 'one') => ({ part: partId, multiplicity });
@@ -43,7 +43,7 @@ test('a variable that no set gives a part has nothing under it', () => {
 });
 
 const referring = (id, fieldsHeld, ...targetIds) => { const holder = part(id, ...fieldsHeld); holder.fields.push(...targetIds.map((target) => ({ name: 'to' + target, set: 'Texts', references: [{ part: target, field: 'key', invariant: 'invariant' }] }))); return holder; };
-const lanes = (...parts) => Object.fromEntries(lanesOfReferences(partsUnderVariable(variable(held(parts[0].id)), byId(...parts))));
+const lanes = (...parts) => Object.fromEntries(lanesOfLinks(partsUnderVariable(variable(held(parts[0].id)), byId(...parts)), []));
 
 test('the references to one part share a lane, the shortest run beside the boxes', () => {
   assert.deepEqual(lanes(referring('Floor', [[held('Factory')], [held('Line')], [held('Check')]]), part('Factory'), referring('Line', [], 'Factory', 'Line'), referring('Check', [], 'Factory')), { Line: 0, Factory: 1 });
@@ -55,6 +55,25 @@ test('two references that run beside different boxes take the same lane', () => 
 
 test('a reference to a part of another variable has no lane', () => {
   assert.deepEqual(lanes(referring('Floor', [], 'WorkItem'), part('WorkItem')), {});
+});
+
+const matching = (...partAndFieldNames) => ({ ends: partAndFieldNames.map((name) => { const [partName, field] = name.split('.'); return { variable: 'shop', part: partName, field }; }), comparisons: [{ stateFunction: 'compares' }] });
+const withFields = (id, heldParts, ...fieldNames) => { const owner = part(id, heldParts); owner.fields.push(...fieldNames.map((name) => ({ name, set: 'Texts' }))); return owner; };
+
+test('two fields that match each other have a lane for their line', () => {
+  const floor = withFields('Floor', [held('Line')], 'firstLabel'), line = withFields('Line', [], 'label');
+  assert.deepEqual(Array.from(lanesOfLinks(partsUnderVariable(variable(held('Floor')), byId(floor, line)), [matching('Floor.firstLabel', 'Line.label')]).values()), [0]);
+});
+
+test('a match with a part of another variable has no lane', () => {
+  const floor = withFields('Floor', [], 'firstLabel'), workItem = withFields('WorkItem', [], 'label');
+  assert.equal(lanesOfLinks(partsUnderVariable(variable(held('Floor')), byId(floor, workItem)), [matching('Floor.firstLabel', 'WorkItem.label')]).size, 0);
+});
+
+test('two matches that run beside the same boxes take different lanes', () => {
+  const floor = withFields('Floor', [held('Line')], 'firstLabel', 'lastLabel'), line = withFields('Line', [], 'label', 'name');
+  const lanesTaken = Array.from(lanesOfLinks(partsUnderVariable(variable(held('Floor')), byId(floor, line)), [matching('Floor.firstLabel', 'Line.label'), matching('Floor.lastLabel', 'Line.name')]).values());
+  assert.deepEqual(lanesTaken.sort(), [0, 1]);
 });
 
 test('a set is shown with the signs of TLA+', () => {

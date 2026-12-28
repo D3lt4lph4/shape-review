@@ -16,7 +16,7 @@ use self::packages::{class_nodes, package_tree};
 pub use self::sources::{keep_sources, SourceMode};
 use crate::extract::Snapshot;
 use crate::hosting::git::LineCounts;
-use crate::model::{Link, ModelFault, ModelRefusal, Node};
+use crate::model::{Link, ModelFault, ModelRefusal, Node, PartMatch, UnfollowedComparison};
 use std::collections::HashMap;
 
 /// The nodes and links of the comparison, ready to go into a graph file.
@@ -28,6 +28,10 @@ pub struct Comparison {
     pub model_refusal: Option<ModelRefusal>,
     /// What the reader of the TLA+ model does not classify at head.
     pub model_faults: Vec<ModelFault>,
+    /// The fields of parts that the state functions of the model compare, at head.
+    pub matches: Vec<PartMatch>,
+    /// What may hold more of them and could not be followed, at head.
+    pub unfollowed_comparisons: Vec<UnfollowedComparison>,
 }
 
 /// Compares `base` with `head`. `numstat` gives the changed line counts per file path.
@@ -54,5 +58,7 @@ pub fn compare(
         links,
         model_refusal: functional_model.refusal,
         model_faults: functional_model.faults,
+        matches: functional_model.matches,
+        unfollowed_comparisons: functional_model.unfollowed_comparisons,
     }
 }

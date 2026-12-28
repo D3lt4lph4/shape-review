@@ -13,10 +13,11 @@
 - model-view.html     the Model tab, shown when the graph has a functional model: its state only,
                       the variables one by one or all in one picture;
 - variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
-                      under which, and where the references run: variable-parts.js);
+                      under which, and where the links run: variable-parts.js);
 - full-state.html     every variable of a model with its parts in one picture (which cell each box
-                      stands in: full-state-cells.js; the arrows of the references and their names:
-                      reference-routes.js and reference-labels.js; the drawing: full-state-layout.js);
+                      stands in: full-state-cells.js; the arrows of the links and their names:
+                      link-routes.js and link-labels.js; the drawing: full-state-layout.js);
+- links-between-parts.js  the references and the matches between parts, as both of these draw them;
 - part-box.js         the box of a variable or a part, in both of these;
 - state-findings.js   which findings are left out while the Model tab shows the state only;
 - pan-and-zoom.js     moving over the map and over the whole state;
@@ -42,12 +43,13 @@ def without_modules(js):
     js = re.sub(r'^(import|export) \{[^}]*\}.*;\n', '', js, flags=re.M)
     assert not re.search(r'^(import|export)\b', js, re.M)
     return js
+links_between_parts_js = without_modules(read('links-between-parts.js'))
 variable_parts_js = without_modules(read('variable-parts.js'))
 state_findings_js = without_modules(read('state-findings.js'))
 pan_and_zoom_js, part_box_js = read('pan-and-zoom.js'), read('part-box.js')
 # The layout keeps the names of its own parts to itself.
 full_state_layout_js = ('var { arrangeFullState, placeFullState } = (function () {' + NL
-    + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'reference-routes.js', 'reference-labels.js', 'full-state-layout.js'])
+    + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'link-routes.js', 'link-labels.js', 'full-state-layout.js'])
     + 'return { arrangeFullState, placeFullState };' + NL + '})();' + NL)
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
@@ -209,7 +211,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + part_box_js + state_findings_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
+''' + pan_and_zoom_js + part_box_js + state_findings_js + links_between_parts_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

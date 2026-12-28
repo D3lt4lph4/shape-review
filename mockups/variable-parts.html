@@ -1,8 +1,8 @@
 <title>Parts of a variable</title>
 <style>
   .vp { --arm: 32px; --arm-height: 30px; --stroke: 1.4px solid var(--pale); position: relative; padding-top: 2px; overflow-x: auto; }
-  /* The arrows of the references run in the margin of the page and in what the boxes leave beside it. */
-  .vp.vp-with-references { margin-right: -12px; padding-right: calc(16px + var(--lanes) * 9px); }
+  /* The lines between two fields run in the margin of the page and in what the boxes leave beside it. */
+  .vp.vp-with-links { margin-right: -12px; padding-right: calc(16px + var(--lanes) * 9px); }
   .vp-bar { position: sticky; top: var(--top, 0px); z-index: 2; margin: -10px -14px 6px; padding: 8px 14px; background: var(--ground); }
   .mv .vp-back { padding: 7px 14px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; }
   .mv .vp-box { display: block; width: 100%; min-width: 200px; max-width: 320px; padding: 0; text-align: left; font-size: 12.5px; line-height: 18px; cursor: pointer;
@@ -21,9 +21,15 @@
   .vp-reference::after { content: ""; position: absolute; left: 0; right: 0; top: -18px; bottom: 0; }
   .vp-reference + .vp-reference { margin-top: 18px; }
   .vp-reference small { margin-left: 7px; font: 400 11px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
+  /* What a field is matched with, side by side where there is room, each 40 px high to tap as well. */
+  .vp-matches { display: flex; flex-wrap: wrap; gap: 18px 14px; padding-left: 14px; } .vp-reference + .vp-matches { margin-top: 18px; }
+  .mv .vp-match { position: relative; padding: 0; border: 0; background: none; text-align: left; font: 500 12px/22px var(--mono); color: var(--match); overflow-wrap: anywhere; }
+  .vp-match::after { content: ""; position: absolute; left: 0; right: 0; top: -18px; bottom: 0; }
+  .mv .vp-match.selected { text-decoration: underline; text-underline-offset: 3px; }
   .mv .vp-reference.selected { text-decoration: underline; text-underline-offset: 3px; }
   .vp-arrows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
   .vp-arrow { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 5; } .vp-arrow.selected { stroke-width: 3.4; }
+  .vp-arrow.match { stroke: var(--match); stroke-width: 1.7; stroke-linecap: butt; stroke-dasharray: 8 4; } .vp-arrow.match.selected { stroke-width: 3; }
   /* The line from an owner goes down its left side, with an arm to each part it holds. */
   .vp-parts { margin-left: 10px; }
   .vp-part { position: relative; padding: 14px 0 0 var(--arm); }
@@ -35,16 +41,29 @@
 <script>
 // The class diagram of one variable: a box for each part with its fields and how far it is verified,
 // and under each box the parts it holds. A field that refers to another part says which, with a dotted
-// arrow to its box; a tap on it selects the invariant that says the part exists.
-// RV.drawVariableParts(host, variable, nodesById, { close, select }).
+// arrow to its box; a tap on it selects the invariant that says the part exists. A field that a state function
+// matches with another says which, with a dashed line between the two when both are here; a tap on it selects
+// that state function.
+// RV.drawVariableParts(host, variable, nodesById, matches, { close, select }).
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', LANE_WIDTH = 9, WAY_TO_FIRST_LANE = 14;
 
-  function addFields(box, part, nodesById, select) {
+  function addFields(box, part, nodesById, matches, select) {
     var fields = addElement(box, 'div', 'vp-fields');
     part.fields.forEach(function (field) {
       addFieldLine(fields, field);
       (field.references || []).forEach(function (reference) { addReference(fields, reference, nodesById, select); });
+      addMatches(fields, matchesOfField(matches, part.id, field.name), nodesById, select);
+    });
+  }
+  function addMatches(parent, matchesHere, nodesById, select) {
+    if (!matchesHere.length) return;
+    var list = addElement(parent, 'div', 'vp-matches');
+    matchesHere.forEach(function (match) {
+      var button = addElement(list, 'button', 'vp-match', '~\u00a0' + nodesById[match.end.part].name + '.');
+      button.append(document.createElement('wbr'), match.end.field); // a long name breaks between the part and its field
+      button.dataset.element = match.stateFunction; button.dataset.match = match.id;
+      button.onclick = function (event) { event.stopPropagation(); select(match.stateFunction, match.id); };
     });
   }
   function addReference(parent, reference, nodesById, select) {
@@ -55,15 +74,15 @@
     button.dataset.element = reference.invariant; button.dataset.target = reference.part;
     button.onclick = function (event) { event.stopPropagation(); select(reference.invariant); };
   }
-  function addParts(parent, heldParts, host, nodesById, select) {
+  function addParts(parent, heldParts, host, nodesById, matches, select) {
     if (!heldParts.length) return;
     var list = addElement(parent, 'div', 'vp-parts');
     heldParts.forEach(function (held) {
       var place = addElement(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
       if (multiplicity) addElement(place, 'span', 'vp-multiplicity', multiplicity);
       if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
-      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
-      addParts(place, held.partsUnder, host, nodesById, select);
+      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, matches, select);
+      addParts(place, held.partsUnder, host, nodesById, matches, select);
     });
   }
   function addWayToBoxAbove(parent, part, host) {
@@ -77,16 +96,17 @@
     return [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.element === partId; })[0];
   }
 
-  // ---- the arrows of the references, from the right side of a field to that of the box it refers to ----
-  function addArrows(diagram, laneOfPart) {
-    if (!laneOfPart.size) return;
-    diagram.classList.add('vp-with-references'); diagram.style.setProperty('--lanes', Math.max.apply(null, Array.from(laneOfPart.values())) + 1);
+  // ---- the arrows of the references, from the right side of a field to that of the box it refers to, and the
+  // lines of the matches, from the right side of one field to that of the other ----
+  function addArrows(diagram, laneOfLink) {
+    if (!laneOfLink.size) return;
+    diagram.classList.add('vp-with-links'); diagram.style.setProperty('--lanes', Math.max.apply(null, Array.from(laneOfLink.values())) + 1);
     var arrows = diagram.appendChild(document.createElementNS(SVG_NAMESPACE, 'svg')); arrows.setAttribute('class', 'vp-arrows');
-    placeArrows(diagram, arrows, laneOfPart);
+    placeArrows(diagram, arrows, laneOfLink);
     // The boxes change size with the page, and have none while another tab is shown.
-    new ResizeObserver(function () { placeArrows(diagram, arrows, laneOfPart); }).observe(diagram);
+    new ResizeObserver(function () { placeArrows(diagram, arrows, laneOfLink); }).observe(diagram);
   }
-  function placeArrows(diagram, arrows, laneOfPart) {
+  function placeArrows(diagram, arrows, laneOfLink) {
     arrows.textContent = ''; if (!diagram.clientWidth) return;
     var frame = diagram.getBoundingClientRect(), boxes = [].slice.call(diagram.querySelectorAll('.vp-box'));
     var left = frame.left - diagram.scrollLeft, sideOfBoxes = Math.max.apply(null, boxes.map(function (box) { return box.getBoundingClientRect().right - left; }));
@@ -95,23 +115,31 @@
     function rightMiddle(box, line) {
       var middle = line.getBoundingClientRect(); return { x: box.getBoundingClientRect().right - left, y: middle.top + middle.height / 2 - frame.top };
     }
+    function xOfLane(link) { return sideOfBoxes + WAY_TO_FIRST_LANE + laneOfLink.get(link) * LANE_WIDTH; }
     [].forEach.call(diagram.querySelectorAll('.vp-reference'), function (button) {
-      if (!laneOfPart.has(button.dataset.target)) return;
+      if (!laneOfLink.has(button.dataset.target)) return;
       var targetBox = boxOfPart(diagram, button.dataset.target), end = rightMiddle(targetBox, targetBox.querySelector('.vp-heading')), start = rightMiddle(button.closest('.vp-box'), button);
-      var laneX = sideOfBoxes + WAY_TO_FIRST_LANE + laneOfPart.get(button.dataset.target) * LANE_WIDTH;
+      var laneX = xOfLane(button.dataset.target);
       // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
+      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow reference' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
       addSvg('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
     });
+    var firstButtonByMatch = new Map();
+    [].forEach.call(diagram.querySelectorAll('.vp-match'), function (button) {
+      var matchId = button.dataset.match, otherButton = firstButtonByMatch.get(matchId); if (!laneOfLink.has(matchId)) return;
+      if (!otherButton) { firstButtonByMatch.set(matchId, button); return; }
+      var one = rightMiddle(otherButton.closest('.vp-box'), otherButton), other = rightMiddle(button.closest('.vp-box'), button);
+      addSvg('path', { d: 'M' + (one.x + 2) + ' ' + one.y + ' H' + xOfLane(matchId) + ' V' + other.y + ' H' + (other.x + 2), 'class': 'vp-arrow match' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element, 'data-match': matchId });
+    });
   }
-  window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
+  window.RV.drawVariableParts = function (host, variable, nodesById, matches, actions) {
     host.textContent = '';
     var back = addElement(addElement(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
     var diagram = addElement(host, 'div', 'vp');
     addPartBox(diagram, variable, 'vp-variable', actions.select);
     var placedParts = partsUnderVariable(variable, nodesById);
-    addParts(diagram, placedParts, host, nodesById, actions.select);
-    addArrows(diagram, lanesOfReferences(placedParts));
+    addParts(diagram, placedParts, host, nodesById, matches, actions.select);
+    addArrows(diagram, lanesOfLinks(placedParts, matches));
   };
 })();
 </script>

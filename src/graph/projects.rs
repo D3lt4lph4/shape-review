@@ -154,6 +154,8 @@ mod tests {
             projects: vec![],
             model_refusal: None,
             model_faults: vec![],
+            matches: vec![],
+            unfollowed_comparisons: vec![],
         };
         annotate(&mut g);
         g

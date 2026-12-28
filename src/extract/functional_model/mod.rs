@@ -14,7 +14,7 @@ pub mod tla;
 use self::code_reference::CodeAtCommit;
 use crate::extract::Snapshot;
 use crate::hosting::git::TreeEntry;
-use crate::model::{Link, ModelFault, Node};
+use crate::model::{Link, ModelFault, Node, PartMatch, UnfollowedComparison};
 use anyhow::Result;
 use std::path::Path;
 
@@ -37,6 +37,10 @@ pub struct FunctionalModel {
     pub links: Vec<Link>,
     /// What the reader of the TLA+ files could not classify.
     pub faults: Vec<ModelFault>,
+    /// The fields of parts that the state functions compare.
+    pub matches: Vec<PartMatch>,
+    /// What may hold more of them and could not be followed.
+    pub unfollowed_comparisons: Vec<UnfollowedComparison>,
 }
 
 /// Reads the model among `files`, the files of the commit whose code is `snapshot`.

@@ -9,7 +9,7 @@
 // a phone with the processor slowed four times. The page saved as one file ("Whole page · HTML")
 // is then opened from disk, where it must draw its map without asking for anything.
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
-import { placeGraph } from '../placed-layout.mjs';
+import { placeGraph } from '../placed-layout.mjs'; import { matchesAmong, matchesOfField } from '../links-between-parts.js';
 const args = process.argv.slice(2), flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v || true; };
 const shots = flag('--shots'), timing = flag('--time');
 const base = (args[0] || 'http://localhost:8777').replace(/\/$/, ''), repo = args[1] || 'code-review';
@@ -113,7 +113,7 @@ try {
     // into its parts, then all of them in one picture.
     if (ix.project) {
       const graph = await (await fetch(base + '/api/repos/' + repo + '/project/graph', { headers: { origin } })).json();
-      const models = graph.nodes.filter((n) => n.kind === 'model'), nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
+      const models = graph.nodes.filter((n) => n.kind === 'model'), nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n])), matches = graph.matches || [];
       const variablesOf = (model) => graph.nodes.filter((n) => n.kind === 'variable' && n.models[0] === model.id);
       const partIdsUnder = (variables) => {
         const reached = new Set(), waiting = variables.flatMap((variable) => (variable.heldParts || []).map((held) => held.part));
@@ -149,8 +149,16 @@ try {
           check(await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-variable .vp-box"), function (e) { return e.getBoundingClientRect(); }); return document.documentElement.scrollWidth <= window.innerWidth && boxes.every(function (box, i) { return !i || box.top >= boxes[i - 1].bottom; }); })()'), 'no part covers another and nothing is wider than the screen');
           await shot('model-parts-' + variable.name + '-' + name);
           const references = [...reached].flatMap((partId) => nodesById[partId].fields.flatMap((f) => f.references || [])), drawnReferences = references.filter((reference) => reached.has(reference.part));
-          const drawnFor = await run('({ markers: document.querySelectorAll("#mv-variable .vp-reference").length, arrows: document.querySelectorAll("#mv-variable .vp-arrow").length })');
+          const drawnFor = await run('({ markers: document.querySelectorAll("#mv-variable .vp-reference").length, arrows: document.querySelectorAll("#mv-variable .vp-arrow.reference").length, matchMarkers: document.querySelectorAll("#mv-variable .vp-match").length, matchLines: document.querySelectorAll("#mv-variable .vp-arrow.match").length })');
           check(drawnFor.markers === references.length && drawnFor.arrows === drawnReferences.length, 'every reference is told on its field and has an arrow (' + drawnFor.markers + ', ' + drawnFor.arrows + ')');
+          const endsHere = [...reached].flatMap((partId) => nodesById[partId].fields.flatMap((f) => matchesOfField(matches, partId, f.name)));
+          check(drawnFor.matchMarkers === endsHere.length && drawnFor.matchLines === matchesAmong(matches, reached).length, 'every match is told on its field and has a line when both fields are here (' + drawnFor.matchMarkers + ', ' + drawnFor.matchLines + ')');
+          if (endsHere.length) {
+            check(await run('[].every.call(document.querySelectorAll("#mv-variable .vp-match"), function (e) { var marker = e.getBoundingClientRect(), box = e.closest(".vp-box").getBoundingClientRect(); return marker.height - parseFloat(getComputedStyle(e, "::after").top) >= 40 && marker.right <= box.right; })'), 'a match is at least 40 px high to tap and stays in its box');
+            const compared = await run('(function () { var e = document.querySelector("#mv-variable .vp-match"); e.click(); return { stateFunction: e.dataset.element, said: document.getElementById("mv-sheet").textContent }; })()');
+            check(compared.said.includes(nodesById[compared.stateFunction].name), 'a tap on a match opens the state function that compares, ' + nodesById[compared.stateFunction].name);
+            await shot('model-match-' + variable.name + '-' + name);
+          }
           if (references.length) {
             check(await run('[].every.call(document.querySelectorAll("#mv-variable .vp-reference"), function (e) { var row = e.getBoundingClientRect(), after = getComputedStyle(e, "::after"); return row.height - parseFloat(after.top) >= 40; })'), 'a reference is at least 40 px high to tap');
             const stated = await run('(function () { var e = document.querySelector("#mv-variable .vp-reference"); e.click(); return { invariant: e.dataset.element, said: document.getElementById("mv-sheet").textContent, selected: document.querySelectorAll("#mv-variable .vp-reference.selected, #mv-variable .vp-arrow.selected").length }; })()');
@@ -169,14 +177,18 @@ try {
         await run('document.querySelector("[data-mode=full]").click()'); await sleep(200);
         const partIds = partIdsUnder(variables), whole = await run('[].map.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.dataset.element; })');
         check(variables.every((v) => whole.includes(v.id)) && [...partIds].every((partId) => whole.includes(partId)), 'the whole state has every variable and every part (' + variables.length + ' and ' + partIds.size + ')');
-        const uncovered = '(function () { var all = [].map.call(document.querySelectorAll("#mv-full .fs-box, #mv-full .fs-reference"), function (e) { return e.getBoundingClientRect(); }); return all.every(function (a, i) { return all.every(function (b, j) { return i >= j || a.left >= b.right - .5 || b.left >= a.right - .5 || a.top >= b.bottom - .5 || b.top >= a.bottom - .5; }); }); })()';
+        const uncovered = '(function () { var all = [].map.call(document.querySelectorAll("#mv-full .fs-box, #mv-full .fs-link"), function (e) { return e.getBoundingClientRect(); }); return all.every(function (a, i) { return all.every(function (b, j) { return i >= j || a.left >= b.right - .5 || b.left >= a.right - .5 || a.top >= b.bottom - .5 || b.top >= a.bottom - .5; }); }); })()';
         check(await run(uncovered), 'no box and no name of an arrow covers another');
         check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.scrollWidth <= e.clientWidth + 1; }) && document.documentElement.scrollWidth <= window.innerWidth'), 'every name fits its box and nothing is wider than the screen');
         const nameHeight = await run('14 * new DOMMatrix(getComputedStyle(document.querySelector("#mv-full .fs-drawing")).transform).a');
         check(nameHeight >= 10, 'the names can be read when it opens (' + nameHeight.toFixed(1) + ' px)');
         await shot('model-full-' + name);
         const references = [...partIds].flatMap((partId) => nodesById[partId].fields.flatMap((f) => (f.references || []).filter((reference) => partIds.has(reference.part))));
-        check(await run('document.querySelectorAll("#mv-full .fs-reference").length') === references.length, 'every reference has an arrow with a name (' + references.length + ')');
+        check(await run('document.querySelectorAll("#mv-full .fs-link.reference").length') === references.length, 'every reference has an arrow with a name (' + references.length + ')');
+        const drawnMatches = matchesAmong(matches, partIds);
+        check(await run('document.querySelectorAll("#mv-full .fs-link.match").length') === drawnMatches.length, 'every match has a line with both names (' + drawnMatches.length + ')');
+        const throughBoxes = await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.getBoundingClientRect(); }); return [].filter.call(document.querySelectorAll("#mv-full .vp-arrow"), function (line) { var toScreen = line.getScreenCTM(), length = line.getTotalLength(); for (var at = 0; at <= length; at += 4) { var p = line.getPointAtLength(at).matrixTransform(toScreen); if (boxes.some(function (b) { return p.x > b.left + 2 && p.x < b.right - 2 && p.y > b.top + 2 && p.y < b.bottom - 2; })) return true; } return false; }).length; })()');
+        check(throughBoxes === 0, 'no line between two parts goes through a box');
         // As a finger or the mouse does it, where the picture is moved with the same gestures.
         const press = async (selector, moveBy = 0) => {
           const at = await run('(function () { var r = document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 9 }; })()');
@@ -195,12 +207,22 @@ try {
           await press(heading, 60); check(await place() !== fitted && await run('document.querySelectorAll("#mv-full .vp-fields").length') === 0, 'a drag moves the picture and opens nothing');
           await run('document.querySelector(".mv-fit").click()'); await sleep(500); check(await place() === fitted, 'Fit shows it as it opened');
         }
+        if (references.length || drawnMatches.length) check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-link"), function (e) { return e.offsetHeight - 2 * parseFloat(getComputedStyle(e, "::after").top) >= 40; })'), 'the name of an arrow is at least 40 px high to tap');
         if (references.length) {
-          check(await run('[].every.call(document.querySelectorAll("#mv-full .fs-reference"), function (e) { return e.offsetHeight - 2 * parseFloat(getComputedStyle(e, "::after").top) >= 40; })'), 'the name of an arrow is at least 40 px high to tap');
-          await press('#mv-full .fs-reference');
-          const invariant = nodesById[await run('document.querySelector("#mv-full .fs-reference").dataset.element')];
+          await press('#mv-full .fs-link.reference');
+          const invariant = nodesById[await run('document.querySelector("#mv-full .fs-link.reference").dataset.element')];
           check((await run('document.getElementById("mv-sheet").textContent')).includes(invariant.sentence), 'a tap on it opens the invariant that states it, ' + invariant.name);
           await shot('model-full-reference-' + name);
+        }
+        if (drawnMatches.length) {
+          await run('(function () { var close = document.querySelector(".mv-close"); if (close) close.click(); document.querySelector(".mv-fit").click(); })()'); await sleep(500);
+          const tapped = await run('(function () { var inView = [].filter.call(document.querySelectorAll("#mv-full .fs-link.match"), function (e) { var r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + 9) === e; })[0]; if (!inView) return null; inView.id = "check-match"; return inView.dataset.element; })()');
+          check(!!tapped, 'a match is in view when it opens');
+          if (tapped) {
+            await press('#check-match');
+            check((await run('document.getElementById("mv-sheet").textContent')).includes(nodesById[tapped].name) && await run('document.querySelectorAll("#mv-full .fs-link.selected").length') === 1, 'a tap on it opens the state function that compares, ' + nodesById[tapped].name + ', and marks this match alone');
+            await shot('model-full-match-' + name);
+          }
         }
         await run('document.querySelector("[data-mode=byVariable]").click()');
         const implemented = graph.nodes.find((n) => n.kind === 'part' && partIds.has(n.id) && leadsToOneClass(n));

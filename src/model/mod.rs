@@ -7,15 +7,16 @@ mod functional_model;
 mod language;
 
 pub use self::functional_model::{
-    Action, Assumption, CodeMatch, CodeReference, Cover, HeldPart, Invariant, Model, ModelElement,
-    ModelFault, ModelFaultKind, ModelRefusal, Multiplicity, Part, PartField, PartReference,
-    RefusedCommit, StateFunction, TestReference, TlaPlace, Variable,
+    Action, Assumption, CodeMatch, CodeReference, Cover, FieldComparison, HeldPart, Invariant,
+    Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, Multiplicity, Part, PartField,
+    PartMatch, PartMatchEnd, PartReference, RefusedCommit, StateFunction, TestReference, TlaPlace,
+    UnfollowedComparison, UnfollowedKind, Variable,
 };
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -628,6 +629,16 @@ pub struct Graph {
     /// What the reader of the TLA+ model does not classify at head.
     #[serde(rename = "modelFaults", default, skip_serializing_if = "Vec::is_empty")]
     pub model_faults: Vec<ModelFault>,
+    /// The fields of parts that the state functions of the model compare, at head.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matches: Vec<PartMatch>,
+    /// What may hold more of them and could not be followed, at head.
+    #[serde(
+        rename = "unfollowedComparisons",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub unfollowed_comparisons: Vec<UnfollowedComparison>,
 }
 
 /// One project of the repository: the classes of one language below one folder, such as a Java

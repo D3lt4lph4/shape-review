@@ -112,29 +112,17 @@ impl<'a> ModuleSet<'a> {
     /// The name of a statement, its line, how many parameters it takes and its comment.
     pub fn heading(&self, id: StatementId) -> Heading<'_, 'a> {
         match (self.declaration(id), self.definition(id)) {
-            (
-                Some(Declaration {
-                    name,
-                    parameter_count,
-                    line,
-                    comment,
-                }),
-                _,
-            )
-            | (
-                None,
-                Some(Definition {
-                    name,
-                    parameter_count,
-                    line,
-                    comment,
-                    ..
-                }),
-            ) => Heading {
-                name,
-                line: *line,
-                parameter_count: *parameter_count,
-                comment,
+            (Some(declaration), _) => Heading {
+                name: declaration.name,
+                line: declaration.line,
+                parameter_count: declaration.parameter_count,
+                comment: &declaration.comment,
+            },
+            (None, Some(definition)) => Heading {
+                name: definition.name,
+                line: definition.line,
+                parameter_count: definition.parameter_names.len(),
+                comment: &definition.comment,
             },
             (None, None) => unreachable!("an id is only made for a statement that exists"),
         }

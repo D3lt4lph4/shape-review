@@ -1,5 +1,6 @@
 //! Tests of the conventions, on TLA+ files that the official parser accepts (`fixtures/`).
 
+mod matches_between_parts;
 mod references_between_parts;
 
 use super::super::code_reference::CodeAtCommit;

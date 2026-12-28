@@ -4,21 +4,26 @@ use super::classification::{fault_at, Classification, ClassifiedStatements};
 use super::cover::CoveredStatements;
 use super::held_parts::{HeldPartStatement, HeldParts};
 use super::mark::{Mark, MarkKind};
+use super::match_between_parts::{
+    MatchBetweenParts, MatchEnd, MatchesBetweenParts, MatchingComparison,
+};
 use super::module::{Definition, Module};
 use super::module_set::{Heading, ModuleSet, StatementId, StatementKind};
 use super::named_statements::NamedStatements;
 use super::record_fields::RecordField;
 use super::reference_between_parts::ReferenceBetweenParts;
 use super::token::{written_on_one_line, Token};
+use super::traced_comparison::ComparisonPlace;
 use crate::extract::functional_model::code_reference::CodeAtCommit;
 use crate::extract::functional_model::element_kind::{
     assumption_id, element_id, model_id, ElementKind,
 };
 use crate::extract::functional_model::model_links::ModelLinks;
 use crate::model::{
-    Action, Assumption, CodeReference, HeldPart, Invariant, LinkKind, Model, ModelElement,
-    ModelFault, ModelFaultKind, Node, Part, PartField, PartReference, StateFunction, Status,
-    TestReference, TlaPlace, Variable,
+    Action, Assumption, CodeReference, FieldComparison, HeldPart, Invariant, LinkKind, Model,
+    ModelElement, ModelFault, ModelFaultKind, Node, Part, PartField, PartMatch, PartMatchEnd,
+    PartReference, StateFunction, Status, TestReference, TlaPlace, UnfollowedComparison,
+    UnfollowedKind, Variable,
 };
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -38,6 +43,7 @@ pub(super) struct ModelElements<'s, 'a> {
     pub covered_statements: &'s CoveredStatements,
     pub held_parts: HeldParts<'s, 'a>,
     pub references: &'s [ReferenceBetweenParts<'a>],
+    pub matches: &'s MatchesBetweenParts<'a>,
     pub code: &'s CodeAtCommit<'s>,
 }
 
@@ -322,6 +328,77 @@ impl ModelElements<'_, '_> {
                 invariant_id: self.element_id(reference.invariant_id, ElementKind::Invariant),
             })
             .collect()
+    }
+
+    pub fn part_matches(&self) -> Vec<PartMatch> {
+        self.matches
+            .matches
+            .iter()
+            .map(|part_match: &MatchBetweenParts| PartMatch {
+                ends: part_match.ends.map(|end: MatchEnd| PartMatchEnd {
+                    variable_id: self.element_id(end.variable_id, ElementKind::Variable),
+                    part_id: self.element_id(end.field.part_id, ElementKind::Part),
+                    field_name: end.field.name.to_string(),
+                }),
+                comparisons: part_match
+                    .comparisons
+                    .iter()
+                    .map(|comparison: &MatchingComparison| self.field_comparison(comparison))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn field_comparison(&self, comparison: &MatchingComparison) -> FieldComparison {
+        let state_function_id =
+            |id: StatementId| -> String { self.element_id(id, ElementKind::StateFunction) };
+        let ComparisonPlace {
+            definition_id,
+            line,
+            ..
+        } = comparison.written_at;
+        FieldComparison {
+            definition_name: self.module_set.heading(definition_id).name.to_string(),
+            place: place(self.module_set.module_of(definition_id), line),
+            state_function_id: state_function_id(comparison.state_function_id),
+            outermost_state_function_ids: comparison
+                .outermost_state_function_ids
+                .iter()
+                .copied()
+                .map(state_function_id)
+                .collect(),
+        }
+    }
+
+    /// The comparisons of the state functions with a side that is not followed, then the
+    /// definitions that are not read.
+    pub fn unfollowed_comparisons(&self) -> Vec<UnfollowedComparison> {
+        let unfollowed = |kind: UnfollowedKind, id: StatementId, line: usize| -> _ {
+            UnfollowedComparison {
+                kind,
+                definition_name: self.module_set.heading(id).name.to_string(),
+                place: place(self.module_set.module_of(id), line),
+            }
+        };
+        let untraced_sides = self.matches.skipped_comparisons.iter().map(
+            |written_at: &ComparisonPlace| -> UnfollowedComparison {
+                unfollowed(
+                    UnfollowedKind::UntracedSide,
+                    written_at.definition_id,
+                    written_at.line,
+                )
+            },
+        );
+        let unread_definitions = self.matches.unread_definition_ids.iter().map(
+            |id: &StatementId| -> UnfollowedComparison {
+                unfollowed(
+                    UnfollowedKind::UnreadDefinition,
+                    *id,
+                    self.module_set.heading(*id).line,
+                )
+            },
+        );
+        untraced_sides.chain(unread_definitions).collect()
     }
 
     /// The code named above what is not shown, where it does not exist: no node says so.

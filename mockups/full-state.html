@@ -10,16 +10,17 @@
   .mv .fs-box .vp-fields { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; text-align: left; }
   .fs-holds { fill: none; stroke: var(--pale); stroke-width: 1.4; }
   .fs-multiplicity { font: 500 11px var(--mono); fill: var(--text); }
-  .mv .fs-reference { position: absolute; padding: 0 5px; border: 0; border-radius: 5px; background: var(--ground); font: 500 11px/18px var(--mono); color: var(--text); white-space: nowrap; }
+  .mv .fs-link { position: absolute; padding: 0 5px; border: 0; border-radius: 5px; background: var(--ground); font: 500 11px/18px var(--mono); color: var(--text); white-space: nowrap; }
   /* A tap within 40 px of height is one on the name. */
-  .fs-reference::after { content: ""; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
-  .mv .fs-reference.selected { background: var(--text); color: var(--ground); }
+  .fs-link::after { content: ""; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
+  .mv .fs-link.match { color: var(--match); }
+  .mv .fs-link.selected { background: var(--text); color: var(--ground); } .mv .fs-link.match.selected { background: var(--match); color: var(--ground); }
 </style>
 <script>
 // Everything one model keeps, in one picture to move over and zoom (pan-and-zoom.js): where things stand is
 // worked out by full-state-layout.js for the width there is. A tap on a part opens its fields in place, one on its
 // name again closes them; a tap on the fields, on a variable or on the name of an arrow selects what it is about.
-// RV.drawFullState(host, variables, nodesById, { select }) -> { fit, resized, showSelected }.
+// RV.drawFullState(host, variables, nodesById, matches, { select }) -> { fit, resized, showSelected }.
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   var LARGEST_FITTED_SCALE = 1.25, SMALLEST_READABLE_SCALE = 0.75;     // names of 14 px, not under 10.5
@@ -35,9 +36,9 @@
     return 'M' + end[0] + ' ' + end[1] + ' L' + (baseX + y * half) + ' ' + (baseY + x * half) + ' L' + (baseX - y * half) + ' ' + (baseY - x * half) + ' z';
   }
 
-  window.RV.drawFullState = function (host, variables, nodesById, actions) {
+  window.RV.drawFullState = function (host, variables, nodesById, matches, actions) {
     var view = addElement(host, 'div', 'fs'), drawing = addElement(view, 'div', 'fs-drawing');
-    var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], references = [], arrangement = null, drawnWidth = 0, picture = { width: 1, height: 1 };
+    var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], links = [], arrangement = null, drawnWidth = 0, picture = { width: 1, height: 1 };
     var gestures = panAndZoom(view, { drawnSize: function () { return { w: picture.width, h: picture.height }; }, isControl: function () { return false; }, moved: move, tapped: tap });
     // The view takes the clicks of a finger or the mouse as taps; those left come from the keyboard.
     view.addEventListener('click', function (event) { if (event.detail === 0) tap(event.target); });
@@ -56,13 +57,7 @@
       (function draw(boxTrees) {
         boxTrees.forEach(function (boxTree) { boxesById.set(boxTree.id, drawBox(boxTree)); draw(boxTree.partsUnder); });
       })(variableTrees);
-      references = Array.from(drawnPartIds).flatMap(function (partId) {
-        return nodesById[partId].fields.flatMap(function (field) {
-          return (field.references || []).filter(function (reference) { return drawnPartIds.has(reference.part); }).map(function (reference) {
-            return { holder: partId, target: reference.part, label: field.name + (reference.optional ? ' ' + MultiplicitySign.optional : ''), invariant: reference.invariant };
-          });
-        });
-      });
+      links = linksBetweenParts(drawnPartIds, nodesById, matches);
     }
     function drawBox(boxTree) {
       var isPart = Boolean(boxTree.element.fields), box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box ' + (isPart ? 'fs-part' : 'vp-variable'));
@@ -87,8 +82,8 @@
         var isOpened = openedPartIds.has(idAndBox[0]); idAndBox[1].style.width = (isOpened ? arrangement.openedBoxWidth : arrangement.boxWidth) + 'px';
         return [idAndBox[0], idAndBox[1].offsetHeight];
       }));
-      picture = placeFullState(arrangement, boxHeights, references);
-      [].forEach.call(drawing.querySelectorAll('svg, .fs-block, .fs-reference'), function (element) { element.remove(); });
+      picture = placeFullState(arrangement, boxHeights, links);
+      [].forEach.call(drawing.querySelectorAll('svg, .fs-block, .fs-link'), function (element) { element.remove(); });
       picture.boxes.forEach(function (placed) { placedBoxes.set(placed.id, placed); setPlace(boxesById.get(placed.id), placed); });
       drawLines(); picture.blocks.forEach(function (block) { setPlace(drawing.insertBefore(addElement(drawing, 'div', 'fs-block'), drawing.firstChild), block).style.height = block.height + 'px'; });
     }
@@ -103,11 +98,12 @@
         addSvg(svg, 'text', { x: line.multiplicity.x, y: line.multiplicity.y, 'dominant-baseline': 'central', 'text-anchor': line.multiplicity.isCentred ? 'middle' : 'end', 'class': 'fs-multiplicity' }).textContent = line.multiplicity.text;
       });
       arrows = picture.arrows.map(function (arrow, index) {
+        var link = links[index];
         // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-        var line = addSvg(svg, 'path', { d: pathThrough(arrow.points.slice().reverse()), 'class': 'vp-arrow', 'data-element': references[index].invariant });
-        addSvg(svg, 'path', { d: headAt(arrow.points), fill: 'var(--text)' });
-        var name = setPlace(addElement(drawing, 'button', 'fs-reference', references[index].label), arrow.label);
-        name.dataset.element = references[index].invariant; name.dataset.tap = Tap.Select;
+        var line = addSvg(svg, 'path', { d: pathThrough(arrow.points.slice().reverse()), 'class': 'vp-arrow ' + link.kind });
+        if (link.kind === LinkKind.Reference) addSvg(svg, 'path', { d: headAt(arrow.points), fill: 'var(--text)' });
+        var name = setPlace(addElement(drawing, 'button', 'fs-link ' + link.kind, link.label), arrow.label);
+        name.dataset.element = link.saidBy; name.dataset.tap = Tap.Select; if (link.kind === LinkKind.Match) name.dataset.match = link.id;
         return { line: line, name: name, label: arrow.label };
       });
     }
@@ -137,7 +133,7 @@
     function tap(target) {
       var button = target.closest('[data-tap]'); if (!button) return;
       var id = button.closest('[data-element]').dataset.element;
-      if (button.dataset.tap === Tap.Select) { actions.select(id); return; }
+      if (button.dataset.tap === Tap.Select) { actions.select(id, button.dataset.match); return; }
       if (button.dataset.tap === Tap.GoTo) { bringIntoView(placedBoxes.get(id), placedBoxes.get(id).height, 0); return; }
       var before = placedBoxes.get(id), at = gestures.position;
       toggleFields(id); place();
@@ -153,11 +149,12 @@
       fit: function () { fit(true); },
       /** Draws again when the width there is has changed; the height changes with the bars of a phone's browser. */
       resized: function () { if (view.clientWidth && view.clientWidth !== drawnWidth) { place(); fit(false); } },
-      showSelected: function (id, sheetHeight) {
-        arrows.forEach(function (arrow) { var isSelected = arrow.name.dataset.element === id; arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
+      showSelected: function (id, matchId, sheetHeight) {
+        function isSelectedArrow(arrow) { return arrow.name.dataset.element === id && arrow.name.dataset.match === matchId; }
+        arrows.forEach(function (arrow) { var isSelected = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
         boxesById.forEach(function (box) { box.classList.toggle('selected', box.dataset.element === id); });
         if (!id) return;
-        var arrow = arrows.filter(function (candidate) { return candidate.name.dataset.element === id; })[0], placed = placedBoxes.get(id);
+        var arrow = arrows.filter(isSelectedArrow)[0], placed = placedBoxes.get(id);
         if (arrow) bringIntoView(arrow.label, arrow.label.height, sheetHeight); else if (placed) bringIntoView(placed, Math.min(placed.height, 60), sheetHeight);
       },
     };

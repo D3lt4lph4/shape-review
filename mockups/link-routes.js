@@ -1,7 +1,7 @@
-// The ways of the arrows of the references through the grid of the whole state, by the shortest way with the
+// The ways of the arrows of the links between parts (links-between-parts.js) through the grid of the whole state, by the shortest way with the
 // fewest bends and crossings. An arrow only ever runs in the gaps between the boxes, so it crosses no box; it
 // crosses a line that says "holds", or another arrow, straight or not at all, and shares its way only with the
-// arrows to the same box.
+// arrows of its kind to the same box.
 //
 // Between two rows of boxes there are lanes, side by side; `lanes` counts them for each gap. A place
 // on a way is { stop, gap, lane }: `stop` is an index in `stops`, the places from left to right where a way may
@@ -49,11 +49,12 @@ function openPlaces() {
 }
 
 /**
- * The way of every reference, or null when one finds none: [{ start, end, places }]. `references` are
- * [{ holderCell, targetCell, sharesWay }]; `start` and `end` are { stop, side }, the side of the box they are on.
+ * The way of every link, or null when one finds none: [{ start, end, places }]. `links` are
+ * [{ holderCell, targetCell, sharedWay }]; `start` and `end` are { stop, side }, the side of the box they are on;
+ * those with the same `sharedWay` may run together, and one with null runs alone.
  * `isEmpty(row, column)` says that no box stands in a cell.
  */
-function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines, isEmpty }) {
+function routesOfLinks(links, { stops, gapCount, laneCount, holdsLines, isEmpty }) {
   const holds = whatHoldsLinesMeet(holdsLines);
   const passing = new Map(), sharedWays = new Set(), startPorts = new Set(), endPorts = new Map();
   const placeCount = gapCount * laneCount, keyOf = (stop, line) => line * stops.length + stop;
@@ -106,8 +107,8 @@ function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines
     ]));
   }
 
-  function shortestRoute({ holderCell, targetCell, sharesWay }, index) {
-    const target = sharesWay ? targetCell.id : 'alone ' + index;
+  function shortestRoute({ holderCell, targetCell, sharedWay }, index) {
+    const target = sharedWay || 'alone ' + index;
     const ends = new Map();
     portsOf(targetCell).forEach((port) => {
       const key = portKey(targetCell, port.stop, port.side), taken = endPorts.get(key);
@@ -158,12 +159,12 @@ function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines
 
   // The shortest first: the long ones then find their way around them.
   const distance = ({ holderCell, targetCell }) => Math.abs(holderCell.row - targetCell.row) + Math.abs(holderCell.column - targetCell.column);
-  const order = references.map((reference, index) => index).sort((one, other) => distance(references[one]) - distance(references[other]) || one - other);
+  const order = links.map((link, index) => index).sort((one, other) => distance(links[one]) - distance(links[other]) || one - other);
   const routes = [];
   for (const index of order) {
-    const found = shortestRoute(references[index], index); if (!found) return null;
-    routes[index] = keepRoute(found.target, found.reached, references[index]);
+    const found = shortestRoute(links[index], index); if (!found) return null;
+    routes[index] = keepRoute(found.target, found.reached, links[index]);
   }
   return routes;
 }
-export { routesOfReferences, Side };
+export { routesOfLinks, Side };

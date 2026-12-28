@@ -15,9 +15,11 @@ use std::ops::Range;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Definition<'a> {
     pub name: &'a str,
-    pub parameter_count: usize,
+    pub parameter_names: Vec<&'a str>,
     pub line: usize,
     pub body: Vec<Token<'a>>,
+    /// How many of the first tokens of `body` are the `[key \in Set]` of `Name[key \in Set] ==`.
+    pub bound_token_count: usize,
     pub comment: ElementComment,
 }
 
@@ -81,7 +83,7 @@ fn statement_kind(token: &Token) -> Option<StatementKind> {
 /// The start of a definition: `Name ==`, `Name(...) ==` or `Name[...] ==`.
 struct DefinitionHead<'a> {
     name: &'a str,
-    parameter_count: usize,
+    parameter_names: Vec<&'a str>,
     /// What `Name[x \in S] ==` holds between its brackets: the sets named there are read like the
     /// body. Empty for the two other forms.
     bounds: Range<usize>,
@@ -95,7 +97,7 @@ fn definition_head<'a>(tokens: &[Token<'a>], index: usize) -> Option<DefinitionH
     if next.is("==") {
         return Some(DefinitionHead {
             name,
-            parameter_count: 0,
+            parameter_names: vec![],
             bounds: 0..0,
             body_index: index + 2,
         });
@@ -110,14 +112,17 @@ fn definition_head<'a>(tokens: &[Token<'a>], index: usize) -> Option<DefinitionH
     if next.is("[") {
         return Some(DefinitionHead {
             name,
-            parameter_count: 0,
+            parameter_names: vec![],
             bounds: index + 1..closing + 1,
             body_index: closing + 2,
         });
     }
     Some(DefinitionHead {
         name,
-        parameter_count: split_outside_brackets(&tokens[index + 2..closing], ",").len(),
+        parameter_names: split_outside_brackets(&tokens[index + 2..closing], ",")
+            .into_iter()
+            .filter_map(|parameter: &[Token<'a>]| parameter.first()?.name())
+            .collect(),
         bounds: 0..0,
         body_index: closing + 2,
     })
@@ -477,7 +482,7 @@ impl<'a> ModuleReader<'a> {
             .flatten();
         let Some(DefinitionHead {
             name,
-            parameter_count,
+            parameter_names,
             bounds,
             body_index,
         }) = head
@@ -500,6 +505,7 @@ impl<'a> ModuleReader<'a> {
         }
         let comment: ElementComment = self.read_comment(&comment_lines);
         self.report_definitions_out_of_line(name, &statement[body_index..]);
+        let bound_token_count: usize = bounds.len();
         let body: Vec<Token> = [&statement[bounds], &statement[body_index..]].concat();
         if self
             .module
@@ -516,9 +522,10 @@ impl<'a> ModuleReader<'a> {
         }
         self.module.definitions.push(Definition {
             name,
-            parameter_count,
+            parameter_names,
             line,
             body,
+            bound_token_count,
             comment,
         });
     }

@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "repo": "shop",
   "base": null,
   "head": { "ref": "main", "commit": "0000000000000000000000000000000000000001" },
@@ -37,10 +37,15 @@
     { "kind": "invariant", "id": "invariant:Shop/OrdersNameKnownCustomers", "name": "OrdersNameKnownCustomers", "status": "unchanged", "models": ["model:Shop"], "sentence": "An order with a customer names one that has an account.", "cover": "tested", "statedBy": [] },
     { "kind": "invariant", "id": "invariant:Shop/OrderLinesPointToProducts", "name": "OrderLinesPointToProducts", "status": "unchanged", "models": ["model:Shop"], "sentence": "Every order line is about a product of the catalogue.", "cover": "tested", "statedBy": [] },
     { "kind": "invariant", "id": "invariant:Shop/ProductsAreInACategory", "name": "ProductsAreInACategory", "status": "unchanged", "models": ["model:Shop"], "sentence": "Every product stands in a category that exists.", "cover": "checked", "statedBy": [] },
-    { "kind": "invariant", "id": "invariant:Shop/FavouritesAreProducts", "name": "FavouritesAreProducts", "status": "unchanged", "models": ["model:Shop"], "sentence": "A favourite is a product of the catalogue.", "cover": "tested", "statedBy": [] }
+    { "kind": "invariant", "id": "invariant:Shop/FavouritesAreProducts", "name": "FavouritesAreProducts", "status": "unchanged", "models": ["model:Shop"], "sentence": "A favourite is a product of the catalogue.", "cover": "tested", "statedBy": [] },
+    { "kind": "stateFunction", "id": "stateFunction:Shop/SpecialitiesOfTown", "name": "SpecialitiesOfTown", "status": "unchanged", "models": ["model:Shop"], "sentence": "The categories named after the town of an address.", "cover": "tested", "code": [] }
   ],
   "links": [],
   "overlaps": [],
   "findings": [],
-  "projects": []
+  "projects": [],
+  "matches": [{
+    "ends": [{ "variable": "variable:Shop/orders", "part": "part:Shop/Address", "field": "town" }, { "variable": "variable:Shop/catalogue", "part": "part:Shop/Category", "field": "name" }],
+    "comparisons": [{ "definition": "SpecialitiesOfTown", "place": { "file": "model/tla/Shop.tla", "line": 80 }, "stateFunction": "stateFunction:Shop/SpecialitiesOfTown", "outermostStateFunctions": ["stateFunction:Shop/SpecialitiesOfTown"] }]
+  }]
 }

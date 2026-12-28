@@ -11,9 +11,12 @@ mod configuration;
 mod configured_check;
 mod cover;
 mod element_comment;
+mod expression;
+mod expression_reader;
 mod held_names;
 mod held_parts;
 mod mark;
+mod match_between_parts;
 mod model_elements;
 mod module;
 mod module_set;
@@ -27,12 +30,16 @@ mod stated_conditions;
 #[cfg(test)]
 mod tests;
 mod token;
+mod traced_comparison;
+mod value_origin;
+mod value_tracer;
 
 use self::classification::{fault_at, ClassifiedStatements};
 use self::configuration::Configuration;
 use self::configured_check::ConfiguredCheck;
 use self::cover::CoveredStatements;
 use self::held_parts::HeldParts;
+use self::match_between_parts::{matches_between_parts, MatchesBetweenParts};
 use self::model_elements::ModelElements;
 use self::module::{read_module, Module, ModuleFault};
 use self::module_set::ModuleSet;
@@ -117,6 +124,7 @@ fn functional_model(
         classified_statements: &classified_statements,
     };
     let references: Vec<ReferenceBetweenParts> = references_between_parts(&held_parts, &mut faults);
+    let matches: MatchesBetweenParts = matches_between_parts(&held_parts, &references);
     let model_elements: ModelElements = ModelElements {
         module_set: &module_set,
         named_statements: &named_statements,
@@ -124,6 +132,7 @@ fn functional_model(
         covered_statements: &covered_statements,
         held_parts,
         references: &references,
+        matches: &matches,
         code,
     };
     let nodes: Vec<Node> = model_elements.nodes()?;
@@ -137,6 +146,8 @@ fn functional_model(
         nodes,
         links: links.into_links(),
         faults,
+        matches: model_elements.part_matches(),
+        unfollowed_comparisons: model_elements.unfollowed_comparisons(),
     })
 }
 

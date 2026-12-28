@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { arrangeFullState, placeFullState } from '../full-state-layout.js';
+import { LinkKind, linksBetweenParts } from '../links-between-parts.js';
 import { partsUnderVariable } from '../variable-parts.js';
 
 const PHONE_WIDTH = 380, COMPUTER_WIDTH = 960, CLOSED_HEIGHT = 42, OPENED_HEIGHT = 260, SMALLEST_TAP = 40;
@@ -11,8 +12,9 @@ const NOTHING_OPENED = new Set();
 
 const holding = (id, ...partsUnder) => ({ id, multiplicity: null, partsUnder });
 const many = (boxTree) => ({ ...boxTree, multiplicity: '*' });
-const refersTo = (holder, target, label) => ({ holder, target, label });
-/** Four variables of 11, 7, 2 and 1 parts, as the first real model has, with its references. */
+const refersTo = (holder, target, label) => ({ kind: LinkKind.Reference, holder, target, label });
+const matches = (holder, target, label) => ({ kind: LinkKind.Match, holder, target, label });
+/** Four variables of 11, 7, 2 and 1 parts, as the first real model has, with its references and its matches. */
 const floorVariables = [
   holding('floorConfiguration', holding('FloorConfiguration', holding('GitlabScope'), many(holding('Factory')),
     many(holding('Line', holding('LineOnly'), many(holding('Step')), holding('Storage'), many(holding('ParkedTank')), many(holding('Exit')))), many(holding('Check')), many(holding('Client')))),
@@ -24,10 +26,15 @@ const floorReferences = [
   refersTo('Line', 'Factory', 'factoryName'), refersTo('Line', 'Line', 'feeds 0..1'), refersTo('Check', 'Line', 'appliesTo 0..1'), refersTo('LineOnly', 'Client', 'client 0..1'),
   refersTo('LabelChange', 'WorkItem', 'workItemId'), refersTo('MergeRequest', 'WorkItem', 'workItemId 0..1'), refersTo('FeatureMembership', 'WorkItem', 'workItemId'), refersTo('FeatureMembership', 'Feature', 'featureId'),
 ];
-function draw(variableTrees, references, width, openedIds = NOTHING_OPENED) {
+const floorLinks = floorReferences.concat([
+  matches('LineOnly', 'WorkItem', 'byEmail ~ createdByEmail'), matches('Step', 'WorkItem', 'label ~ labels'), matches('Storage', 'WorkItem', 'label ~ labels'), matches('ParkedTank', 'WorkItem', 'label ~ labels'),
+  matches('Exit', 'WorkItem', 'label ~ labels'), matches('Line', 'WorkItem', 'mainLabel ~ labels'), matches('Client', 'WorkItem', 'label ~ labels'), matches('Client', 'WorkItem', 'projects ~ projectPath'),
+  matches('LabelChange', 'Step', 'label ~ label'), matches('LabelChange', 'Storage', 'label ~ label'), matches('FloorConfiguration', 'Line', 'mainLabelPriority ~ mainLabel'), matches('FloorConfiguration', 'Factory', 'oreFactoryName ~ name'),
+]);
+function draw(variableTrees, links, width, openedIds = NOTHING_OPENED) {
   const arrangement = arrangeFullState(variableTrees, width, openedIds);
   const boxHeights = new Map(arrangement.cells.map(({ id }) => [id, openedIds.has(id) ? OPENED_HEIGHT : CLOSED_HEIGHT]));
-  return placeFullState(arrangement, boxHeights, references);
+  return placeFullState(arrangement, boxHeights, links);
 }
 const boxOf = (drawing, id) => drawing.boxes.find((box) => box.id === id);
 const meet = (one, other) => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height;
@@ -42,83 +49,83 @@ const rowsOf = (boxes) => boxes.reduce((rows, box) => rows.set(box.y, (rows.get(
 
 test('no box covers another', () => {
   WIDTHS.forEach((width) => {
-    const { boxes } = draw(floorVariables, floorReferences, width);
+    const { boxes } = draw(floorVariables, floorLinks, width);
     boxes.forEach((box, index) => boxes.slice(index + 1).forEach((other) => assert.ok(!meet(box, other), box.id + ' and ' + other.id)));
   });
 });
 
 test('every box stands once in the picture', () => {
-  const ids = draw(floorVariables, floorReferences, PHONE_WIDTH).boxes.map((box) => box.id);
+  const ids = draw(floorVariables, floorLinks, PHONE_WIDTH).boxes.map((box) => box.id);
   assert.equal(new Set(ids).size, ids.length); assert.equal(ids.length, 25);
 });
 
 test('a phone shows two boxes in a row and a computer five', () => {
-  const mostInRow = (width) => Math.max(...rowsOf(draw(floorVariables, floorReferences, width).boxes).values());
+  const mostInRow = (width) => Math.max(...rowsOf(draw(floorVariables, floorLinks, width).boxes).values());
   assert.equal(mostInRow(PHONE_WIDTH), 2); assert.equal(mostInRow(COMPUTER_WIDTH), 5);
 });
 
 test('the picture is no wider than the room it is given', () => {
-  WIDTHS.forEach((width) => assert.ok(draw(floorVariables, floorReferences, width).width <= width));
+  WIDTHS.forEach((width) => assert.ok(draw(floorVariables, floorLinks, width).width <= width));
 });
 
 test('the root part stands beside its variable', () => {
-  const drawing = draw(floorVariables, floorReferences, PHONE_WIDTH);
+  const drawing = draw(floorVariables, floorLinks, PHONE_WIDTH);
   assert.equal(boxOf(drawing, 'SyncRun').y, boxOf(drawing, 'syncRuns').y);
 });
 
 test('the parts a box holds stand under it', () => {
-  const drawing = draw(floorVariables, floorReferences, PHONE_WIDTH);
+  const drawing = draw(floorVariables, floorLinks, PHONE_WIDTH);
   ['LineOnly', 'Step', 'Storage', 'ParkedTank', 'Exit'].forEach((id) => assert.ok(boxOf(drawing, id).y > boxOf(drawing, 'Line').y + CLOSED_HEIGHT));
 });
 
 test('the blocks of a phone stand one under the other', () => {
-  const { blocks } = draw(floorVariables, floorReferences, PHONE_WIDTH);
+  const { blocks } = draw(floorVariables, floorLinks, PHONE_WIDTH);
   blocks.slice(1).forEach((block, index) => assert.ok(block.y >= blocks[index].y + blocks[index].height));
 });
 
 test('two small blocks share a row where there is room', () => {
-  const { blocks } = draw(floorVariables, floorReferences, COMPUTER_WIDTH), blockOf = (id) => blocks.find((block) => block.id === id);
+  const { blocks } = draw(floorVariables, floorLinks, COMPUTER_WIDTH), blockOf = (id) => blocks.find((block) => block.id === id);
   assert.equal(blockOf('lastReadings').y, blockOf('syncRuns').y);
 });
 
 test('a larger block is the wider one', () => {
-  const { blocks } = draw(floorVariables, floorReferences, COMPUTER_WIDTH), widthOf = (id) => blocks.find((block) => block.id === id).width;
+  const { blocks } = draw(floorVariables, floorLinks, COMPUTER_WIDTH), widthOf = (id) => blocks.find((block) => block.id === id).width;
   assert.ok(widthOf('floorConfiguration') > widthOf('syncedFloor'));
 });
 
 test('no line or arrow goes through a box', () => {
   WIDTHS.forEach((width) => {
-    const { boxes, holds, arrows } = draw(floorVariables, floorReferences, width);
+    const { boxes, holds, arrows } = draw(floorVariables, floorLinks, width);
     holds.concat(arrows).forEach((line) => boxes.forEach((box) => assert.ok(!goesThrough(line.points, box), box.id + ' ' + JSON.stringify(line.points))));
   });
 });
 
 test('an arrow goes from the box of its holder to the box it refers to', () => {
-  const drawing = draw(floorVariables, floorReferences, COMPUTER_WIDTH);
+  const drawing = draw(floorVariables, floorLinks, COMPUTER_WIDTH);
   const touches = ([x, y], box) => x > box.x && x < box.x + box.width && (y === box.y || y === box.y + box.height);
   drawing.arrows.forEach(({ points }, index) => {
-    assert.ok(touches(points[0], boxOf(drawing, floorReferences[index].holder))); assert.ok(touches(points.at(-1), boxOf(drawing, floorReferences[index].target)));
+    assert.ok(touches(points[0], boxOf(drawing, floorLinks[index].holder))); assert.ok(touches(points.at(-1), boxOf(drawing, floorLinks[index].target)));
   });
 });
 
 test('the name of an arrow covers neither a box nor another name', () => {
   WIDTHS.forEach((width) => {
-    const { boxes, arrows } = draw(floorVariables, floorReferences, width), labels = arrows.map((arrow) => arrow.label);
-    labels.forEach((label, index) => boxes.concat(labels.slice(index + 1)).forEach((other) => assert.ok(!meet(label, other), floorReferences[index].label)));
+    const { boxes, arrows } = draw(floorVariables, floorLinks, width), labels = arrows.map((arrow) => arrow.label);
+    labels.forEach((label, index) => boxes.concat(labels.slice(index + 1)).forEach((other) => assert.ok(!meet(label, other), floorLinks[index].label)));
   });
 });
 
 test('a finger finds each name without touching a box or another name', () => {
   const tapArea = (label) => ({ ...label, y: label.y + label.height / 2 - SMALLEST_TAP / 2, height: SMALLEST_TAP });
   WIDTHS.forEach((width) => {
-    const { boxes, arrows } = draw(floorVariables, floorReferences, width), areas = arrows.map((arrow) => tapArea(arrow.label));
-    areas.forEach((area, index) => boxes.concat(areas.slice(index + 1)).forEach((other) => assert.ok(!meet(area, other), floorReferences[index].label)));
+    const { boxes, arrows } = draw(floorVariables, floorLinks, width), areas = arrows.map((arrow) => tapArea(arrow.label));
+    areas.forEach((area, index) => boxes.concat(areas.slice(index + 1)).forEach((other) => assert.ok(!meet(area, other), floorLinks[index].label)));
   });
 });
 
-test('arrows to different parts never lie over each other', () => {
-  const { arrows } = draw(floorVariables, floorReferences, COMPUTER_WIDTH);
-  const stretches = arrows.flatMap(({ points }, index) => points.slice(1).map((point, at) => ({ target: floorReferences[index].target, x1: Math.min(point[0], points[at][0]), x2: Math.max(point[0], points[at][0]), y1: Math.min(point[1], points[at][1]), y2: Math.max(point[1], points[at][1]) })));
+test('arrows to different parts, or of another kind, never lie over each other', () => {
+  const { arrows } = draw(floorVariables, floorLinks, COMPUTER_WIDTH);
+  const stretches = arrows.flatMap(({ points }, index) => points.slice(1).map((point, at) => ({ target: floorLinks[index].kind + ' to ' + floorLinks[index].target, x1: Math.min(point[0], points[at][0]), x2: Math.max(point[0], points[at][0]), y1: Math.min(point[1], points[at][1]), y2: Math.max(point[1], points[at][1]) })));
   stretches.forEach((one) => stretches.filter((other) => other.target !== one.target).forEach((other) => {
     const sharesColumn = one.x1 === one.x2 && other.x1 === other.x2 && one.x1 === other.x1 && one.y1 < other.y2 && other.y1 < one.y2;
     const sharesRow = one.y1 === one.y2 && other.y1 === other.y2 && one.y1 === other.y1 && one.x1 < other.x2 && other.x1 < one.x2;
@@ -132,16 +139,16 @@ test('a box that is opened stays in its row and column', () => {
 });
 
 test('the boxes under an opened one make room for its fields', () => {
-  const opened = draw(floorVariables, floorReferences, PHONE_WIDTH, new Set(['Line'])), line = boxOf(opened, 'Line');
+  const opened = draw(floorVariables, floorLinks, PHONE_WIDTH, new Set(['Line'])), line = boxOf(opened, 'Line');
   assert.equal(line.height, OPENED_HEIGHT); assert.ok(boxOf(opened, 'LineOnly').y > line.y + OPENED_HEIGHT);
 });
 
 test('a computer still shows the full width with one box opened', () => {
-  assert.ok(draw(floorVariables, floorReferences, COMPUTER_WIDTH, new Set(['Line'])).width <= COMPUTER_WIDTH);
+  assert.ok(draw(floorVariables, floorLinks, COMPUTER_WIDTH, new Set(['Line'])).width <= COMPUTER_WIDTH);
 });
 
 test('the same model always gives the same picture', () => {
-  assert.deepEqual(draw(floorVariables, floorReferences, COMPUTER_WIDTH), draw(floorVariables, floorReferences, COMPUTER_WIDTH));
+  assert.deepEqual(draw(floorVariables, floorLinks, COMPUTER_WIDTH), draw(floorVariables, floorLinks, COMPUTER_WIDTH));
 });
 
 test('a variable without parts is a box of its own', () => {
@@ -163,19 +170,28 @@ function shopTrees() {
   const treeOf = (held, holderId) => ({ id: held.isDrawnAbove ? holderId + ' > ' + held.part.id : held.part.id, multiplicity: null, partsUnder: held.partsUnder.map((under) => treeOf(under, held.part.id)) });
   return shop.nodes.filter((node) => node.kind === 'variable').map((variable) => holding(variable.id, ...partsUnderVariable(variable, shopNodesById, drawnPartIds).map((held) => treeOf(held, variable.id))));
 }
-const shopReferences = shop.nodes.filter((node) => node.kind === 'part').flatMap((part) => part.fields.flatMap((field) => (field.references || []).map((reference) => refersTo(part.id, reference.part, field.name))));
+const shopPartIds = new Set(shop.nodes.filter((node) => node.kind === 'part').map((node) => node.id));
+const shopLinks = linksBetweenParts(shopPartIds, shopNodesById, shop.matches);
 
 test('a reference to a part of another variable is drawn from block to block', () => {
   WIDTHS.forEach((width) => {
-    const drawing = draw(shopTrees(), shopReferences, width), blockAround = ([x, y]) => drawing.blocks.find((block) => x >= block.x && x <= block.x + block.width && y >= block.y && y <= block.y + block.height).id;
-    const { points } = drawing.arrows[shopReferences.findIndex((reference) => reference.label === 'customerKey')];
+    const drawing = draw(shopTrees(), shopLinks, width), blockAround = ([x, y]) => drawing.blocks.find((block) => x >= block.x && x <= block.x + block.width && y >= block.y && y <= block.y + block.height).id;
+    const { points } = drawing.arrows[shopLinks.findIndex((link) => link.label === 'customerKey 0..1')];
     assert.equal(blockAround(points[0]), 'variable:Shop/orders'); assert.equal(blockAround(points.at(-1)), 'variable:Shop/customers');
   });
 });
 
 test('an arrow from block to block goes around the boxes between them', () => {
   WIDTHS.forEach((width) => {
-    const { boxes, arrows } = draw(shopTrees(), shopReferences, width);
+    const { boxes, arrows } = draw(shopTrees(), shopLinks, width);
     arrows.forEach((arrow) => boxes.forEach((box) => assert.ok(!goesThrough(arrow.points, box), box.id)));
+  });
+});
+
+test('a match between parts of two variables is drawn from block to block', () => {
+  WIDTHS.forEach((width) => {
+    const drawing = draw(shopTrees(), shopLinks, width), blockAround = ([x, y]) => drawing.blocks.find((block) => x >= block.x && x <= block.x + block.width && y >= block.y && y <= block.y + block.height).id;
+    const { points } = drawing.arrows[shopLinks.findIndex((link) => link.kind === LinkKind.Match)];
+    assert.deepEqual([blockAround(points[0]), blockAround(points.at(-1))].sort(), ['variable:Shop/catalogue', 'variable:Shop/orders']);
   });
 });

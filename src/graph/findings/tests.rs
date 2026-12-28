@@ -98,6 +98,8 @@ fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
         projects: vec![],
         model_refusal: None,
         model_faults: vec![],
+        matches: vec![],
+        unfollowed_comparisons: vec![],
     };
     crate::graph::stacks::annotate(&mut g);
     g

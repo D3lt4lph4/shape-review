@@ -1,7 +1,9 @@
 //! The functional model of a comparison: every element of either commit, with its status.
 
 use crate::extract::functional_model::{FunctionalModel, StatedModel};
-use crate::model::{Link, ModelFault, ModelRefusal, Node, RefusedCommit, Status};
+use crate::model::{
+    Link, ModelFault, ModelRefusal, Node, PartMatch, RefusedCommit, Status, UnfollowedComparison,
+};
 
 /// The part of a comparison that comes from the models the two commits state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -11,6 +13,9 @@ pub(super) struct FunctionalModelComparison {
     pub refusal: Option<ModelRefusal>,
     /// Those of the head, whichever commit brought them.
     pub faults: Vec<ModelFault>,
+    /// Those of the head: a match says nothing by itself that its state function does not.
+    pub matches: Vec<PartMatch>,
+    pub unfollowed_comparisons: Vec<UnfollowedComparison>,
 }
 
 /// Compares the models of two commits. A refused model file cannot be compared: refused at head,
@@ -110,5 +115,7 @@ fn compare_models(base: &FunctionalModel, head: &FunctionalModel) -> FunctionalM
         links,
         refusal: None,
         faults: head.faults.clone(),
+        matches: head.matches.clone(),
+        unfollowed_comparisons: head.unfollowed_comparisons.clone(),
     }
 }

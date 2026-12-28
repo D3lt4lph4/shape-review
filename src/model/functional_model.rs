@@ -128,6 +128,62 @@ pub struct PartReference {
     pub invariant_id: String,
 }
 
+/// A field of one part and a field of another that a state function compares, where nothing says
+/// that they must agree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartMatch {
+    /// The two fields, without a direction.
+    pub ends: [PartMatchEnd; 2],
+    /// Every place where they are compared.
+    pub comparisons: Vec<FieldComparison>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartMatchEnd {
+    /// The id of the variable that the part is reached from.
+    #[serde(rename = "variable")]
+    pub variable_id: String,
+    /// The id of the part.
+    #[serde(rename = "part")]
+    pub part_id: String,
+    #[serde(rename = "field")]
+    pub field_name: String,
+}
+
+/// One place where the two fields of a match are compared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldComparison {
+    /// The definition whose body holds it.
+    #[serde(rename = "definition")]
+    pub definition_name: String,
+    pub place: TlaPlace,
+    /// The id of the state function it is in, or of the closest one that names that definition.
+    #[serde(rename = "stateFunction")]
+    pub state_function_id: String,
+    /// The ids of the state functions furthest out from which it is reached.
+    #[serde(rename = "outermostStateFunctions")]
+    pub outermost_state_function_ids: Vec<String>,
+}
+
+/// Something of the state functions that may hold a match and could not be followed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnfollowedComparison {
+    pub kind: UnfollowedKind,
+    /// The definition whose body holds it.
+    #[serde(rename = "definition")]
+    pub definition_name: String,
+    pub place: TlaPlace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UnfollowedKind {
+    /// A comparison with a side that no call lets follow to the field of a part.
+    UntracedSide,
+    /// A whole definition, whose body is written in a way that is not read.
+    UnreadDefinition,
+}
+
 /// A part that a variable or a field holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldPart {

@@ -389,7 +389,7 @@
   .hp-code pre { margin: 0; font: 13px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #e6f0ff; white-space: pre; overflow-wrap: normal; }
   .hp-out { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid #7ee0c3; color: #c6d8f0; font-size: 14px; }
   .mv { --ground: #0b2545; --panel: #0d2b50; --line: #1f426f; --pale: #8fb4de; --text: #e6f0ff; --muted: #9db8d9;
-        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866; --match: #f59fe0; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
         min-height: 100vh; background: var(--ground); color: var(--text); padding: 10px 14px 40px; box-sizing: border-box;
         font: 14px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .mv * { box-sizing: border-box; }
@@ -423,8 +423,8 @@
   .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
   .vp { --arm: 32px; --arm-height: 30px; --stroke: 1.4px solid var(--pale); position: relative; padding-top: 2px; overflow-x: auto; }
-  /* The arrows of the references run in the margin of the page and in what the boxes leave beside it. */
-  .vp.vp-with-references { margin-right: -12px; padding-right: calc(16px + var(--lanes) * 9px); }
+  /* The lines between two fields run in the margin of the page and in what the boxes leave beside it. */
+  .vp.vp-with-links { margin-right: -12px; padding-right: calc(16px + var(--lanes) * 9px); }
   .vp-bar { position: sticky; top: var(--top, 0px); z-index: 2; margin: -10px -14px 6px; padding: 8px 14px; background: var(--ground); }
   .mv .vp-back { padding: 7px 14px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; }
   .mv .vp-box { display: block; width: 100%; min-width: 200px; max-width: 320px; padding: 0; text-align: left; font-size: 12.5px; line-height: 18px; cursor: pointer;
@@ -443,9 +443,15 @@
   .vp-reference::after { content: ""; position: absolute; left: 0; right: 0; top: -18px; bottom: 0; }
   .vp-reference + .vp-reference { margin-top: 18px; }
   .vp-reference small { margin-left: 7px; font: 400 11px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
+  /* What a field is matched with, side by side where there is room, each 40 px high to tap as well. */
+  .vp-matches { display: flex; flex-wrap: wrap; gap: 18px 14px; padding-left: 14px; } .vp-reference + .vp-matches { margin-top: 18px; }
+  .mv .vp-match { position: relative; padding: 0; border: 0; background: none; text-align: left; font: 500 12px/22px var(--mono); color: var(--match); overflow-wrap: anywhere; }
+  .vp-match::after { content: ""; position: absolute; left: 0; right: 0; top: -18px; bottom: 0; }
+  .mv .vp-match.selected { text-decoration: underline; text-underline-offset: 3px; }
   .mv .vp-reference.selected { text-decoration: underline; text-underline-offset: 3px; }
   .vp-arrows { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
   .vp-arrow { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 5; } .vp-arrow.selected { stroke-width: 3.4; }
+  .vp-arrow.match { stroke: var(--match); stroke-width: 1.7; stroke-linecap: butt; stroke-dasharray: 8 4; } .vp-arrow.match.selected { stroke-width: 3; }
   /* The line from an owner goes down its left side, with an arm to each part it holds. */
   .vp-parts { margin-left: 10px; }
   .vp-part { position: relative; padding: 14px 0 0 var(--arm); }
@@ -463,10 +469,11 @@
   .mv .fs-box .vp-fields { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; text-align: left; }
   .fs-holds { fill: none; stroke: var(--pale); stroke-width: 1.4; }
   .fs-multiplicity { font: 500 11px var(--mono); fill: var(--text); }
-  .mv .fs-reference { position: absolute; padding: 0 5px; border: 0; border-radius: 5px; background: var(--ground); font: 500 11px/18px var(--mono); color: var(--text); white-space: nowrap; }
+  .mv .fs-link { position: absolute; padding: 0 5px; border: 0; border-radius: 5px; background: var(--ground); font: 500 11px/18px var(--mono); color: var(--text); white-space: nowrap; }
   /* A tap within 40 px of height is one on the name. */
-  .fs-reference::after { content: ""; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
-  .mv .fs-reference.selected { background: var(--text); color: var(--ground); }
+  .fs-link::after { content: ""; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
+  .mv .fs-link.match { color: var(--match); }
+  .mv .fs-link.selected { background: var(--text); color: var(--ground); } .mv .fs-link.match.selected { background: var(--match); color: var(--ground); }
   #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
@@ -719,6 +726,57 @@ function findingsOfState(graph) {
     return finding;
   }).filter(Boolean);
 }
+// The links between parts that are neither of them held by the other (graph format, "The model"): a reference, from
+// a field to the part whose key it holds, which must exist; and a match, two fields that a state function compares
+// and that may find nothing in each other. Both modes of the Model tab draw them, each kind in its own line.
+// The page has this code put in by build-review-app.py; node --test imports it.
+var LinkKind = Object.freeze({ Reference: 'reference', Match: 'match' });
+
+/** Tells a match among the others, whichever variables its parts are reached from. */
+function idOfMatch(match) { return match.ends.map(function (end) { return end.part + '.' + end.field; }).join(' ~ '); }
+
+/** The matches between two parts that are both drawn, each pair of fields once: [{ id, ends, stateFunction }]. */
+function matchesAmong(matches, drawnPartIds) {
+  var matchesById = new Map();
+  matches.forEach(function (match) {
+    var id = idOfMatch(match), areDrawn = match.ends.every(function (end) { return drawnPartIds.has(end.part); });
+    if (areDrawn && !matchesById.has(id)) matchesById.set(id, { id: id, ends: match.ends, stateFunction: match.comparisons[0].stateFunction });
+  });
+  return Array.from(matchesById.values());
+}
+
+/** What the field of a part is matched with: [{ id, end, stateFunction }], `end` being the other field. */
+function matchesOfField(matches, partId, fieldName) {
+  var found = new Map();
+  matches.forEach(function (match) {
+    match.ends.forEach(function (end, index) {
+      if (end.part === partId && end.field === fieldName) found.set(idOfMatch(match), { id: idOfMatch(match), end: match.ends[1 - index], stateFunction: match.comparisons[0].stateFunction });
+    });
+  });
+  return Array.from(found.values());
+}
+
+/**
+ * The lines of the whole state between the parts drawn: [{ id, kind, holder, target, label, saidBy }]. `saidBy` is the
+ * invariant or the state function a link rests on. A match has no direction: its `target` is the end that more
+ * matches lead to, so that their lines can run together.
+ */
+function linksBetweenParts(drawnPartIds, nodesById, matches) {
+  var references = Array.from(drawnPartIds).flatMap(function (partId) {
+    return nodesById[partId].fields.flatMap(function (field) {
+      return (field.references || []).filter(function (reference) { return drawnPartIds.has(reference.part); }).map(function (reference) {
+        return { id: partId + '.' + field.name + ' → ' + reference.part + '.' + reference.field, kind: LinkKind.Reference, holder: partId, target: reference.part, label: field.name + (reference.optional ? ' 0..1' : ''), saidBy: reference.invariant };
+      });
+    });
+  });
+  var drawnMatches = matchesAmong(matches, drawnPartIds), matchCounts = new Map();
+  drawnMatches.forEach(function (match) { match.ends.forEach(function (end) { matchCounts.set(end.part, (matchCounts.get(end.part) || 0) + 1); }); });
+  return references.concat(drawnMatches.map(function (match) {
+    var isFirstTheTarget = matchCounts.get(match.ends[0].part) > matchCounts.get(match.ends[1].part);
+    var target = match.ends[isFirstTheTarget ? 0 : 1], holder = match.ends[isFirstTheTarget ? 1 : 0];
+    return { id: match.id, kind: LinkKind.Match, holder: holder.part, target: target.part, label: holder.field + ' ~ ' + target.field, saidBy: match.stateFunction };
+  }));
+}
 // What the class diagram of a variable shows (graph format, "The model"): the parts the variable
 // holds, under each part those that its fields hold, and so on. The page has this code put in by
 // build-review-app.py; node --test imports it.
@@ -751,18 +809,20 @@ function partsUnderVariable(variable, nodesById, drawnPartIds = new Set()) {
 }
 
 /**
- * The lane beside the boxes in which the arrows to each part run, by the id of that part: Map(partId -> lane),
- * 0 next to the boxes. The arrows to one part share a lane, those to two parts never lie over each other,
- * and the shortest run innermost. A part that is not drawn under the variable has no lane.
+ * The lane beside the boxes in which each line between two fields runs, 0 next to the boxes: Map(link -> lane). The
+ * arrows of the references to one part share a lane, found by the id of that part; a match has a lane of its own,
+ * found by its id. Two lines in one lane never lie over each other, and the shortest run innermost. A link
+ * to a part that is not drawn under the variable has no lane.
  */
-function lanesOfReferences(placedParts) {
-  var placeOfPart = new Map(), placesOfHolders = new Map(), placeCount = 0;
+function lanesOfLinks(placedParts, matches) {
+  var placeOfPart = new Map(), placeOfField = new Map(), placesOfHolders = new Map(), placeCount = 0;
   (function count(parts) {
     parts.forEach(function (placed) {
       if (placed.isDrawnAbove) return;
       placeOfPart.set(placed.part.id, placeCount++);
       placed.part.fields.forEach(function (field) {
         var place = placeCount++;
+        placeOfField.set(placed.part.id + '.' + field.name, place);
         (field.references || []).forEach(function (reference) {
           if (!placesOfHolders.has(reference.part)) placesOfHolders.set(reference.part, []);
           placesOfHolders.get(reference.part).push(place);
@@ -771,17 +831,19 @@ function lanesOfReferences(placedParts) {
       count(placed.partsUnder);
     });
   })(placedParts);
+  function stretchBetween(link, places) { return { link: link, first: Math.min.apply(null, places), last: Math.max.apply(null, places) }; }
   var stretches = Array.from(placesOfHolders).filter(function (partAndHolders) { return placeOfPart.has(partAndHolders[0]); }).map(function (partAndHolders) {
-    var places = partAndHolders[1].concat(placeOfPart.get(partAndHolders[0]));
-    return { partId: partAndHolders[0], first: Math.min.apply(null, places), last: Math.max.apply(null, places) };
-  }).sort(function (one, other) { return (one.last - one.first) - (other.last - other.first); });
-  var stretchesByLane = [], laneOfPart = new Map();
+    return stretchBetween(partAndHolders[0], partAndHolders[1].concat(placeOfPart.get(partAndHolders[0])));
+  }).concat(matchesAmong(matches, new Set(placeOfPart.keys())).map(function (match) {
+    return stretchBetween(match.id, match.ends.map(function (end) { return placeOfField.get(end.part + '.' + end.field); }));
+  })).sort(function (one, other) { return (one.last - one.first) - (other.last - other.first); });
+  var stretchesByLane = [], laneOfLink = new Map();
   stretches.forEach(function (stretch) {
     var lane = 0;
     while ((stretchesByLane[lane] || []).some(function (other) { return stretch.first <= other.last && other.first <= stretch.last; })) lane++;
-    (stretchesByLane[lane] = stretchesByLane[lane] || []).push(stretch); laneOfPart.set(stretch.partId, lane);
+    (stretchesByLane[lane] = stretchesByLane[lane] || []).push(stretch); laneOfLink.set(stretch.link, lane);
   });
-  return laneOfPart;
+  return laneOfLink;
 }
 
 /** The set of a field as the TLA+ file writes it, with the signs of TLA+ in place of their spelling. */
@@ -889,10 +951,10 @@ function cellsOfFullState(variableTrees, columnCount) {
   });
   return { cells, blocks, shelfRows, columnCount: Math.max(0, ...blocks.map((block) => block.columnAfter)), rowCount: row };
 }
-// The ways of the arrows of the references through the grid of the whole state, by the shortest way with the
+// The ways of the arrows of the links between parts (links-between-parts.js) through the grid of the whole state, by the shortest way with the
 // fewest bends and crossings. An arrow only ever runs in the gaps between the boxes, so it crosses no box; it
 // crosses a line that says "holds", or another arrow, straight or not at all, and shares its way only with the
-// arrows to the same box.
+// arrows of its kind to the same box.
 //
 // Between two rows of boxes there are lanes, side by side; `lanes` counts them for each gap. A place
 // on a way is { stop, gap, lane }: `stop` is an index in `stops`, the places from left to right where a way may
@@ -940,11 +1002,12 @@ function openPlaces() {
 }
 
 /**
- * The way of every reference, or null when one finds none: [{ start, end, places }]. `references` are
- * [{ holderCell, targetCell, sharesWay }]; `start` and `end` are { stop, side }, the side of the box they are on.
+ * The way of every link, or null when one finds none: [{ start, end, places }]. `links` are
+ * [{ holderCell, targetCell, sharedWay }]; `start` and `end` are { stop, side }, the side of the box they are on;
+ * those with the same `sharedWay` may run together, and one with null runs alone.
  * `isEmpty(row, column)` says that no box stands in a cell.
  */
-function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines, isEmpty }) {
+function routesOfLinks(links, { stops, gapCount, laneCount, holdsLines, isEmpty }) {
   const holds = whatHoldsLinesMeet(holdsLines);
   const passing = new Map(), sharedWays = new Set(), startPorts = new Set(), endPorts = new Map();
   const placeCount = gapCount * laneCount, keyOf = (stop, line) => line * stops.length + stop;
@@ -997,8 +1060,8 @@ function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines
     ]));
   }
 
-  function shortestRoute({ holderCell, targetCell, sharesWay }, index) {
-    const target = sharesWay ? targetCell.id : 'alone ' + index;
+  function shortestRoute({ holderCell, targetCell, sharedWay }, index) {
+    const target = sharedWay || 'alone ' + index;
     const ends = new Map();
     portsOf(targetCell).forEach((port) => {
       const key = portKey(targetCell, port.stop, port.side), taken = endPorts.get(key);
@@ -1049,47 +1112,47 @@ function routesOfReferences(references, { stops, gapCount, laneCount, holdsLines
 
   // The shortest first: the long ones then find their way around them.
   const distance = ({ holderCell, targetCell }) => Math.abs(holderCell.row - targetCell.row) + Math.abs(holderCell.column - targetCell.column);
-  const order = references.map((reference, index) => index).sort((one, other) => distance(references[one]) - distance(references[other]) || one - other);
+  const order = links.map((link, index) => index).sort((one, other) => distance(links[one]) - distance(links[other]) || one - other);
   const routes = [];
   for (const index of order) {
-    const found = shortestRoute(references[index], index); if (!found) return null;
-    routes[index] = keepRoute(found.target, found.reached, references[index]);
+    const found = shortestRoute(links[index], index); if (!found) return null;
+    routes[index] = keepRoute(found.target, found.reached, links[index]);
   }
   return routes;
 }
 // Where the name on each arrow of the whole state stands: on a stretch of its way that no other arrow
-// uses, in a lane where it covers no other name and no other arrow. The ways are those of reference-routes.js.
+// uses, in a lane where it covers no other name and no other arrow. The ways are those of link-routes.js.
 
 const LANE_ENDS_GAP = 4, MIDDLE_STEP = 2;
 const COVERS_ARROW_COST = 100, COVERS_HOLDS_LINE_COST = 30, STANDS_ACROSS_COST = 15, NEW_LANE_COST = 10, COST_PER_PIXEL_FROM_MIDDLE = 0.05, COST_PER_PLACE_FROM_HOLDER = 0.2;
 
-/** Every step of every way: which reference makes it, and where. */
+/** Every step of every way: which link makes it, and where. */
 function stepsOf(routes) {
-  return routes.flatMap((route, reference) => route.places.slice(1).map((place, index) => ({ reference, from: route.places[index], to: place })));
+  return routes.flatMap((route, link) => route.places.slice(1).map((place, index) => ({ link, from: route.places[index], to: place })));
 }
 function stepKey({ from, to }) { return [from, to].map(({ stop, gap, lane }) => [stop, gap, lane].join()).sort().join('|'); }
 function laneKey({ gap, lane }) { return gap + ',' + lane; }
 
 /**
  * Where the labels stand, in the order of the routes: { places, covering }. A place is { gap, lane, middle }, or null
- * when a label has none; `covering` holds the references whose label has no place clear of the other arrows.
+ * when a label has none; `covering` holds the links whose label has no place clear of the other arrows.
  */
 function placesOfLabels(routes, labelWidths, { stops, width, holdsLines }) {
   const steps = stepsOf(routes), usersOfStep = new Map();
-  steps.forEach((step) => { const key = stepKey(step); if (!usersOfStep.has(key)) usersOfStep.set(key, new Set()); usersOfStep.get(key).add(step.reference); });
+  steps.forEach((step) => { const key = stepKey(step); if (!usersOfStep.has(key)) usersOfStep.set(key, new Set()); usersOfStep.get(key).add(step.link); });
   const alongLane = new Map(), acrossLane = new Map();     // the stretches in a lane; the arrows that go through it
   const addTo = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
-  steps.forEach(({ reference, from, to }) => {
+  steps.forEach(({ link, from, to }) => {
     const x1 = stops[from.stop].x, x2 = stops[to.stop].x;
-    if (x1 === x2) [from, to].forEach((place) => addTo(acrossLane, laneKey(place), { reference, x: x1 }));
-    else addTo(alongLane, laneKey(from), { reference, left: Math.min(x1, x2), right: Math.max(x1, x2) });
+    if (x1 === x2) [from, to].forEach((place) => addTo(acrossLane, laneKey(place), { link, x: x1 }));
+    else addTo(alongLane, laneKey(from), { link, left: Math.min(x1, x2), right: Math.max(x1, x2) });
   });
   const labels = [];
   const isOwn = (step) => usersOfStep.get(stepKey(step)).size === 1;
 
   /** The stretches of a way where the label may stand: { gap, lane, middle, isAcross, placesFromHolder }. */
-  function stretchesOf(route, reference) {
-    const own = steps.map((step) => step).filter((step) => step.reference === reference), stretches = [];
+  function stretchesOf(route, link) {
+    const own = steps.map((step) => step).filter((step) => step.link === link), stretches = [];
     let run = null;
     own.forEach((step, index) => {
       const isAcross = step.from.stop === step.to.stop;
@@ -1105,13 +1168,13 @@ function placesOfLabels(routes, labelWidths, { stops, width, holdsLines }) {
     });
     return along.concat(across);
   }
-  function costAt(reference, stretch, middle) {
-    const left = middle - labelWidths[reference] / 2, right = middle + labelWidths[reference] / 2, lane = laneKey(stretch);
+  function costAt(link, stretch, middle) {
+    const left = middle - labelWidths[link] / 2, right = middle + labelWidths[link] / 2, lane = laneKey(stretch);
     const touches = (otherLeft, otherRight) => otherLeft < right + LANE_ENDS_GAP && left - LANE_ENDS_GAP < otherRight;
     if (left < 0 || right > width) return Infinity;
     if (labels.some((label) => label && laneKey(label) === lane && touches(label.middle - label.width / 2, label.middle + label.width / 2))) return Infinity;
-    if ((alongLane.get(lane) || []).some((other) => other.reference !== reference && touches(other.left, other.right))) return Infinity;
-    const arrowsCovered = new Set((acrossLane.get(lane) || []).filter((other) => other.reference !== reference && touches(other.x, other.x)).map((other) => other.reference)).size;
+    if ((alongLane.get(lane) || []).some((other) => other.link !== link && touches(other.left, other.right))) return Infinity;
+    const arrowsCovered = new Set((acrossLane.get(lane) || []).filter((other) => other.link !== link && touches(other.x, other.x)).map((other) => other.link)).size;
     const trunksCovered = holdsLines.trunks.filter((trunk) => trunk.gap === stretch.gap && touches(trunk.x, trunk.x)).length;
     const railsCovered = holdsLines.rails.filter((rail) => rail.firstGap < stretch.gap && stretch.gap <= rail.lastGap && touches(rail.x, rail.x)).length;
     return arrowsCovered * COVERS_ARROW_COST + (trunksCovered + railsCovered) * COVERS_HOLDS_LINE_COST + (stretch.isAcross ? STANDS_ACROSS_COST : 0)
@@ -1119,28 +1182,29 @@ function placesOfLabels(routes, labelWidths, { stops, width, holdsLines }) {
       + Math.abs(middle - stretch.middle) * COST_PER_PIXEL_FROM_MIDDLE + stretch.placesFromHolder * COST_PER_PLACE_FROM_HOLDER;
   }
   const covering = [];
-  routes.forEach((route, reference) => {
+  routes.forEach((route, link) => {
     let best = null;
-    stretchesOf(route, reference).forEach((stretch) => {
+    stretchesOf(route, link).forEach((stretch) => {
       // The arrow goes through its label: never further from the middle of the stretch than half of it.
-      const reach = labelWidths[reference] / 2 - LANE_ENDS_GAP;
+      const reach = labelWidths[link] / 2 - LANE_ENDS_GAP;
       for (let shift = -Math.floor(reach / MIDDLE_STEP) * MIDDLE_STEP; shift <= reach; shift += MIDDLE_STEP) {
-        const cost = costAt(reference, stretch, stretch.middle + shift);
-        if (cost < Infinity && (!best || cost < best.cost)) best = { cost, gap: stretch.gap, lane: stretch.lane, middle: stretch.middle + shift, width: labelWidths[reference] };
+        const cost = costAt(link, stretch, stretch.middle + shift);
+        if (cost < Infinity && (!best || cost < best.cost)) best = { cost, gap: stretch.gap, lane: stretch.lane, middle: stretch.middle + shift, width: labelWidths[link] };
       }
     });
     labels.push(best);
-    if (!best || best.cost >= COVERS_ARROW_COST) covering.push(reference);
+    if (!best || best.cost >= COVERS_ARROW_COST) covering.push(link);
   });
   return { places: labels.map((label) => label && { gap: label.gap, lane: label.lane, middle: label.middle, width: label.width }), covering };
 }
 // The drawing of everything one model keeps (mode Full of the Model tab): where each box, line, arrow and
 // name stands. Two steps, since the page can only tell the height of a box once it knows its width:
 //   const arrangement = arrangeFullState(variableTrees, availableWidth, openedIds)   // the cells, and the width of a box
-//   const drawing = placeFullState(arrangement, boxHeights, references)              // openedIds: a Set, boxHeights: a Map
+//   const drawing = placeFullState(arrangement, boxHeights, links)                   // openedIds: a Set, boxHeights: a Map
 //
-// `variableTrees` are described in full-state-cells.js; a reference is { holder, target, label }, the ids of two
-// boxes and the text on the arrow. The same arguments always give the same drawing.
+// `variableTrees` are described in full-state-cells.js; a link is { kind, holder, target, label }, the ids of two
+// boxes and the text on its arrow (links-between-parts.js). The arrow of a match is a line without a head. The same
+// arguments always give the same drawing.
 
 const SMALLEST_BOX_WIDTH = 140, LARGEST_BOX_WIDTH = 180, OPENED_BOX_WIDTH = 212, FEWEST_COLUMNS = 2;
 // From left to right between two columns: lanes for arrows and for the line down to the next rows of parts.
@@ -1153,7 +1217,7 @@ const ROOT_LINK_Y = 20;     // from the top of a box: beside its name
 const PORTS = [0.1, 0.22, 0.34, 0.66, 0.78, 0.9];
 const LETTER_WIDTH = 6.7, SPACE_BESIDE_LABEL = 5, SPACE_BESIDE_MULTIPLICITY = 5;
 const BLOCK_EDGE = 7, SPACE_UNDER_BLOCK = 9;
-const LANES_AT_FIRST = 6, LANES_MORE = 4, MOST_ATTEMPTS = 6;
+const LANES_AT_FIRST = 6, LANES_MORE = 4, MOST_ATTEMPTS = 9, ATTEMPTS_PER_WIDTH = 3;
 
 function columnGapWidth(laneCount) { return 2 * FIRST_COLUMN_LANE + (laneCount - 1) * COLUMN_LANE_GAP; }
 function pictureWidth(columnCount, boxWidth) { return 2 * columnGapWidth(OUTER_COLUMN_LANES) + columnCount * boxWidth + (columnCount - 1) * columnGapWidth(INNER_COLUMN_LANES); }
@@ -1208,11 +1272,11 @@ function holdersOf(variableTrees, cellOfBox) {
 
 /** The lines that say "holds": as what an arrow meets on its way, and as what is drawn from each box to a part. */
 function linesOfHolders(holders, { columns, lanesOfColumnGap }) {
-  const holdsLines = { trunks: [], buses: [], rails: [], rootLinks: [], multiplicities: [] }, links = [];
+  const holdsLines = { trunks: [], buses: [], rails: [], rootLinks: [], multiplicities: [] }, holdsLinks = [];
   holders.forEach(({ cell, partsHeld, hasRootBeside }) => {
     if (hasRootBeside) {
       holdsLines.rootLinks.push({ row: cell.row, columnGap: cell.column + 1 });
-      links.push({ from: cell, to: partsHeld[0].cell, isBeside: true, multiplicity: partsHeld[0].multiplicity });
+      holdsLinks.push({ from: cell, to: partsHeld[0].cell, isBeside: true, multiplicity: partsHeld[0].multiplicity });
       return;
     }
     const firstGap = cell.row + 1, trunkX = columns[cell.column].middle, gaps = [...new Set(partsHeld.map((held) => held.cell.row))].sort((one, other) => one - other);
@@ -1230,39 +1294,41 @@ function linesOfHolders(holders, { columns, lanesOfColumnGap }) {
     partsHeld.forEach((held) => {
       const { middle } = columns[held.cell.column];
       if (held.multiplicity) holdsLines.multiplicities.push({ gap: held.cell.row, left: middle - held.multiplicity.length * LETTER_WIDTH - 2 * SPACE_BESIDE_MULTIPLICITY, right: middle });
-      links.push({ from: cell, to: held.cell, isBeside: false, railX, multiplicity: held.multiplicity });
+      holdsLinks.push({ from: cell, to: held.cell, isBeside: false, railX, multiplicity: held.multiplicity });
     });
   });
-  return { holdsLines, links };
+  return { holdsLines, holdsLinks };
 }
 
 /**
  * The ways of the arrows and the places of their names, with more lanes to choose from until every name has one.
  * Lanes that make the picture wider come only when no way is found without; a name that stands over another arrow
- * is then better than a picture that no longer fits.
+ * is then better than a picture that no longer fits, and the fewer of them the better.
  */
-function routeReferences(arrangement, references, holders, cellOfBox) {
-  const labelWidths = references.map((reference) => Math.ceil(reference.label.length * LETTER_WIDTH + 2 * SPACE_BESIDE_LABEL));
+function routeLinks(arrangement, links, holders, cellOfBox) {
+  const labelWidths = links.map((link) => Math.ceil(link.label.length * LETTER_WIDTH + 2 * SPACE_BESIDE_LABEL));
   const occupied = new Set(arrangement.cells.map((cell) => cell.row + ',' + cell.column)), withOwnWay = new Set();
-  let covered = null;
+  let covered = null, coveringCount = Infinity;
   for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
-    const across = placeColumns(arrangement, covered ? 0 : Math.floor(attempt / 2)), { holdsLines, links } = linesOfHolders(holders, across);
-    const routes = routesOfReferences(references.map(({ holder, target }, index) => ({ holderCell: cellOfBox.get(holder), targetCell: cellOfBox.get(target), sharesWay: !withOwnWay.has(index) })),
+    const across = placeColumns(arrangement, covered ? 0 : Math.floor(attempt / ATTEMPTS_PER_WIDTH)), { holdsLines, holdsLinks } = linesOfHolders(holders, across);
+    const routes = routesOfLinks(links.map(({ kind, holder, target }, index) => ({ holderCell: cellOfBox.get(holder), targetCell: cellOfBox.get(target), sharedWay: withOwnWay.has(index) ? null : kind + ' to ' + target })),
       { stops: across.stops, gapCount: arrangement.rowCount + 1, laneCount: LANES_AT_FIRST + attempt * LANES_MORE, holdsLines, isEmpty: (row, column) => !occupied.has(row + ',' + column) });
     if (!routes) continue;
     const { places, covering } = placesOfLabels(routes, labelWidths, { stops: across.stops, width: across.width, holdsLines });
-    const found = { ...across, links, routes, labels: places };
+    const found = { ...across, holdsLinks, routes, labels: places };
     if (!covering.length) return found;
-    if (!covered && places.every(Boolean)) covered = found;
-    if (covered && covering.every((reference) => withOwnWay.has(reference))) return covered;
-    covering.forEach((reference) => withOwnWay.add(reference));
+    if (covering.length < coveringCount && places.every(Boolean)) { covered = found; coveringCount = covering.length; }
+    if (covered && covering.every((link) => withOwnWay.has(link))) return covered;
+    // Each way of its own takes a place on the side of a box: first for the names that stand nowhere at all.
+    const nameless = covering.filter((link) => !places[link]);
+    (nameless.length ? nameless : covering).forEach((link) => withOwnWay.add(link));
   }
   if (covered) return covered;
-  throw new Error('no way found for ' + references.map(({ holder, target, label }) => holder + ' -' + label + '-> ' + target).join(', '));
+  throw new Error('no way found for ' + links.map(({ holder, target, label }) => holder + ' -' + label + '-> ' + target).join(', '));
 }
 
 /** From top to bottom: the rows, the lanes in use between them, and the line over a row to its parts. */
-function placeRows({ cells, rowCount, shelfRows }, boxHeights, { routes, labels, links }) {
+function placeRows({ cells, rowCount, shelfRows }, boxHeights, { routes, labels, holdsLinks }) {
   const lanesInUse = Array.from({ length: rowCount + 1 }, () => new Set());
   routes.forEach(({ places }) => places.slice(1).forEach((place, index) => { if (place.stop !== places[index].stop) lanesInUse[place.gap].add(place.lane); }));
   labels.forEach(({ gap, lane }) => lanesInUse[gap].add(lane));
@@ -1279,7 +1345,7 @@ function placeRows({ cells, rowCount, shelfRows }, boxHeights, { routes, labels,
     });
     gapTops.push(top);
     const lanesBottom = placed.length ? placed.at(-1).y + SPACE_UNDER_LAST_LANE : top; gapLaneBottoms.push(lanesBottom);
-    const isAtEdge = gap === 0 || gap === rowCount, hasLineAbove = links.some((link) => !link.isBeside && link.to.row === gap);
+    const isAtEdge = gap === 0 || gap === rowCount, hasLineAbove = holdsLinks.some((holdsLink) => !holdsLink.isBeside && holdsLink.to.row === gap);
     y = lanesBottom + (isAtEdge ? SPACE_AT_EDGE : hasLineAbove ? HOLDS_LINE_HEIGHT : SPACE_BETWEEN_BLOCKS);
     if (!isAtEdge) y = Math.max(y, top + SMALLEST_ROW_GAP);
     if (gap === rowCount) break;
@@ -1297,9 +1363,9 @@ function withoutPointsBetween(points) {
   });
 }
 
-function placeFullState(arrangement, boxHeights, references) {
+function placeFullState(arrangement, boxHeights, links) {
   const cellOfBox = new Map(arrangement.cells.map((cell) => [cell.id, cell])), holders = holdersOf(arrangement.variableTrees, cellOfBox);
-  const across = routeReferences(arrangement, references, holders, cellOfBox), down = placeRows(arrangement, boxHeights, across);
+  const across = routeLinks(arrangement, links, holders, cellOfBox), down = placeRows(arrangement, boxHeights, across);
   const { columns, stops } = across, { rowTops, laneY } = down;
   const sideOfBox = (cell, side) => rowTops[cell.row] + (side === Side.Above ? 0 : boxHeights.get(cell.id));
   const boxes = arrangement.cells.map((cell) => ({ id: cell.id, x: columns[cell.column].left, y: rowTops[cell.row], width: columns[cell.column].width, height: boxHeights.get(cell.id) }));
@@ -1308,7 +1374,7 @@ function placeFullState(arrangement, boxHeights, references) {
     const boxBottoms = arrangement.cells.filter((cell) => cell.row >= block.row && cell.row < block.rowAfter && cell.column >= block.column && cell.column < block.columnAfter).map((cell) => sideOfBox(cell, Side.Below));
     return { id: block.id, x: first.left - BLOCK_EDGE, y: top, width: last.left + last.width - first.left + 2 * BLOCK_EDGE, height: Math.max(...boxBottoms) + SPACE_UNDER_BLOCK - top };
   });
-  const holds = across.links.map(({ from, to, isBeside, railX, multiplicity }) => {
+  const holds = across.holdsLinks.map(({ from, to, isBeside, railX, multiplicity }) => {
     if (isBeside) {
       const y = rowTops[from.row] + ROOT_LINK_Y, left = columns[from.column].left + columns[from.column].width, right = columns[to.column].left;
       return { from: from.id, to: to.id, points: [[left, y], [right, y]], multiplicity: multiplicity && { text: multiplicity, x: (left + right) / 2, y: y - LANE_HEIGHT / 2, isCentred: true } };
@@ -1318,11 +1384,11 @@ function placeFullState(arrangement, boxHeights, references) {
     return { from: from.id, to: to.id, points: withoutPointsBetween([...start, ...overOtherRows, [endX, busY(to.row)], [endX, rowTops[to.row]]]),
       multiplicity: multiplicity && { text: multiplicity, x: endX - SPACE_BESIDE_MULTIPLICITY, y: rowTops[to.row] - BUS_ABOVE_ROW / 2, isCentred: false } };
   });
-  const arrows = references.map((reference, index) => {
+  const arrows = links.map((link, index) => {
     const { start, end, places } = across.routes[index], label = across.labels[index];
     // A place in a lane that nothing runs along has no height of its own: the way goes straight through it.
     const wayPoints = places.filter((place) => laneY.has(place.gap + ',' + place.lane)).map((place) => [stops[place.stop].x, laneY.get(place.gap + ',' + place.lane)]);
-    const points = withoutPointsBetween([[stops[start.stop].x, sideOfBox(cellOfBox.get(reference.holder), start.side)], ...wayPoints, [stops[end.stop].x, sideOfBox(cellOfBox.get(reference.target), end.side)]]);
+    const points = withoutPointsBetween([[stops[start.stop].x, sideOfBox(cellOfBox.get(link.holder), start.side)], ...wayPoints, [stops[end.stop].x, sideOfBox(cellOfBox.get(link.target), end.side)]]);
     return { points, label: { x: label.middle - label.width / 2, y: laneY.get(label.gap + ',' + label.lane) - LANE_HEIGHT / 2, width: label.width, height: LANE_HEIGHT } };
   });
   return { width: across.width, height: down.height, boxes, blocks, holds, arrows };
@@ -1333,7 +1399,7 @@ return { arrangeFullState, placeFullState };
 // opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
 // picture (full-state.html). For what is selected, its sentence and the code or the test behind it. The
 // actions, the state functions and the invariants are in the graph and not drawn; an invariant shows only
-// as what a reference between two parts rests on. Started by RV.startModels(graph).
+// as what a reference between two parts rests on, a state function as what compares two fields that match. Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part' });
@@ -1344,7 +1410,7 @@ return { arrangeFullState, placeFullState };
   var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
-  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, selectedMatchId, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -1394,7 +1460,7 @@ return { arrangeFullState, placeFullState };
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }
   function drawFull() {
-    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, { select: toggleSelection });
+    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, graph.matches || [], { select: toggleSelection });
     shown();
   }
   /** The tab is shown, or the window has another size. */
@@ -1410,7 +1476,7 @@ return { arrangeFullState, placeFullState };
   function openVariable(variable) {
     clearSelection(); scrollBeforeVariable = window.scrollY;
     bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
-    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
+    RV.drawVariableParts(variableHost, variable, nodesById, graph.matches || [], { close: closeVariable, select: toggleSelection });
     window.scrollTo(0, 0);
   }
   function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
@@ -1418,13 +1484,14 @@ return { arrangeFullState, placeFullState };
   // ---- selection --------------------------------------------------------------------------
   function markSelected() {
     [variablesHost, variableHost].forEach(function (host) {
-      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId); });
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId && element.dataset.match === selectedMatchId); });
     });
-    if (fullState) fullState.showSelected(selectedId, sheet.hidden ? 0 : sheet.offsetHeight);
+    if (fullState) fullState.showSelected(selectedId, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
   }
-  function clearSelection() { selectedId = null; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
-  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
-  function select(id) { selectedId = id; describe(nodesById[id]); markSelected(); }
+  function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
+  // One state function may make several matches: the one tapped is told by its own id.
+  function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
+  function select(id, matchId) { selectedId = id; selectedMatchId = matchId; describe(nodesById[id]); markSelected(); }
   /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;
@@ -1490,16 +1557,29 @@ return { arrangeFullState, placeFullState };
 })();
 // The class diagram of one variable: a box for each part with its fields and how far it is verified,
 // and under each box the parts it holds. A field that refers to another part says which, with a dotted
-// arrow to its box; a tap on it selects the invariant that says the part exists.
-// RV.drawVariableParts(host, variable, nodesById, { close, select }).
+// arrow to its box; a tap on it selects the invariant that says the part exists. A field that a state function
+// matches with another says which, with a dashed line between the two when both are here; a tap on it selects
+// that state function.
+// RV.drawVariableParts(host, variable, nodesById, matches, { close, select }).
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg', LANE_WIDTH = 9, WAY_TO_FIRST_LANE = 14;
 
-  function addFields(box, part, nodesById, select) {
+  function addFields(box, part, nodesById, matches, select) {
     var fields = addElement(box, 'div', 'vp-fields');
     part.fields.forEach(function (field) {
       addFieldLine(fields, field);
       (field.references || []).forEach(function (reference) { addReference(fields, reference, nodesById, select); });
+      addMatches(fields, matchesOfField(matches, part.id, field.name), nodesById, select);
+    });
+  }
+  function addMatches(parent, matchesHere, nodesById, select) {
+    if (!matchesHere.length) return;
+    var list = addElement(parent, 'div', 'vp-matches');
+    matchesHere.forEach(function (match) {
+      var button = addElement(list, 'button', 'vp-match', '~\u00a0' + nodesById[match.end.part].name + '.');
+      button.append(document.createElement('wbr'), match.end.field); // a long name breaks between the part and its field
+      button.dataset.element = match.stateFunction; button.dataset.match = match.id;
+      button.onclick = function (event) { event.stopPropagation(); select(match.stateFunction, match.id); };
     });
   }
   function addReference(parent, reference, nodesById, select) {
@@ -1510,15 +1590,15 @@ return { arrangeFullState, placeFullState };
     button.dataset.element = reference.invariant; button.dataset.target = reference.part;
     button.onclick = function (event) { event.stopPropagation(); select(reference.invariant); };
   }
-  function addParts(parent, heldParts, host, nodesById, select) {
+  function addParts(parent, heldParts, host, nodesById, matches, select) {
     if (!heldParts.length) return;
     var list = addElement(parent, 'div', 'vp-parts');
     heldParts.forEach(function (held) {
       var place = addElement(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
       if (multiplicity) addElement(place, 'span', 'vp-multiplicity', multiplicity);
       if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
-      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, select);
-      addParts(place, held.partsUnder, host, nodesById, select);
+      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, matches, select);
+      addParts(place, held.partsUnder, host, nodesById, matches, select);
     });
   }
   function addWayToBoxAbove(parent, part, host) {
@@ -1532,16 +1612,17 @@ return { arrangeFullState, placeFullState };
     return [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.element === partId; })[0];
   }
 
-  // ---- the arrows of the references, from the right side of a field to that of the box it refers to ----
-  function addArrows(diagram, laneOfPart) {
-    if (!laneOfPart.size) return;
-    diagram.classList.add('vp-with-references'); diagram.style.setProperty('--lanes', Math.max.apply(null, Array.from(laneOfPart.values())) + 1);
+  // ---- the arrows of the references, from the right side of a field to that of the box it refers to, and the
+  // lines of the matches, from the right side of one field to that of the other ----
+  function addArrows(diagram, laneOfLink) {
+    if (!laneOfLink.size) return;
+    diagram.classList.add('vp-with-links'); diagram.style.setProperty('--lanes', Math.max.apply(null, Array.from(laneOfLink.values())) + 1);
     var arrows = diagram.appendChild(document.createElementNS(SVG_NAMESPACE, 'svg')); arrows.setAttribute('class', 'vp-arrows');
-    placeArrows(diagram, arrows, laneOfPart);
+    placeArrows(diagram, arrows, laneOfLink);
     // The boxes change size with the page, and have none while another tab is shown.
-    new ResizeObserver(function () { placeArrows(diagram, arrows, laneOfPart); }).observe(diagram);
+    new ResizeObserver(function () { placeArrows(diagram, arrows, laneOfLink); }).observe(diagram);
   }
-  function placeArrows(diagram, arrows, laneOfPart) {
+  function placeArrows(diagram, arrows, laneOfLink) {
     arrows.textContent = ''; if (!diagram.clientWidth) return;
     var frame = diagram.getBoundingClientRect(), boxes = [].slice.call(diagram.querySelectorAll('.vp-box'));
     var left = frame.left - diagram.scrollLeft, sideOfBoxes = Math.max.apply(null, boxes.map(function (box) { return box.getBoundingClientRect().right - left; }));
@@ -1550,29 +1631,37 @@ return { arrangeFullState, placeFullState };
     function rightMiddle(box, line) {
       var middle = line.getBoundingClientRect(); return { x: box.getBoundingClientRect().right - left, y: middle.top + middle.height / 2 - frame.top };
     }
+    function xOfLane(link) { return sideOfBoxes + WAY_TO_FIRST_LANE + laneOfLink.get(link) * LANE_WIDTH; }
     [].forEach.call(diagram.querySelectorAll('.vp-reference'), function (button) {
-      if (!laneOfPart.has(button.dataset.target)) return;
+      if (!laneOfLink.has(button.dataset.target)) return;
       var targetBox = boxOfPart(diagram, button.dataset.target), end = rightMiddle(targetBox, targetBox.querySelector('.vp-heading')), start = rightMiddle(button.closest('.vp-box'), button);
-      var laneX = sideOfBoxes + WAY_TO_FIRST_LANE + laneOfPart.get(button.dataset.target) * LANE_WIDTH;
+      var laneX = xOfLane(button.dataset.target);
       // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
+      addSvg('path', { d: 'M' + (end.x + 9) + ' ' + end.y + ' H' + laneX + ' V' + start.y + ' H' + (start.x + 2), 'class': 'vp-arrow reference' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element });
       addSvg('path', { d: 'M' + (end.x + 1) + ' ' + end.y + ' l8 -4.5 v9 z', fill: 'var(--text)' });
     });
+    var firstButtonByMatch = new Map();
+    [].forEach.call(diagram.querySelectorAll('.vp-match'), function (button) {
+      var matchId = button.dataset.match, otherButton = firstButtonByMatch.get(matchId); if (!laneOfLink.has(matchId)) return;
+      if (!otherButton) { firstButtonByMatch.set(matchId, button); return; }
+      var one = rightMiddle(otherButton.closest('.vp-box'), otherButton), other = rightMiddle(button.closest('.vp-box'), button);
+      addSvg('path', { d: 'M' + (one.x + 2) + ' ' + one.y + ' H' + xOfLane(matchId) + ' V' + other.y + ' H' + (other.x + 2), 'class': 'vp-arrow match' + (button.classList.contains('selected') ? ' selected' : ''), 'data-element': button.dataset.element, 'data-match': matchId });
+    });
   }
-  window.RV.drawVariableParts = function (host, variable, nodesById, actions) {
+  window.RV.drawVariableParts = function (host, variable, nodesById, matches, actions) {
     host.textContent = '';
     var back = addElement(addElement(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
     var diagram = addElement(host, 'div', 'vp');
     addPartBox(diagram, variable, 'vp-variable', actions.select);
     var placedParts = partsUnderVariable(variable, nodesById);
-    addParts(diagram, placedParts, host, nodesById, actions.select);
-    addArrows(diagram, lanesOfReferences(placedParts));
+    addParts(diagram, placedParts, host, nodesById, matches, actions.select);
+    addArrows(diagram, lanesOfLinks(placedParts, matches));
   };
 })();
 // Everything one model keeps, in one picture to move over and zoom (pan-and-zoom.js): where things stand is
 // worked out by full-state-layout.js for the width there is. A tap on a part opens its fields in place, one on its
 // name again closes them; a tap on the fields, on a variable or on the name of an arrow selects what it is about.
-// RV.drawFullState(host, variables, nodesById, { select }) -> { fit, resized, showSelected }.
+// RV.drawFullState(host, variables, nodesById, matches, { select }) -> { fit, resized, showSelected }.
 (function () {
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   var LARGEST_FITTED_SCALE = 1.25, SMALLEST_READABLE_SCALE = 0.75;     // names of 14 px, not under 10.5
@@ -1588,9 +1677,9 @@ return { arrangeFullState, placeFullState };
     return 'M' + end[0] + ' ' + end[1] + ' L' + (baseX + y * half) + ' ' + (baseY + x * half) + ' L' + (baseX - y * half) + ' ' + (baseY - x * half) + ' z';
   }
 
-  window.RV.drawFullState = function (host, variables, nodesById, actions) {
+  window.RV.drawFullState = function (host, variables, nodesById, matches, actions) {
     var view = addElement(host, 'div', 'fs'), drawing = addElement(view, 'div', 'fs-drawing');
-    var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], references = [], arrangement = null, drawnWidth = 0, picture = { width: 1, height: 1 };
+    var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], links = [], arrangement = null, drawnWidth = 0, picture = { width: 1, height: 1 };
     var gestures = panAndZoom(view, { drawnSize: function () { return { w: picture.width, h: picture.height }; }, isControl: function () { return false; }, moved: move, tapped: tap });
     // The view takes the clicks of a finger or the mouse as taps; those left come from the keyboard.
     view.addEventListener('click', function (event) { if (event.detail === 0) tap(event.target); });
@@ -1609,13 +1698,7 @@ return { arrangeFullState, placeFullState };
       (function draw(boxTrees) {
         boxTrees.forEach(function (boxTree) { boxesById.set(boxTree.id, drawBox(boxTree)); draw(boxTree.partsUnder); });
       })(variableTrees);
-      references = Array.from(drawnPartIds).flatMap(function (partId) {
-        return nodesById[partId].fields.flatMap(function (field) {
-          return (field.references || []).filter(function (reference) { return drawnPartIds.has(reference.part); }).map(function (reference) {
-            return { holder: partId, target: reference.part, label: field.name + (reference.optional ? ' ' + MultiplicitySign.optional : ''), invariant: reference.invariant };
-          });
-        });
-      });
+      links = linksBetweenParts(drawnPartIds, nodesById, matches);
     }
     function drawBox(boxTree) {
       var isPart = Boolean(boxTree.element.fields), box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box ' + (isPart ? 'fs-part' : 'vp-variable'));
@@ -1640,8 +1723,8 @@ return { arrangeFullState, placeFullState };
         var isOpened = openedPartIds.has(idAndBox[0]); idAndBox[1].style.width = (isOpened ? arrangement.openedBoxWidth : arrangement.boxWidth) + 'px';
         return [idAndBox[0], idAndBox[1].offsetHeight];
       }));
-      picture = placeFullState(arrangement, boxHeights, references);
-      [].forEach.call(drawing.querySelectorAll('svg, .fs-block, .fs-reference'), function (element) { element.remove(); });
+      picture = placeFullState(arrangement, boxHeights, links);
+      [].forEach.call(drawing.querySelectorAll('svg, .fs-block, .fs-link'), function (element) { element.remove(); });
       picture.boxes.forEach(function (placed) { placedBoxes.set(placed.id, placed); setPlace(boxesById.get(placed.id), placed); });
       drawLines(); picture.blocks.forEach(function (block) { setPlace(drawing.insertBefore(addElement(drawing, 'div', 'fs-block'), drawing.firstChild), block).style.height = block.height + 'px'; });
     }
@@ -1656,11 +1739,12 @@ return { arrangeFullState, placeFullState };
         addSvg(svg, 'text', { x: line.multiplicity.x, y: line.multiplicity.y, 'dominant-baseline': 'central', 'text-anchor': line.multiplicity.isCentred ? 'middle' : 'end', 'class': 'fs-multiplicity' }).textContent = line.multiplicity.text;
       });
       arrows = picture.arrows.map(function (arrow, index) {
+        var link = links[index];
         // Drawn from its end: the dots of the arrows to one part then fall on each other where they share a stretch.
-        var line = addSvg(svg, 'path', { d: pathThrough(arrow.points.slice().reverse()), 'class': 'vp-arrow', 'data-element': references[index].invariant });
-        addSvg(svg, 'path', { d: headAt(arrow.points), fill: 'var(--text)' });
-        var name = setPlace(addElement(drawing, 'button', 'fs-reference', references[index].label), arrow.label);
-        name.dataset.element = references[index].invariant; name.dataset.tap = Tap.Select;
+        var line = addSvg(svg, 'path', { d: pathThrough(arrow.points.slice().reverse()), 'class': 'vp-arrow ' + link.kind });
+        if (link.kind === LinkKind.Reference) addSvg(svg, 'path', { d: headAt(arrow.points), fill: 'var(--text)' });
+        var name = setPlace(addElement(drawing, 'button', 'fs-link ' + link.kind, link.label), arrow.label);
+        name.dataset.element = link.saidBy; name.dataset.tap = Tap.Select; if (link.kind === LinkKind.Match) name.dataset.match = link.id;
         return { line: line, name: name, label: arrow.label };
       });
     }
@@ -1690,7 +1774,7 @@ return { arrangeFullState, placeFullState };
     function tap(target) {
       var button = target.closest('[data-tap]'); if (!button) return;
       var id = button.closest('[data-element]').dataset.element;
-      if (button.dataset.tap === Tap.Select) { actions.select(id); return; }
+      if (button.dataset.tap === Tap.Select) { actions.select(id, button.dataset.match); return; }
       if (button.dataset.tap === Tap.GoTo) { bringIntoView(placedBoxes.get(id), placedBoxes.get(id).height, 0); return; }
       var before = placedBoxes.get(id), at = gestures.position;
       toggleFields(id); place();
@@ -1706,11 +1790,12 @@ return { arrangeFullState, placeFullState };
       fit: function () { fit(true); },
       /** Draws again when the width there is has changed; the height changes with the bars of a phone's browser. */
       resized: function () { if (view.clientWidth && view.clientWidth !== drawnWidth) { place(); fit(false); } },
-      showSelected: function (id, sheetHeight) {
-        arrows.forEach(function (arrow) { var isSelected = arrow.name.dataset.element === id; arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
+      showSelected: function (id, matchId, sheetHeight) {
+        function isSelectedArrow(arrow) { return arrow.name.dataset.element === id && arrow.name.dataset.match === matchId; }
+        arrows.forEach(function (arrow) { var isSelected = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
         boxesById.forEach(function (box) { box.classList.toggle('selected', box.dataset.element === id); });
         if (!id) return;
-        var arrow = arrows.filter(function (candidate) { return candidate.name.dataset.element === id; })[0], placed = placedBoxes.get(id);
+        var arrow = arrows.filter(isSelectedArrow)[0], placed = placedBoxes.get(id);
         if (arrow) bringIntoView(arrow.label, arrow.label.height, sheetHeight); else if (placed) bringIntoView(placed, Math.min(placed.height, 60), sheetHeight);
       },
     };

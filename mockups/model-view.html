@@ -1,7 +1,7 @@
 <title>Model</title>
 <style>
   .mv { --ground: #0b2545; --panel: #0d2b50; --line: #1f426f; --pale: #8fb4de; --text: #e6f0ff; --muted: #9db8d9;
-        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+        --added: #7ee0c3; --removed: #ff9d6b; --changed: #ffd866; --match: #f59fe0; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
         min-height: 100vh; background: var(--ground); color: var(--text); padding: 10px 14px 40px; box-sizing: border-box;
         font: 14px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .mv * { box-sizing: border-box; }
@@ -41,7 +41,7 @@
 // opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
 // picture (full-state.html). For what is selected, its sentence and the code or the test behind it. The
 // actions, the state functions and the invariants are in the graph and not drawn; an invariant shows only
-// as what a reference between two parts rests on. Started by RV.startModels(graph).
+// as what a reference between two parts rests on, a state function as what compares two fields that match. Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part' });
@@ -52,7 +52,7 @@
   var COVER_NAMES = { checked: 'checked by TLC', tested: 'tested', declared: 'declared only' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), sheet = document.getElementById('mv-sheet');
-  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, stateMode = StateMode.ByVariable, fullState = null, selectedId = null, selectedMatchId, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -102,7 +102,7 @@
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }
   function drawFull() {
-    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, { select: toggleSelection });
+    fullState = RV.drawFullState(fullHost, variablesOf(shownModel), nodesById, graph.matches || [], { select: toggleSelection });
     shown();
   }
   /** The tab is shown, or the window has another size. */
@@ -118,7 +118,7 @@
   function openVariable(variable) {
     clearSelection(); scrollBeforeVariable = window.scrollY;
     bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
-    RV.drawVariableParts(variableHost, variable, nodesById, { close: closeVariable, select: toggleSelection });
+    RV.drawVariableParts(variableHost, variable, nodesById, graph.matches || [], { close: closeVariable, select: toggleSelection });
     window.scrollTo(0, 0);
   }
   function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
@@ -126,13 +126,14 @@
   // ---- selection --------------------------------------------------------------------------
   function markSelected() {
     [variablesHost, variableHost].forEach(function (host) {
-      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId); });
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId && element.dataset.match === selectedMatchId); });
     });
-    if (fullState) fullState.showSelected(selectedId, sheet.hidden ? 0 : sheet.offsetHeight);
+    if (fullState) fullState.showSelected(selectedId, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
   }
-  function clearSelection() { selectedId = null; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
-  function toggleSelection(id) { if (selectedId === id) clearSelection(); else select(id); }
-  function select(id) { selectedId = id; describe(nodesById[id]); markSelected(); }
+  function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
+  // One state function may make several matches: the one tapped is told by its own id.
+  function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
+  function select(id, matchId) { selectedId = id; selectedMatchId = matchId; describe(nodesById[id]); markSelected(); }
   /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;

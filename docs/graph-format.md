@@ -1,4 +1,4 @@
-# Graph file format (version 8)
+# Graph file format (version 9)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 8,
+  "version": 9,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -33,6 +33,8 @@ Version 6 reads that model from the TLA+ files of the repository (see "The model
 Version 7 adds `heldParts` on variables and on the fields of parts: the parts each holds, and how many. Nothing else changed.
 
 Version 8 adds `references` on the fields of parts: the parts a field holds the name, key or identifier of. It also adds the kind `invariantOverTwoParts` to `modelFaults`. Nothing else changed.
+
+Version 9 adds `matches` on the graph, the fields of two parts that the model compares, and `unfollowedComparisons`, the comparisons that could not be followed to their fields. Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -263,6 +265,30 @@ All but `model` also have `models`, the ids of the models the element belongs to
 - `invariant` is the id of the invariant. Two invariants that state the same reference give it twice.
 
 The holder may go through a field that holds one part (`holder.inner.field`): the reference is then on the field of that inner part.
+
+```json
+"matches": [ {
+  "ends": [
+    { "variable": "variable:Floor/configuration", "part": "part:Floor/Line", "field": "mainLabel" },
+    { "variable": "variable:Floor/syncedFloor", "part": "part:Floor/WorkItem", "field": "labels" } ],
+  "comparisons": [ {
+    "definition": "CarriedMainLabels", "place": { "file": "model/tla/Floor.tla", "line": 99 },
+    "stateFunction": "stateFunction:Floor/CarriedMainLabels",
+    "outermostStateFunctions": [ "stateFunction:Floor/StateOfStation" ] } ] } ]
+```
+
+`matches` stands on the graph, beside `nodes`, and is absent when there is none. A match is two fields whose values a state function compares, with `=`, `#`, `\in`, `\notin` or `\subseteq`, to find one part by what another holds. Unlike a reference, it says nothing of whether the target exists: the comparison may find nothing.
+
+- `ends` are the two fields, always two and in no meaningful order. `variable` is the variable whose value the comparison reads the part from;
+- `comparisons` are the places where the two are compared, at least one: `definition` and `place` say where the comparison is written, `stateFunction` is the state function nearest to it, and `outermostStateFunctions` those that no other state function on the way calls.
+
+The values are followed from the variables through bound names, parameters, `LET`, `SelectSeq` and records built in place. A pair of fields that an invariant already states as a reference is not also a match, nor is a field compared to itself. The rule is written in full in `MODEL-IN-TLA.md`, "Matches between parts". The matches are those of the head, also in a comparison of two commits, and they do not enter the status of an element.
+
+```json
+"unfollowedComparisons": [ { "kind": "untracedSide", "definition": "PathContains", "place": { "file": "model/tla/Floor.tla", "line": 190 } } ]
+```
+
+`unfollowedComparisons` are the comparisons of state functions that may hide a match, absent when there is none. They are not faults and make no finding. `kind` is `untracedSide` when one side could not be followed to where its value comes from, and `unreadDefinition` when the whole body of the definition is written in a way the reader does not read.
 
 ```json
 "code": [ { "reference": "src/till.rs::pay_in", "match": "member", "classes": ["cls:crate.till"] } ],

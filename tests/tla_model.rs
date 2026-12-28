@@ -37,6 +37,8 @@ TypeOk == payments \in Seq(Payment)
 ";
 
 const ORDERS_MODULE: &str = include_str!("../src/extract/functional_model/tla/fixtures/Orders.tla");
+const BOOKINGS_MODULE: &str =
+    include_str!("../src/extract/functional_model/tla/fixtures/Bookings.tla");
 
 fn till_repository(folder: &TempDir) -> PathBuf {
     let repo: PathBuf = folder.path().join("till");
@@ -158,6 +160,60 @@ fn a_field_names_the_part_it_refers_to_with_the_invariant_that_says_so() {
         unclassified["evidence"][0]["text"],
         "model/tla/Orders.tla:53: Stated is an invariant over two parts, not read as a reference: it relates Shelf.aisle to Shop.mainCustomerKey"
     );
+}
+
+/// The graph of a repository whose model of bookings computes `body`.
+fn graph_of_bookings(folder: &TempDir, body: &str) -> Value {
+    let repo: PathBuf = till_repository(folder);
+    let module: String = BOOKINGS_MODULE.replace(
+        "Computed ==\n    TRUE\n",
+        &format!("Computed ==\n    {body}\n"),
+    );
+    write(&repo, "model/tla/Bookings.tla", &module);
+    diff_of_new_commit(folder, &repo)
+}
+
+#[test]
+fn two_fields_that_a_state_function_compares_are_a_match() {
+    let folder: TempDir = TempDir::new("tla-matches");
+    let graph: Value = graph_of_bookings(
+        &folder,
+        r"{room \in Members(house.rooms) : \E guest \in arrivals.guests : room.tag \in guest.wishes}",
+    );
+    assert_eq!(
+        graph["matches"],
+        json!([{
+            "ends": [
+                { "variable": "variable:Bookings/house", "part": "part:Bookings/Room", "field": "tag" },
+                { "variable": "variable:Bookings/arrivals", "part": "part:Bookings/Guest", "field": "wishes" }
+            ],
+            "comparisons": [{
+                "definition": "Computed",
+                "place": { "file": "model/tla/Bookings.tla", "line": 47 },
+                "stateFunction": "stateFunction:Bookings/Computed",
+                "outermostStateFunctions": ["stateFunction:Bookings/Computed"]
+            }]
+        }])
+    );
+    assert!(graph.get("unfollowedComparisons").is_none());
+}
+
+#[test]
+fn a_comparison_that_cannot_be_followed_is_told_with_its_place() {
+    let folder: TempDir = TempDir::new("tla-unfollowed");
+    let graph: Value = graph_of_bookings(
+        &folder,
+        r"{room \in Members(house.rooms) : room.tag = weather}",
+    );
+    assert_eq!(
+        graph["unfollowedComparisons"],
+        json!([{
+            "kind": "untracedSide",
+            "definition": "Computed",
+            "place": { "file": "model/tla/Bookings.tla", "line": 47 }
+        }])
+    );
+    assert!(graph.get("matches").is_none());
 }
 
 #[test]
