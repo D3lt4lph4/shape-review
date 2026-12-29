@@ -2,7 +2,7 @@
 //! comment.
 
 use super::element_comment::{take_assumptions, AssumptionComment, ElementComment, WrongLine};
-use super::mark::MarkKind;
+use super::mark::{Mark, MarkKind};
 use super::token::{
     closing_index, split_outside_brackets, tokenize, CommentKind, CommentLine, Token, TokenKind,
     TokenizedFile,
@@ -38,6 +38,17 @@ pub(super) struct ModuleFault {
     pub kind: ModelFaultKind,
     pub line: usize,
     pub text: String,
+}
+
+impl ModuleFault {
+    /// A mark that does not exist or is not written as it must be.
+    fn unknown_mark(wrong_line: WrongLine) -> ModuleFault {
+        ModuleFault {
+            kind: ModelFaultKind::UnknownMark,
+            line: wrong_line.line,
+            text: wrong_line.text,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -244,13 +255,17 @@ impl<'a> ModuleComments<'a> {
                 _ => runs.push(vec![*comment_line]),
             }
         }
+        let mut wrong_lines: Vec<WrongLine> = Vec::new();
         for run in runs {
             let is_inside_definition: bool = body_lines.contains(&run[0].line);
             let lines_left: Vec<CommentLine> = if is_inside_definition {
                 run
             } else {
                 let (assumptions, lines_left): (Vec<AssumptionComment>, Vec<CommentLine>) =
-                    take_assumptions(&run);
+                    take_assumptions(&run, &mut wrong_lines);
+                module
+                    .faults
+                    .extend(assumptions.iter().flat_map(misplaced_marks_of_assumption));
                 module.assumptions.extend(assumptions);
                 lines_left
             };
@@ -260,6 +275,9 @@ impl<'a> ModuleComments<'a> {
                     .map(|comment_line: CommentLine| (comment_line.line, comment_line)),
             );
         }
+        module
+            .faults
+            .extend(wrong_lines.into_iter().map(ModuleFault::unknown_mark));
         comments
     }
 
@@ -296,6 +314,25 @@ impl<'a> ModuleComments<'a> {
         );
         comment_lines
     }
+}
+
+fn misplaced_marks_of_assumption(assumption: &AssumptionComment) -> Vec<ModuleFault> {
+    assumption
+        .comment
+        .marks
+        .iter()
+        .filter(|mark: &&Mark| {
+            !matches!(
+                mark.kind,
+                MarkKind::Assumption | MarkKind::Code | MarkKind::Test
+            )
+        })
+        .map(|mark: &Mark| ModuleFault {
+            kind: ModelFaultKind::MisplacedMark,
+            line: mark.line,
+            text: format!("{} says nothing of an assumption", mark.kind.written()),
+        })
+        .collect()
 }
 
 /// The lines between the first and the last token of each definition.
@@ -342,13 +379,9 @@ impl<'a> ModuleReader<'a> {
     fn read_comment(&mut self, comment_lines: &[CommentLine]) -> ElementComment {
         let mut wrong_lines: Vec<WrongLine> = Vec::new();
         let comment: ElementComment = ElementComment::read(comment_lines, &mut wrong_lines);
-        for wrong_line in wrong_lines {
-            self.report(
-                ModelFaultKind::UnknownMark,
-                wrong_line.line,
-                wrong_line.text,
-            );
-        }
+        self.module
+            .faults
+            .extend(wrong_lines.into_iter().map(ModuleFault::unknown_mark));
         comment
     }
 

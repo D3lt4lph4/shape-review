@@ -1,8 +1,8 @@
 //! All the modules of a repository: which of them are models, and what a name of one module stands
 //! for.
 
-use super::element_comment::ElementComment;
-use super::model_folder::{is_directly_in_model_folder, is_in_runs_folder};
+use super::element_comment::{AssumptionComment, ElementComment};
+use super::model_folder::{is_directly_in_model_folder, is_in_runs_folder, is_in_steps_folder};
 use super::module::{Declaration, Definition, Module};
 use std::collections::BTreeSet;
 
@@ -56,7 +56,7 @@ impl<'a> ModuleSet<'a> {
                 .visible_from(module_index)
                 .iter()
                 .any(|visible_index: &usize| {
-                    !self.is_of_runs(*visible_index)
+                    !self.is_beside_models(*visible_index)
                         && !self.modules[*visible_index].variables.is_empty()
                 })
     }
@@ -66,14 +66,24 @@ impl<'a> ModuleSet<'a> {
         is_in_runs_folder(self.modules[module_index].path)
     }
 
+    /// Whether the module writes an action in steps, and so is in no model: its variables are those of
+    /// the callers it tries.
+    pub fn is_of_steps(&self, module_index: usize) -> bool {
+        is_in_steps_folder(self.modules[module_index].path)
+    }
+
+    fn is_beside_models(&self, module_index: usize) -> bool {
+        self.is_of_runs(module_index) || self.is_of_steps(module_index)
+    }
+
     pub fn visible_from(&self, module_index: usize) -> &[usize] {
         &self.visible_indexes[module_index]
     }
 
     /// The models that what stands in a module belongs to: the module itself when it is a model, else
-    /// every model that extends it. Nothing of the runs is in a model.
+    /// every model that extends it. Nothing of the runs or of the steps is in a model.
     pub fn models_of(&self, module_index: usize) -> BTreeSet<usize> {
-        if self.is_of_runs(module_index) {
+        if self.is_beside_models(module_index) {
             return BTreeSet::new();
         }
         if self.is_model(module_index) {
@@ -166,6 +176,27 @@ impl<'a> ModuleSet<'a> {
         })
     }
 
+    /// The assumption that has a name, seen from a module.
+    pub fn find_assumption(
+        &self,
+        module_index: usize,
+        name: &str,
+    ) -> Option<PlacedAssumption<'_, 'a>> {
+        self.visible_from(module_index)
+            .iter()
+            .map(|visible_index: &usize| &self.modules[*visible_index])
+            .flat_map(|module: &Module| {
+                module
+                    .assumptions
+                    .iter()
+                    .map(move |assumption: &AssumptionComment| PlacedAssumption {
+                        module,
+                        assumption,
+                    })
+            })
+            .find(|placed: &PlacedAssumption| placed.assumption.name() == Some(name))
+    }
+
     /// What a name in a mark stands for: a mark of a shared module may also name what the models that
     /// extend the module hold.
     pub fn find_from_mark(&self, module_index: usize, name: &str) -> Option<StatementId> {
@@ -175,6 +206,13 @@ impl<'a> ModuleSet<'a> {
                 .find_map(|model_index: usize| self.find(model_index, name))
         })
     }
+}
+
+/// An assumption, with the module it stands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PlacedAssumption<'s, 'a> {
+    pub module: &'s Module<'a>,
+    pub assumption: &'s AssumptionComment,
 }
 
 /// What a variable, a constant and a definition all have.

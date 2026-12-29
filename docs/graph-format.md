@@ -1,4 +1,4 @@
-# Graph file format (version 11)
+# Graph file format (version 12)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 11,
+  "version": 12,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -40,6 +40,8 @@ Version 10 reads a TLA+ model that is split over the folders below `model/tla/` 
 
 Version 11 adds `computed` to the values of `cover`, and no longer says `checked` of everything a `.cfg` file makes TLC evaluate.
 
+Version 12 adds the kind of node `eventually`, which version 11 wrote as an `invariant`; `area`, `inSteps` and `oneStepReason` on actions (see "Actions in steps"); `name`, `code` and `testedBy` on assumptions, an assumption with a name having it in its id in place of its sentence; the kinds `stepsWithoutAction` and `stepsWithoutGuard` of `modelFaults`; and the finding `guardWithoutMechanism`. A name of a `.sql` file is found only when the file declares a table or an index of that name.
+
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
 ## Nodes
@@ -51,7 +53,7 @@ Every node has `id`, `kind`, `name` and `status`.
 | `package` | `pkg:<full package name>` | `parent`, `summary` |
 | `class` | `cls:<fully qualified name>` | see below |
 | `library` | `lib:<group>:<artifact>` | `group` |
-| `model`, `variable`, `part`, `action`, `stateFunction`, `invariant`, `assumption` | see "The model" | see "The model" |
+| `model`, `variable`, `part`, `action`, `stateFunction`, `invariant`, `eventually`, `assumption` | see "The model" | see "The model" |
 
 Class and package nodes also carry `lang`: `java`, `rust` or `typescript`, the language of the class (of the classes below the package). It is absent on the common top of a graph with several languages, and a reader of an older file should take a missing `lang` on a class as `java`.
 
@@ -219,23 +221,24 @@ Links between packages are not stored. The viewer derives them from the class li
 
 ## The model
 
-A repository may state its functional model in TLA+, in the `.tla` files of `model/tla/` and of the folders below it, with the `.cfg` files that TLC runs, read at each commit like the code. A **variable** is something the system keeps, and a **part** is what a variable is made of, with its fields. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. An **assumption** is what the model takes for granted about the outside. There may be several models, such as a back end's and the small state of its front end.
+A repository may state its functional model in TLA+, in the `.tla` files of `model/tla/` and of the folders below it, with the `.cfg` files that TLC runs, read at each commit like the code. A **variable** is something the system keeps, and a **part** is what a variable is made of, with its fields. An **action** is one of the only ways the variables change. A **state function** is computed from the variables and not kept. An **invariant** must hold in every state the actions can reach. What must happen sooner or later is of the kind **eventually**: no single moment breaks it. An **assumption** is what the model takes for granted about the outside. There may be several models, such as a back end's and the small state of its front end.
 
 | kind | id | extra fields |
 |---|---|---|
 | `model` | `model:<name>` | `sentence` |
 | `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some |
 | `part` | `part:<module>/<name>` | `code`, `fields` |
-| `action` | `action:<module>/<name>` | `code`, `precondition` when it has one |
+| `action` | `action:<module>/<name>` | `code`, and when it has them `precondition`, `area`, `inSteps`, `oneStepReason` |
 | `stateFunction` | `stateFunction:<module>/<name>` | `code` |
 | `invariant` | `invariant:<module>/<name>` | `statedBy`, `code` when it has some |
-| `assumption` | `assumption:<module>/<sentence>` | it has no `name` |
+| `eventually` | `eventually:<module>/<name>` | `statedBy`, `code` when it has some, `keptByRuns`, `brokenByRuns` |
+| `assumption` | `assumption:<module>/<name>`, or its sentence when it has no name | `name`, `code` and `testedBy` when it has them |
 
-`<module>` is the TLA+ module the element is written in. A model is a module directly in `model/tla/` that has variables, declared in it or in a module it extends, directly or through another; every other module holds what belongs to the models that extend it. So a model may be one file, or one file that extends those of the folders `state`, `computed`, `actions` and `invariants`. The folder `runs` is in no model: it holds the modules TLC starts on and what TLC writes out. A `.cfg` file, in whatever folder, is a run of the module whose name starts its own, and may name what the modules of `runs` that extend that module define.
+`<module>` is the TLA+ module the element is written in. A model is a module directly in `model/tla/` that has variables, declared in it or in a module it extends, directly or through another; every other module holds what belongs to the models that extend it. So a model may be one file, or one file that extends those of the folders `state`, `computed`, `actions` and `invariants`. The folder `runs` is in no model: it holds the modules TLC starts on and what TLC writes out. The folder `actions_in_steps` is in none either (see "Actions in steps"). A `.cfg` file, in whatever folder, is a run of the module whose name starts its own, and may name what the modules of `runs` that extend that module define.
 
-All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All but `assumption` have a `name`. In a model written in TLA+ every one of these nodes has `place`, all but `model` have `section`, and all but `model` and `assumption` have `cover`:
+All but `model` also have `models`, the ids of the models the element belongs to: several for a shared definition, which is one node, the model that defines it first and then the others by name; and `sentence`, the comment above it. All have a `name`, but for some of the `assumption` nodes. In a model written in TLA+ every one of these nodes has `place`, all but `model` have `section`, and all but `model` and `assumption` have `cover`:
 
-- `cover` is how far the element is verified, by the first of these that fits: `checked` (TLC tries to break it in every state it reaches), `computed` (TLC works it out, nothing judges the result), `tested` (a Rust test checks it against the code: it is an invariant that a test states, or something such an invariant is built from) or `declared` (only written down). Only a `.cfg` file that lists an invariant and is not marked `@expected_to_fail` counts, and what it replaces by `Name <- Other` is neither checked nor computed by it. `checked` is: an invariant such a file lists; an action of the steps it takes; every variable of its model, every part those hold and every part such an invariant or action names; and a state function that such an invariant or action reaches through the definitions it names, without passing through one marked `@computed_only` or `@checking`. `computed` is anything else the run evaluates;
+- `cover` is how far the element is verified, by the first of these that fits: `checked` (TLC tries to break it in every state it reaches), `computed` (TLC works it out, nothing judges the result), `tested` (a Rust test checks it against the code: it is an invariant that a test states, or something such an invariant is built from) or `declared` (only written down). Only a `.cfg` file that lists an invariant and is not marked `@expected_to_fail` counts, and what it replaces by `Name <- Other` is neither checked nor computed by it. `checked` is: an invariant such a file lists; an action of the steps it takes; every variable of its model, every part those hold and every part such an invariant or action names; and a state function that such an invariant or action reaches through the definitions it names, without passing through one marked `@computed_only` or `@checking`. `computed` is anything else the run evaluates. A run of a module of `actions_in_steps` is not one of the model: it only makes `checked` the `eventually` it lists;
 - `definition` is the body of the definition on one line, without its comments. A variable has none, nor has an element that is only declared, as a constant operator;
 - `place` is the `file` and the `line` it is written at;
 - `section` is the part of the model it stands in: `file`, the name of its file without `.tla`, and `folder`, the path of the folder of that file from `model/tla/`, absent when the file is directly there.
@@ -307,11 +310,11 @@ The values are followed from the variables through bound names, parameters, `LET
 - `class`: a type that is a class node;
 - `member`: a function, a constant or a field that a class node lists;
 - `file`: a whole file, with its classes;
-- `text`: a name the file holds, of something the graph does not describe, such as a type alias or code in a file that is not read. It is the name that was seen, not its declaration. `classes` then holds the node of the file when it has that name, as for a TypeScript file that exports one class and is named after it;
+- `text`: a table or an index that a `.sql` file declares, or a name the file holds, of something the graph does not describe, such as a type alias or code in a file that is not read. It is the name that was seen, not its declaration. `classes` then holds the node of the file when it has that name, as for a TypeScript file that exports one class and is named after it;
 - `noItem`: the file exists and does not hold the name;
 - `noFile`: the file does not exist.
 
-`statedBy` lists the tests that state an invariant. Tests are not in the graph, so `match` is only ever `text`, `noItem` or `noFile`.
+`statedBy` lists the tests that state an invariant or an `eventually`, and `testedBy` those that try a guard, or that see what an assumption excludes refused. Tests are not in the graph, so `match` is only ever `text`, `noItem` or `noFile`.
 
 The links have a `status` and neither `relations` nor `calls`:
 
@@ -319,14 +322,14 @@ The links have a `status` and neither `relations` nor `calls`:
 |---|---|---|
 | `changes` | action | variable |
 | `holds` | variable, part | part named in the set of the variable or of a field |
-| `reads` | state function, action, invariant | variable |
-| `builtFrom` | invariant, state function | state function |
+| `reads` | state function, action, invariant, eventually | variable |
+| `builtFrom` | invariant, state function, eventually | state function |
 | `keptBy` | invariant | action that changes a variable the invariant reads |
-| `implementedBy` | variable, part, action, state function, invariant | class, once for all the references that lead to it |
+| `implementedBy` | variable, part, action, state function, invariant, eventually, assumption | class, once for all the references that lead to it |
 
 In TLA+ nobody writes these links but the last: they are read from the bodies of the definitions, `reads` and `changes` also through the definitions a body names, `builtFrom` only for the state functions it names itself.
 
-The status of an element is `changed` when what the files say of it differs (its sentence, its body, its precondition, its fields, its references, its cover, the elements it is linked to) or when a reference leads elsewhere, for example to code that is gone. An element that only moves to another line, or whose file only moves to another folder, is `unchanged`; one that moves to another file has another id, and is `removed` and `added`. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
+The status of an element is `changed` when what the files say of it differs (its sentence, its body, its precondition, its guards, its fields, its references, its cover, the elements it is linked to) or when a reference leads elsewhere, for example to code that is gone. An element that only moves to another line, or whose file only moves to another folder, is `unchanged`; one that moves to another file has another id, and is `removed` and `added`. A change inside the code that implements it does not change the element: the class has its own status. A renamed element is `removed` and `added`, and so is an assumption written differently.
 
 What the reader cannot classify in the TLA+ files of the head, it reports and never guesses. The rest of the model is read all the same:
 
@@ -338,18 +341,46 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 |---|---|
 | `unknownMark` | a mark that does not exist, or that is not written as it must be |
 | `misplacedMark` | a mark on something it says nothing of |
-| `wrongNameInMark` | a name after `@reads`, `@changes` or `@built_from` that stands for nothing, or for something of another kind |
+| `wrongNameInMark` | a name after `@reads`, `@changes`, `@built_from` or `@covered_by` that stands for nothing, or for something of another kind |
 | `missingCode` | code named above a definition that is not an element, and that does not exist (for an element, `match` says so) |
 | `undefinedInvariant` | a name to check in a `.cfg` that no module defines |
 | `unfollowedNext` | an alternative of `Next` that is not a definition named alone |
 | `nameDefinedTwice` | two definitions of one name in the modules of one model |
 | `changeOutsideNext` | a definition that changes a variable and is not an alternative of `Next` |
 | `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
+| `stepsWithoutAction` | a module of `actions_in_steps` that is not named `<Action>InSteps` after an action |
+| `stepsWithoutGuard` | a module of `actions_in_steps` with no definition marked `@guard` |
 | `noModel` | a module that belongs to no model and defines something without `@checking`, or a `.cfg` that belongs to no module |
 | `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |
 
 `modelFaults` is absent when there is none.
+
+### Actions in steps
+
+```json
+"area": "SyncRuns",
+"inSteps": {
+  "guards": [ {
+    "name": "NoSyncRunIsRunning", "sentence": "No sync run is running.", "definition": "RunningSyncRuns = {}",
+    "realisation": "ownMechanism",
+    "code": [ { "reference": "migrations/0005_sync_run.sql::sync_run_one_running", "match": "text" } ],
+    "testedBy": [ { "reference": "tests/sync_run.rs::of_two_starts_one_is_refused", "match": "text" } ],
+    "place": { "file": "model/tla/actions_in_steps/StartSyncRunInSteps.tla", "line": 24 } } ],
+  "place": { "file": "model/tla/actions_in_steps/StartSyncRunInSteps.tla", "line": 1 } }
+```
+
+An action looks at the state and changes it in one instant; a program looks, and later acts. A module `<Action>InSteps` of the folder `actions_in_steps` writes the action that way. It is no model: its variables, its steps and its invariants are not in the graph, only its guards, with the action.
+
+- `area` is the group of aggregates the action changes, from the name of its file, `actions/ActionsOn<Area>.tla`; absent in another file. Like `section`, it does not enter the status;
+- `inSteps` is there when the action has such a module, with its `guards`: the conditions, marked `@guard`, that the acting step checks again;
+- `realisation` is what the code has for a guard: `ownMechanism` when it has a `code`, `coveredByAssumption` when `coveredBy` names an assumption that has a `code`, `nothing` otherwise. A `code` that does not exist still counts here: its `match` says it is missing;
+- `coveredBy` is `{ "assumption": <id>, "reason": <sentence> }`, absent when the guard names no assumption that exists;
+- `oneStepReason` is why the action needs no steps (`@one_step`).
+
+An action with neither `inSteps` nor `oneStepReason` is not reported: whether its condition reads a variable, and so needs one of them, is for the check script of the conventions.
+
+On an `eventually`, `keptByRuns` are the `.cfg` files that list it and are expected to pass, and `brokenByRuns` those marked `@expected_to_fail`, which show that it can be broken. An `assumption` with a `code` is enforced by it; the others are taken on trust.
 
 ### Without TLA+ files
 
@@ -654,7 +685,7 @@ Each entry names a job and the libraries present at head that do it. Only jobs d
 
 ## Findings
 
-`findings` lists the few things a reviewer of architecture and algorithms should look at first, most important first, at most ten. `shape` picks them out of the graph by the fixed rules below (in `src/graph/findings/`), so that the review page, a text report or a CI check all show the same list. While its Model tab shows the state only, the page leaves out what the findings say of actions, state functions and invariants (`mockups/state-findings.js`); a reference between two parts still counts as state. An empty list means nothing stood out; a file without `findings` was written before they existed.
+`findings` lists the few things a reviewer of architecture and algorithms should look at first, most important first, at most ten. `shape` picks them out of the graph by the fixed rules below (in `src/graph/findings/`), so that the review page, a text report or a CI check all show the same list. While its Model tab draws the state only, the page leaves out what the findings say of actions, state functions and invariants, but for the guards of the actions (`mockups/state-findings.js`); a reference between two parts still counts as state. An empty list means nothing stood out; a file without `findings` was written before they existed.
 
 ```json
 {
@@ -673,7 +704,7 @@ Each entry names a job and the libraries present at head that do it. Only jobs d
 
 A **module** here is a package right below the root of a language's tree (`action` below `com.btlr`, `views` below `frontend`, `extract` below `crate`); the classes declared in the root itself form a module named after the root. Two modules of the same name in two languages are told apart by the last part of their root (`btlr.auth`, `frontend.auth`). Module A depends on module B when a class of A links to a class of B (any `depends` link); the `requests` links between languages are left out. "At base" counts the links that are not `added`, "at head" those that are not `removed`.
 
-What concerns the model comes first in every graph: `modelRefused` (the model file is refused, with the reasons as evidence), `modelUnclassified` (the `modelFaults`, all of them as evidence, each with its file and line), `modelCodeMissing` (code and test references that lead nowhere at head, whether the branch broke them or not) and `invariantWithoutTest` (invariants without `statedBy`; in a comparison, only those the branch adds or changes). The last two have an `element` in place of `class` and `path`: the id of the element of the model.
+What concerns the model comes first in every graph: `modelRefused` (the model file is refused, with the reasons as evidence), `modelUnclassified` (the `modelFaults`, all of them as evidence, each with its file and line), `modelCodeMissing` (code and test references that lead nowhere at head, whether the branch broke them or not, those of guards and assumptions included), `guardWithoutMechanism` (guards whose `realisation` is `nothing`; in a comparison, only those of the actions the branch adds or changes) and `invariantWithoutTest` (invariants without `statedBy`; in a comparison, only those the branch adds or changes). The last three have an `element` in place of `class` and `path`: the id of the element of the model.
 
 A comparison then gets what the branch changes, in this order:
 

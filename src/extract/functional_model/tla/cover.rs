@@ -31,18 +31,9 @@ impl CoveredStatements {
                 .iter()
                 .flat_map(|reach: &CheckReach| reach.evaluated_ids.iter().copied())
                 .collect(),
-            tested_ids: checked_model
-                .classified_statements
-                .elements_of(ElementKind::Invariant)
-                .into_iter()
-                .filter(|id: &StatementId| {
-                    checked_model
-                        .module_set
-                        .heading(*id)
-                        .comment
-                        .has_mark(MarkKind::Test)
-                })
+            tested_ids: tested_elements_of(&checked_model, ElementKind::Invariant)
                 .flat_map(|id: StatementId| checked_model.named_statements.reached_from(id))
+                .chain(tested_elements_of(&checked_model, ElementKind::Eventually))
                 .collect(),
         }
     }
@@ -58,4 +49,22 @@ impl CoveredStatements {
             Cover::Declared
         }
     }
+}
+
+/// The elements of a kind that a test is named for.
+fn tested_elements_of<'m>(
+    checked_model: &'m CheckedModel,
+    kind: ElementKind,
+) -> impl Iterator<Item = StatementId> + 'm {
+    checked_model
+        .classified_statements
+        .elements_of(kind)
+        .into_iter()
+        .filter(|id: &StatementId| {
+            checked_model
+                .module_set
+                .heading(*id)
+                .comment
+                .has_mark(MarkKind::Test)
+        })
 }

@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ConfiguredCheck {
+    pub path: String,
     /// The module the file is a run of.
     pub module_index: usize,
+    /// Everything it lists: invariants, and what must happen sooner or later.
     pub invariant_ids: Vec<StatementId>,
     /// The definitions that say which steps are taken.
     pub step_ids: Vec<StatementId>,
@@ -79,12 +81,19 @@ impl ConfiguredCheck {
             })
             .collect();
         Some(ConfiguredCheck {
+            path: configuration.path.to_string(),
             module_index,
             invariant_ids,
             step_ids,
             replacement_by_replaced_id,
             expectation: configuration.expectation,
         })
+    }
+
+    /// Whether TLC judges this very definition in the run: it is listed, and nothing stands in its
+    /// place.
+    pub fn judges(&self, id: StatementId) -> bool {
+        self.invariant_ids.contains(&id) && !self.replacement_by_replaced_id.contains_key(&id)
     }
 
     /// Whether the run says something of the model: it is expected to pass, and it judges

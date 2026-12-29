@@ -139,6 +139,12 @@ pub(super) fn is_temporal(body: &[Token]) -> bool {
         })
 }
 
+/// Whether a body says that something happens sooner or later, with `~>` or `<>`.
+pub(super) fn says_sooner_or_later(body: &[Token]) -> bool {
+    body.iter()
+        .any(|token: &Token| token.is("~>") || token.is("<>"))
+}
+
 /// Whether an expression may end with this token.
 pub(super) fn ends_expression(token: &Token) -> bool {
     use super::token::TokenKind;

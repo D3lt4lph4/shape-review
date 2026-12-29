@@ -7,6 +7,7 @@
 //! (`@code`, `@test`, ...) say what TLA+ cannot. What it cannot classify it reports as a fault, and the
 //! rest of the model stays.
 
+mod actions_in_steps;
 mod body_names;
 mod check_reach;
 mod classification;
@@ -41,6 +42,7 @@ mod traced_comparison;
 mod value_origin;
 mod value_tracer;
 
+use self::actions_in_steps::ActionsInSteps;
 use self::check_reach::CheckedModel;
 use self::classification::{fault_at, ClassifiedStatements};
 use self::configuration::Configuration;
@@ -116,6 +118,8 @@ fn functional_model(
     let classified_statements: ClassifiedStatements =
         ClassifiedStatements::new(&module_set, &named_statements, &checks, &mut faults);
     faults.extend(names_defined_twice(&module_set));
+    let actions_in_steps: ActionsInSteps =
+        ActionsInSteps::new(&module_set, &classified_statements, &mut faults);
     let held_parts: HeldParts = HeldParts {
         module_set: &module_set,
         named_statements: &named_statements,
@@ -137,6 +141,8 @@ fn functional_model(
         named_statements: &named_statements,
         classified_statements: &classified_statements,
         covered_statements: &covered_statements,
+        actions_in_steps: &actions_in_steps,
+        checks: &checks,
         held_parts,
         references: &references,
         matches: &matches,
@@ -145,7 +151,7 @@ fn functional_model(
     let nodes: Vec<Node> = model_elements.nodes()?;
     let mut links: ModelLinks = model_elements.links();
     links.add_links_to_code(&nodes);
-    faults.extend(model_elements.missing_code_of_unclassified()?);
+    faults.extend(model_elements.missing_code_of_unshown()?);
     faults.sort_by(|one: &ModelFault, other: &ModelFault| {
         (&one.place.file, one.place.line).cmp(&(&other.place.file, other.place.line))
     });

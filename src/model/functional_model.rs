@@ -3,7 +3,7 @@
 //! what is computed from it and what must always hold.
 //! Each of these is a node of the graph, described in `docs/graph-format.md`, "The model".
 
-use super::Status;
+use super::{ActionInSteps, Status};
 use serde::{Deserialize, Serialize};
 
 /// One functional model. A repository may state several, such as its back end and the small state
@@ -235,7 +235,31 @@ pub struct Action {
     /// The condition under which the action is allowed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precondition: Option<String>,
+    /// The group of aggregates it changes with other actions, as the name of its file says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    /// The module that writes it in steps; absent when there is none.
+    #[serde(rename = "inSteps", default, skip_serializing_if = "Option::is_none")]
+    pub in_steps: Option<ActionInSteps>,
+    /// Why nothing can come between its look and its change.
+    #[serde(
+        rename = "oneStepReason",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub one_step_reason: Option<String>,
     pub code: Vec<CodeReference>,
+}
+
+impl Action {
+    /// Forgets where it stands in the TLA+ files, and the area, which its file gives.
+    pub(super) fn remove_place(&mut self) {
+        self.element.remove_place();
+        self.area = None;
+        if let Some(in_steps) = &mut self.in_steps {
+            in_steps.remove_place();
+        }
+    }
 }
 
 /// A value computed from the variables: it is not kept and changes nothing.
@@ -261,14 +285,42 @@ pub struct Invariant {
     pub tla: Option<String>,
 }
 
-/// What a model takes for granted about the outside. It has no name: its sentence identifies it.
+/// What must happen sooner or later, under what the runs that check it promise.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Eventually {
+    #[serde(flatten)]
+    pub element: ModelElement,
+    /// The tests that try it; empty when none does.
+    #[serde(rename = "statedBy")]
+    pub stated_by: Vec<TestReference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code: Vec<CodeReference>,
+    /// The `.cfg` files of the runs that list it and are expected to pass.
+    #[serde(rename = "keptByRuns")]
+    pub kept_by_runs: Vec<String>,
+    /// Those of the runs that are expected to fail, which show that it can be broken.
+    #[serde(rename = "brokenByRuns")]
+    pub broken_by_runs: Vec<String>,
+}
+
+/// What a model takes for granted about the outside. Its name identifies it, or its sentence when it
+/// has none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assumption {
     pub id: String,
     pub status: Status,
     /// The ids of the models it belongs to.
     pub models: Vec<String>,
+    /// Only there when a guard may be covered by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub sentence: String,
+    /// What makes it a fact; without any, it is taken on trust.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code: Vec<CodeReference>,
+    /// The tests that see what it excludes refused.
+    #[serde(rename = "testedBy", default, skip_serializing_if = "Vec::is_empty")]
+    pub tested_by: Vec<TestReference>,
     /// Absent when the model is not written in TLA+, as is its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<ModelSection>,
@@ -324,7 +376,7 @@ impl CodeMatch {
     }
 }
 
-/// A test that states an invariant. Tests are not nodes of the graph, so it is kept as written.
+/// A test that the model names. Tests are not nodes of the graph, so it is kept as written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TestReference {
     /// As the model writes it: `path::test_name`.
@@ -366,6 +418,10 @@ pub enum ModelFaultKind {
     ConstantWithoutKind,
     /// A module that belongs to no model, or a configuration that belongs to no module.
     NoModel,
+    /// A module of the folder of the steps that is not named after an action.
+    StepsWithoutAction,
+    /// A module of the folder of the steps that marks no guard.
+    StepsWithoutGuard,
     /// An invariant that compares fields of two parts and is not read as a reference.
     InvariantOverTwoParts,
     /// Text that the reader does not read.

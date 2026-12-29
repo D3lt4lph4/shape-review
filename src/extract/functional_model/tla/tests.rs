@@ -1,5 +1,6 @@
 //! Tests of the conventions, on TLA+ files that the official parser accepts (`fixtures/`).
 
+mod actions_in_steps;
 mod cover;
 mod matches_between_parts;
 mod models_in_folders;

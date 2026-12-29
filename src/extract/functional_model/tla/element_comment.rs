@@ -79,40 +79,59 @@ impl ElementComment {
 /// What a model takes for granted about the outside.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct AssumptionComment {
-    pub sentence: String,
+    pub comment: ElementComment,
     pub line: usize,
 }
 
+impl AssumptionComment {
+    /// The name after its mark, when it has one.
+    pub fn name(&self) -> Option<&str> {
+        self.comment
+            .marks_of(MarkKind::Assumption)
+            .map(|mark: &Mark| mark.content.as_str())
+            .find(|name: &&str| !name.is_empty())
+    }
+}
+
+fn is_assumption_mark(comment_line: &CommentLine) -> bool {
+    comment_line.text.split_whitespace().next() == Some(MarkKind::Assumption.written())
+}
+
 /// Takes the assumptions out of a run of comment lines: for each `@assumption`, the lines above it
-/// up to an empty line or another mark. Gives them with the lines that are left.
+/// up to an empty line or another mark, and the marks directly under it. Gives them with the lines
+/// that are left; what is wrong in them goes to `wrong_lines`.
 pub(super) fn take_assumptions<'a>(
     comment_lines: &[CommentLine<'a>],
+    wrong_lines: &mut Vec<WrongLine>,
 ) -> (Vec<AssumptionComment>, Vec<CommentLine<'a>>) {
     let mut assumptions: Vec<AssumptionComment> = Vec::new();
     let mut other_lines: Vec<CommentLine> = Vec::new();
-    for comment_line in comment_lines {
-        if comment_line.text != MarkKind::Assumption.written() {
-            other_lines.push(*comment_line);
+    let mut waiting_lines = comment_lines.iter().copied().peekable();
+    while let Some(comment_line) = waiting_lines.next() {
+        if !is_assumption_mark(&comment_line) {
+            other_lines.push(comment_line);
             continue;
         }
         let first_index: usize = other_lines
             .iter()
             .rposition(|line: &CommentLine| line.text.is_empty() || line.text.starts_with('@'))
             .map_or(0, |index: usize| index + 1);
-        let sentence_lines: Vec<CommentLine> = other_lines.split_off(first_index);
-        match sentence_lines.first() {
-            Some(first_line) => assumptions.push(AssumptionComment {
-                sentence: one_sentence(
-                    &sentence_lines
-                        .iter()
-                        .map(|line: &CommentLine| line.text)
-                        .collect::<Vec<&str>>(),
-                ),
-                line: first_line.line,
-            }),
+        let mut assumption_lines: Vec<CommentLine> = other_lines.split_off(first_index);
+        let Some(first_line) = assumption_lines.first().map(|line: &CommentLine| line.line) else {
             // A mark without its sentence: left where it is, to be reported.
-            None => other_lines.push(*comment_line),
+            other_lines.push(comment_line);
+            continue;
+        };
+        assumption_lines.push(comment_line);
+        while let Some(mark_line) = waiting_lines
+            .next_if(|line: &CommentLine| line.text.starts_with('@') && !is_assumption_mark(line))
+        {
+            assumption_lines.push(mark_line);
         }
+        assumptions.push(AssumptionComment {
+            comment: ElementComment::read(&assumption_lines, wrong_lines),
+            line: first_line,
+        });
     }
     (assumptions, other_lines)
 }

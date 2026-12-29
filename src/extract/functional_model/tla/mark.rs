@@ -16,6 +16,10 @@ pub(super) enum MarkKind {
     Changes,
     BuiltFrom,
     Precondition,
+    Guard,
+    CoveredBy,
+    OneStep,
+    Eventually,
 }
 
 /// What follows a mark on its line.
@@ -27,10 +31,14 @@ enum MarkContent {
     /// Names between commas.
     Names,
     Sentence,
+    /// One name, or nothing.
+    OptionalName,
+    /// One name, then a sentence.
+    NameAndReason,
 }
 
 impl MarkKind {
-    const ALL: [MarkKind; 13] = [
+    const ALL: [MarkKind; 17] = [
         MarkKind::Code,
         MarkKind::Test,
         MarkKind::Invariant,
@@ -44,6 +52,10 @@ impl MarkKind {
         MarkKind::Changes,
         MarkKind::BuiltFrom,
         MarkKind::Precondition,
+        MarkKind::Guard,
+        MarkKind::CoveredBy,
+        MarkKind::OneStep,
+        MarkKind::Eventually,
     ];
 
     pub fn written(self) -> &'static str {
@@ -61,6 +73,10 @@ impl MarkKind {
             MarkKind::Changes => "@changes",
             MarkKind::BuiltFrom => "@built_from",
             MarkKind::Precondition => "@precondition",
+            MarkKind::Guard => "@guard",
+            MarkKind::CoveredBy => "@covered_by",
+            MarkKind::OneStep => "@one_step",
+            MarkKind::Eventually => "@eventually",
         }
     }
 
@@ -68,20 +84,26 @@ impl MarkKind {
         match self {
             MarkKind::Code | MarkKind::Test => MarkContent::Reference,
             MarkKind::Invariant
-            | MarkKind::Assumption
+            | MarkKind::Eventually
+            | MarkKind::Guard
             | MarkKind::Checking
             | MarkKind::ComputedOnly
             | MarkKind::ExpectedToFail
             | MarkKind::StateFunction
             | MarkKind::Action => MarkContent::Nothing,
             MarkKind::Reads | MarkKind::Changes | MarkKind::BuiltFrom => MarkContent::Names,
-            MarkKind::Precondition => MarkContent::Sentence,
+            MarkKind::Precondition | MarkKind::OneStep => MarkContent::Sentence,
+            MarkKind::Assumption => MarkContent::OptionalName,
+            MarkKind::CoveredBy => MarkContent::NameAndReason,
         }
     }
 
     /// Whether a comment line after the mark goes on with it.
     pub fn goes_on(self) -> bool {
-        matches!(self.content(), MarkContent::Names | MarkContent::Sentence)
+        matches!(
+            self.content(),
+            MarkContent::Names | MarkContent::Sentence | MarkContent::NameAndReason
+        )
     }
 }
 
@@ -118,6 +140,8 @@ impl Mark {
         let is_right: bool = match self.kind.content() {
             MarkContent::Nothing => self.content.is_empty(),
             MarkContent::Names | MarkContent::Sentence => !self.content.is_empty(),
+            MarkContent::OptionalName => !self.content.contains(char::is_whitespace),
+            MarkContent::NameAndReason => self.name_and_reason().is_some(),
             MarkContent::Reference => {
                 self.content
                     .split_once("::")
@@ -136,10 +160,21 @@ impl Mark {
             ),
             MarkContent::Names => format!("{written} names nothing"),
             MarkContent::Sentence => format!("{written} has no sentence"),
+            MarkContent::OptionalName => {
+                format!("what follows {written} is a name, one word")
+            }
+            MarkContent::NameAndReason => {
+                format!("{written} is not followed by a name and a reason")
+            }
             MarkContent::Reference => {
                 format!("{written} {} is not written path::name", self.content)
             }
         })
+    }
+
+    /// The name the mark gives and the reason after it.
+    pub fn name_and_reason(&self) -> Option<(&str, &str)> {
+        self.content.split_once(char::is_whitespace)
     }
 
     /// The names the mark lists.

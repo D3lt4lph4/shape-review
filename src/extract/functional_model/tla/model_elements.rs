@@ -1,18 +1,22 @@
 //! The nodes and links of the graph that the classified statements become.
 
+use super::actions_in_steps::{ActionsInSteps, StepsModule};
 use super::classification::{fault_at, Classification, ClassifiedStatements};
+use super::configured_check::ConfiguredCheck;
 use super::cover::CoveredStatements;
+use super::element_comment::{AssumptionComment, ElementComment};
 use super::held_parts::{HeldPartStatement, HeldParts};
 use super::mark::{Mark, MarkKind};
 use super::match_between_parts::{
     MatchBetweenParts, MatchEnd, MatchesBetweenParts, MatchingComparison,
 };
-use super::model_folder::section_of;
+use super::model_folder::{area_of, section_of};
 use super::module::{Definition, Module};
-use super::module_set::{Heading, ModuleSet, StatementId, StatementKind};
+use super::module_set::{Heading, ModuleSet, PlacedAssumption, StatementId, StatementKind};
 use super::named_statements::NamedStatements;
 use super::record_fields::RecordField;
 use super::reference_between_parts::ReferenceBetweenParts;
+use super::run_expectation::RunExpectation;
 use super::token::{written_on_one_line, Token};
 use super::traced_comparison::ComparisonPlace;
 use crate::extract::functional_model::code_reference::CodeAtCommit;
@@ -21,20 +25,21 @@ use crate::extract::functional_model::element_kind::{
 };
 use crate::extract::functional_model::model_links::ModelLinks;
 use crate::model::{
-    Action, Assumption, CodeReference, FieldComparison, HeldPart, Invariant, LinkKind, Model,
-    ModelElement, ModelFault, ModelFaultKind, Node, Part, PartField, PartMatch, PartMatchEnd,
-    PartReference, StateFunction, Status, TestReference, TlaPlace, UnfollowedComparison,
-    UnfollowedKind, Variable,
+    Action, ActionInSteps, Assumption, CodeMatch, CodeReference, CoveringAssumption, Eventually,
+    FieldComparison, Guard, GuardRealisation, HeldPart, Invariant, LinkKind, Model, ModelElement,
+    ModelFault, ModelFaultKind, Node, Part, PartField, PartMatch, PartMatchEnd, PartReference,
+    StateFunction, Status, TestReference, TlaPlace, UnfollowedComparison, UnfollowedKind, Variable,
 };
 use anyhow::Result;
 use std::collections::BTreeSet;
 
-const KINDS_IN_ORDER: [ElementKind; 5] = [
+const KINDS_IN_ORDER: [ElementKind; 6] = [
     ElementKind::Variable,
     ElementKind::Part,
     ElementKind::Action,
     ElementKind::StateFunction,
     ElementKind::Invariant,
+    ElementKind::Eventually,
 ];
 
 pub(super) struct ModelElements<'s, 'a> {
@@ -42,6 +47,8 @@ pub(super) struct ModelElements<'s, 'a> {
     pub named_statements: &'s NamedStatements,
     pub classified_statements: &'s ClassifiedStatements,
     pub covered_statements: &'s CoveredStatements,
+    pub actions_in_steps: &'s ActionsInSteps,
+    pub checks: &'s [ConfiguredCheck],
     pub held_parts: HeldParts<'s, 'a>,
     pub references: &'s [ReferenceBetweenParts<'a>],
     pub matches: &'s MatchesBetweenParts<'a>,
@@ -75,10 +82,13 @@ impl ModelElements<'_, '_> {
             }
             for assumption in &module.assumptions {
                 nodes.push(Node::Assumption(Assumption {
-                    id: assumption_id(module.name, &assumption.sentence),
+                    id: id_of_assumption(module, assumption),
                     status: Status::Unchanged,
                     models: self.model_ids(&models),
-                    sentence: assumption.sentence.clone(),
+                    name: assumption.name().map(str::to_string),
+                    sentence: assumption.comment.sentence.clone(),
+                    code: self.code_named_in(&assumption.comment)?,
+                    tested_by: self.tests_named_in(&assumption.comment)?,
                     section: Some(section_of(module.path)),
                     place: Some(place(module, assumption.line)),
                 }));
@@ -137,11 +147,7 @@ impl ModelElements<'_, '_> {
             section: Some(section_of(module.path)),
             place: Some(place(module, heading.line)),
         };
-        let code: Vec<CodeReference> = heading
-            .comment
-            .marks_of(MarkKind::Code)
-            .map(|mark: &Mark| self.code.code_reference(&mark.content))
-            .collect::<Result<Vec<CodeReference>>>()?;
+        let code: Vec<CodeReference> = self.code_named_in(heading.comment)?;
         Ok(match kind {
             ElementKind::Variable => Node::Variable(Variable {
                 element,
@@ -160,19 +166,116 @@ impl ModelElements<'_, '_> {
                     .marks_of(MarkKind::Precondition)
                     .next()
                     .map(|mark: &Mark| mark.content.clone()),
+                area: area_of(module.path).map(str::to_string),
+                in_steps: self.action_in_steps(id)?,
+                one_step_reason: heading
+                    .comment
+                    .marks_of(MarkKind::OneStep)
+                    .next()
+                    .map(|mark: &Mark| mark.content.clone()),
                 code,
             }),
             ElementKind::StateFunction => Node::StateFunction(StateFunction { element, code }),
             ElementKind::Invariant => Node::Invariant(Invariant {
                 element,
-                stated_by: heading
-                    .comment
-                    .marks_of(MarkKind::Test)
-                    .map(|mark: &Mark| self.code.test_reference(&mark.content))
-                    .collect::<Result<Vec<TestReference>>>()?,
+                stated_by: self.tests_named_in(heading.comment)?,
                 code,
                 tla: None,
             }),
+            ElementKind::Eventually => Node::Eventually(Eventually {
+                element,
+                stated_by: self.tests_named_in(heading.comment)?,
+                code,
+                kept_by_runs: self.runs_judging(id, RunExpectation::Passes),
+                broken_by_runs: self.runs_judging(id, RunExpectation::Fails),
+            }),
+        })
+    }
+
+    fn code_named_in(&self, comment: &ElementComment) -> Result<Vec<CodeReference>> {
+        comment
+            .marks_of(MarkKind::Code)
+            .map(|mark: &Mark| self.code.code_reference(&mark.content))
+            .collect()
+    }
+
+    fn tests_named_in(&self, comment: &ElementComment) -> Result<Vec<TestReference>> {
+        comment
+            .marks_of(MarkKind::Test)
+            .map(|mark: &Mark| self.code.test_reference(&mark.content))
+            .collect()
+    }
+
+    /// The `.cfg` files of the runs that judge a definition and are expected to end so.
+    fn runs_judging(&self, id: StatementId, expectation: RunExpectation) -> Vec<String> {
+        self.checks
+            .iter()
+            .filter(|check: &&ConfiguredCheck| check.expectation == expectation && check.judges(id))
+            .map(|check: &ConfiguredCheck| check.path.clone())
+            .collect()
+    }
+
+    fn action_in_steps(&self, action_id: StatementId) -> Result<Option<ActionInSteps>> {
+        let Some(steps_module) = self.actions_in_steps.steps_module_by_action.get(&action_id)
+        else {
+            return Ok(None);
+        };
+        let StepsModule {
+            module_index,
+            guard_ids,
+        } = steps_module;
+        let module: &Module = &self.module_set.modules()[*module_index];
+        Ok(Some(ActionInSteps {
+            guards: guard_ids
+                .iter()
+                .map(|guard_id: &StatementId| self.guard(*guard_id))
+                .collect::<Result<Vec<Guard>>>()?,
+            place: Some(place(module, module.line)),
+        }))
+    }
+
+    fn guard(&self, id: StatementId) -> Result<Guard> {
+        let heading: Heading = self.module_set.heading(id);
+        let covering_mark: Option<(&str, &str)> = heading
+            .comment
+            .marks_of(MarkKind::CoveredBy)
+            .next()
+            .and_then(Mark::name_and_reason);
+        let mut covered_by: Option<CoveringAssumption> = None;
+        let mut is_enforced: bool = false;
+        // A name that no assumption has is reported, and covers nothing.
+        if let Some((assumption_name, reason)) = covering_mark {
+            if let Some(PlacedAssumption { module, assumption }) = self
+                .module_set
+                .find_assumption(id.module_index, assumption_name)
+            {
+                is_enforced = assumption.comment.has_mark(MarkKind::Code);
+                covered_by = Some(CoveringAssumption {
+                    assumption_id: id_of_assumption(module, assumption),
+                    reason: reason.trim().to_string(),
+                });
+            }
+        }
+        let realisation: GuardRealisation = if heading.comment.has_mark(MarkKind::Code) {
+            GuardRealisation::OwnMechanism
+        } else if is_enforced {
+            GuardRealisation::CoveredByAssumption
+        } else {
+            GuardRealisation::Nothing
+        };
+        Ok(Guard {
+            name: heading.name.to_string(),
+            sentence: heading.comment.sentence.clone(),
+            definition: self
+                .module_set
+                .definition(id)
+                .map(|definition: &Definition| written_on_one_line(&definition.body))
+                .unwrap_or_default(),
+            realisation,
+            code: self.code_named_in(heading.comment)?,
+            tested_by: self.tests_named_in(heading.comment)?,
+            covered_by,
+            place: Some(place(self.module_set.module_of(id), heading.line)),
         })
     }
 
@@ -190,7 +293,7 @@ impl ModelElements<'_, '_> {
                         self.add_links(&mut links, id, changed_ids, LinkKind::Changes);
                         self.add_variables_read(&mut links, id);
                     }
-                    ElementKind::StateFunction => {
+                    ElementKind::StateFunction | ElementKind::Eventually => {
                         self.add_variables_read(&mut links, id);
                         self.add_state_functions(&mut links, id);
                     }
@@ -405,22 +508,31 @@ impl ModelElements<'_, '_> {
         untraced_sides.chain(unread_definitions).collect()
     }
 
-    /// The code named above what is not shown, where it does not exist: no node says so.
-    pub fn missing_code_of_unclassified(&self) -> Result<Vec<ModelFault>> {
+    /// The code and the tests named above what is not shown, where they do not exist: no node says so.
+    pub fn missing_code_of_unshown(&self) -> Result<Vec<ModelFault>> {
+        let unclassified_ids = self
+            .classified_statements
+            .classification_by_id
+            .iter()
+            .filter(|(_, classification): &(&StatementId, &Classification)| {
+                **classification == Classification::Unclassified
+            })
+            .map(|(id, _): (&StatementId, &Classification)| *id);
+        let unshown_ids: Vec<StatementId> = unclassified_ids
+            .chain(self.actions_in_steps.unshown_ids(self.module_set))
+            .filter(|id: &StatementId| id.kind == StatementKind::Definition)
+            .collect();
         let mut faults: Vec<ModelFault> = Vec::new();
-        for (id, classification) in &self.classified_statements.classification_by_id {
-            if *classification != Classification::Unclassified
-                || id.kind != StatementKind::Definition
-            {
-                continue;
-            }
-            let heading: Heading = self.module_set.heading(*id);
-            let code_marks: Vec<&Mark> = heading.comment.marks_of(MarkKind::Code).collect();
-            for mark in code_marks {
-                let reference: CodeReference = self.code.code_reference(&mark.content)?;
-                if !reference.code_match.exists() {
-                    let missing: String =
-                        reference.code_match.what_is_missing(&reference.reference);
+        for id in unshown_ids {
+            let heading: Heading = self.module_set.heading(id);
+            for mark in &heading.comment.marks {
+                let code_match: CodeMatch = match mark.kind {
+                    MarkKind::Code => self.code.code_reference(&mark.content)?.code_match,
+                    MarkKind::Test => self.code.test_reference(&mark.content)?.test_match,
+                    _ => continue,
+                };
+                if !code_match.exists() {
+                    let missing: String = code_match.what_is_missing(&mark.content);
                     let text: String = format!("{}: {missing}", heading.name);
                     faults.push(fault_at(
                         self.module_set,
@@ -434,6 +546,11 @@ impl ModelElements<'_, '_> {
         }
         Ok(faults)
     }
+}
+
+fn id_of_assumption(module: &Module, assumption: &AssumptionComment) -> String {
+    let name_or_sentence: &str = assumption.name().unwrap_or(&assumption.comment.sentence);
+    assumption_id(module.name, name_or_sentence)
 }
 
 fn place(module: &Module, line: usize) -> TlaPlace {

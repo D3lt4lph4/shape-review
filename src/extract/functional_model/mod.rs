@@ -9,6 +9,7 @@ mod code_reference;
 mod element_kind;
 pub mod model_file;
 mod model_links;
+mod sql_declaration;
 pub mod tla;
 
 use self::code_reference::CodeAtCommit;

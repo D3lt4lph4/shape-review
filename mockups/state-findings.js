@@ -1,6 +1,9 @@
-// The findings shown while the Model tab shows the state alone (variables and parts): those of the model that are
+// The findings shown while the Model tab draws the state alone (variables and parts): those of the model that are
 // about actions, state functions and invariants are left out here, in the page; the graph keeps them all.
+// What holds the guards of the actions is shown: the sheet of an action says it.
 // The page has this code put in by build-review-app.py; node --test imports it.
+import { guardsOf } from './what-holds-a-guard.js';
+
 var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing', InvariantWithoutTest: 'invariantWithoutTest' });
 var MissingCode = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
 var STATE_NODE_KINDS = Object.freeze(['variable', 'part']);
@@ -23,12 +26,19 @@ function whatIsMissing(codeReference) {
   if (codeReference.match === MissingCode.NoItem) return 'no ' + pathAndItem.slice(1).join('::') + ' in ' + pathAndItem[0];
   return 'no file ' + pathAndItem[0];
 }
+/** The code and the tests that a node names for what the tab tells of it. */
+function shownReferences(node) {
+  if (STATE_NODE_KINDS.indexOf(node.kind) >= 0) return node.code || [];
+  if (node.kind === 'assumption') return (node.code || []).concat(node.testedBy || []);
+  if (node.kind === 'action') return guardsOf(node).flatMap(function (guard) { return (guard.code || []).concat(guard.testedBy || []); });
+  return [];
+}
 function codeMissingInState(finding, graph) {
   var evidence = [];
   graph.nodes.forEach(function (node) {
-    if (STATE_NODE_KINDS.indexOf(node.kind) < 0 || node.status === 'removed') return;
-    (node.code || []).forEach(function (codeReference) {
-      if (codeReference.match === MissingCode.NoItem || codeReference.match === MissingCode.NoFile) evidence.push({ text: node.name + ': ' + whatIsMissing(codeReference), element: node.id });
+    if (node.status === 'removed') return;
+    shownReferences(node).forEach(function (codeReference) {
+      if (codeReference.match === MissingCode.NoItem || codeReference.match === MissingCode.NoFile) evidence.push({ text: (node.name || node.sentence) + ': ' + whatIsMissing(codeReference), element: node.id });
     });
   });
   if (!evidence.length) return null;

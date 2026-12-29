@@ -43,7 +43,7 @@
   .mv-sheet .mv-cover { margin-bottom: 6px; font: 12px var(--mono); color: var(--muted); }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
-  .mv-sheet .mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
+  .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
 <div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
@@ -52,14 +52,17 @@
 // opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
 // picture (full-state.html). For what is selected, its sentence and the code or the test behind it. The
 // actions, the state functions and the invariants are in the graph and not drawn; an invariant shows only
-// as what a reference between two parts rests on, a state function as what compares two fields that match. Started by RV.startModels(graph).
+// as what a reference between two parts rests on, a state function as what compares two fields that match. What a
+// variable says of itself names the actions that change it and what must happen to it sooner or later: each opens in
+// its place, an action with its guards and what holds them (what-holds-a-guard.js). Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
-  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part' });
+  var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', Eventually: 'eventually', Assumption: 'assumption' });
+  var ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads' });
   var StateMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full' });
   var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
   var MODE_NAMES = { byVariable: 'By variable', full: 'Full' };
-  var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant' };
+  var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant', eventually: 'sooner or later', assumption: 'assumption' };
   var COVER_SENTENCES = {
     [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
@@ -184,20 +187,53 @@
   function describe(element) {
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
-    var title = addElement(sheet, 'h2', '', element.name), status = STATUS_NAMES[element.status];
+    var title = addElement(sheet, 'h2', '', element.name || 'Taken for granted'), status = STATUS_NAMES[element.status];
     addElement(title, 'small', element.status, [KIND_NAMES[element.kind], element.cover, status].filter(Boolean).join(' · '));
-    if (element.cover) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
+    // No single state breaks what must happen sooner or later: its runs say how it is checked.
+    if (element.cover && element.kind !== NodeKind.Eventually) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
+    if (element.kind === NodeKind.Assumption) addElement(sheet, 'p', 'mv-cover', assumptionStanding(element));
     addElement(sheet, 'p', '', element.sentence);
     if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
+    if (element.kind === NodeKind.Variable) describeWhatHappensTo(element);
+    if (element.kind === NodeKind.Action) describeGuards(element);
     if (element.code) describeCode(element.code);
     if (element.statedBy) describeTests(element);
+    if (element.testedBy) { addElement(sheet, 'h3', '', 'Tested by'); addTestLines(addElement(sheet, 'ul'), element.testedBy); }
+    if (element.kind === NodeKind.Eventually) {
+      describeRuns('Kept by the run', element.keptByRuns, 'No run keeps this.');
+      describeRuns('Broken by the run', element.brokenByRuns, 'No run shows that this can fail.');
+    }
     describeTlaPlace(element);
     if (stateMode === StateMode.ByVariable) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
+  /** The actions that change a variable, and what must happen to it sooner or later; each opens in this sheet. */
+  function describeWhatHappensTo(variable) {
+    addElementList('Changed by', elementsLinkedToVariable(graph, variable.id, NodeKind.Action, ModelLinkKind.Changes));
+    addElementList('Sooner or later', elementsLinkedToVariable(graph, variable.id, NodeKind.Eventually, ModelLinkKind.Reads));
+  }
+  function addElementList(heading, elements) {
+    if (!elements.length) return;
+    addElement(sheet, 'h3', '', heading); var list = addElement(sheet, 'ul');
+    elements.forEach(function (element) { addElementButton(addElement(list, 'li'), element); });
+  }
+  function addElementButton(parent, element) { addElement(parent, 'button', element.status, element.name).onclick = function () { select(element.id); }; }
+  /** What keeps an action right when somebody else acts between its look and its change. */
+  function describeGuards(action) {
+    guardsOf(action).forEach(function (guard) {
+      addElement(sheet, 'h3', '', 'Guard · ' + guard.name); addElement(sheet, 'p', '', guard.sentence);
+      var list = addElement(sheet, 'ul'), held = addElement(list, 'li', '', howGuardIsHeld(guard));
+      if (guard.realisation === GuardRealisation.Nothing) held.className = 'mv-missing';
+      if (guard.coveredBy) { held.appendChild(document.createTextNode(' ')); addElementButton(held, nodesById[guard.coveredBy.assumption]); addElement(sheet, 'p', '', guard.coveredBy.reason); }
+      addCodeLines(list, guard.code || []); addTestLines(list, guard.testedBy || []);
+    });
+    if (action.oneStepReason) { addElement(sheet, 'h3', '', 'Needs no guard'); addElement(sheet, 'p', '', action.oneStepReason); }
+  }
   function describeCode(codeReferences) {
     if (!codeReferences.length) return;
-    addElement(sheet, 'h3', '', 'Code'); var list = addElement(sheet, 'ul');
+    addElement(sheet, 'h3', '', 'Code'); addCodeLines(addElement(sheet, 'ul'), codeReferences);
+  }
+  function addCodeLines(list, codeReferences) {
     codeReferences.forEach(function (codeReference) {
       var line = addElement(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
       if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
@@ -217,11 +253,19 @@
     button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
     if (STATUS_NAMES[classNode.status]) addElement(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
   }
+  function addTestLines(list, testReferences) {
+    testReferences.forEach(function (testReference) { addWhatIsMissing(addElement(list, 'li', '', testReference.reference), testReference.match); });
+  }
+  /** The runs of TLC that keep, or break, what must happen sooner or later. */
+  function describeRuns(heading, runPaths, sentenceWithoutRun) {
+    if (!runPaths.length) { addElement(sheet, 'p', 'mv-missing', sentenceWithoutRun); return; }
+    addElement(sheet, 'h3', '', heading); var list = addElement(sheet, 'ul');
+    runPaths.forEach(function (runPath) { addElement(list, 'li', '', runPath); });
+  }
   function describeTests(invariant) {
     if (!invariant.statedBy.length) addElement(sheet, 'p', 'mv-missing', 'No test states this.');
     else {
-      addElement(sheet, 'h3', '', 'Stated by'); var list = addElement(sheet, 'ul');
-      invariant.statedBy.forEach(function (testReference) { var line = addElement(list, 'li', '', testReference.reference); addWhatIsMissing(line, testReference.match); });
+      addElement(sheet, 'h3', '', 'Stated by'); addTestLines(addElement(sheet, 'ul'), invariant.statedBy);
     }
   }
   function describeTlaPlace(element) {

@@ -1,11 +1,14 @@
 //! What a code or test reference of the model (`path::Item`, or `path`) leads to at its commit.
 
+use super::sql_declaration::declares_table_or_index;
 use crate::extract::{ClassInfo, MethodDecl, Snapshot};
 use crate::hosting::git::{self, TreeEntry};
 use crate::model::{ClassType, CodeMatch, CodeReference, TestReference};
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
+
+const SQL_EXTENSION: &str = ".sql";
 
 /// The files and the classes of one commit, by path.
 pub(super) struct CodeAtCommit<'a> {
@@ -41,6 +44,9 @@ impl<'a> CodeAtCommit<'a> {
             match (self.blob_by_path.get(path), item_name) {
                 (None, _) => (CodeMatch::NoFile, vec![]),
                 (Some(_), None) => (CodeMatch::File, classes.to_vec()),
+                (Some(blob), Some(item_name)) if path.ends_with(SQL_EXTENSION) => {
+                    (self.item_in_sql(blob, item_name)?, vec![])
+                }
                 (Some(blob), Some(item_name)) => match item_in(classes, item_name) {
                     Some((code_match, class)) => (code_match, vec![class]),
                     None => self.item_in_text(classes, blob, item_name)?,
@@ -76,6 +82,16 @@ impl<'a> CodeAtCommit<'a> {
         Ok(TestReference {
             reference: reference.to_string(),
             test_match,
+        })
+    }
+
+    /// Looks for a table or an index. A name that the file only mentions is not there.
+    fn item_in_sql(&self, blob: &str, item_name: &str) -> Result<CodeMatch> {
+        let sql: String = git::read_blob(self.repo, blob)?;
+        Ok(if declares_table_or_index(&sql, item_name) {
+            CodeMatch::Text
+        } else {
+            CodeMatch::NoItem
         })
     }
 

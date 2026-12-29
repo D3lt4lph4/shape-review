@@ -8,6 +8,7 @@ pub(super) enum ElementKind {
     Action,
     StateFunction,
     Invariant,
+    Eventually,
 }
 
 impl ElementKind {
@@ -19,6 +20,7 @@ impl ElementKind {
             ElementKind::Action => "an action",
             ElementKind::StateFunction => "a state function",
             ElementKind::Invariant => "an invariant",
+            ElementKind::Eventually => "what must happen sooner or later",
         }
     }
 
@@ -30,6 +32,7 @@ impl ElementKind {
             ElementKind::Action => "action",
             ElementKind::StateFunction => "stateFunction",
             ElementKind::Invariant => "invariant",
+            ElementKind::Eventually => "eventually",
         }
     }
 }
@@ -44,6 +47,7 @@ pub(super) fn element_id(kind: ElementKind, owner_name: &str, name: &str) -> Str
     format!("{}:{owner_name}/{name}", kind.id_prefix())
 }
 
-pub(super) fn assumption_id(owner_name: &str, sentence: &str) -> String {
-    format!("assumption:{owner_name}/{sentence}")
+/// The id of an assumption, by its name or, when it has none, by its sentence.
+pub(super) fn assumption_id(owner_name: &str, name_or_sentence: &str) -> String {
+    format!("assumption:{owner_name}/{name_or_sentence}")
 }

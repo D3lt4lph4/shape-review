@@ -143,6 +143,9 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 &action.sentence,
             ),
             precondition: action.precondition.clone(),
+            area: None,
+            in_steps: None,
+            one_step_reason: None,
             code: code_references(&action.code)?,
         }));
     }
@@ -179,7 +182,10 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             id: assumption_id(&assumption.model, &assumption.sentence),
             status: Status::Unchanged,
             models: vec![model_id(&assumption.model)],
+            name: None,
             sentence: assumption.sentence.clone(),
+            code: vec![],
+            tested_by: vec![],
             section: None,
             place: None,
         }));

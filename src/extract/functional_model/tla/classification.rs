@@ -1,6 +1,6 @@
 //! Which element of a model each statement is, by the conventions; what fits none is reported.
 
-use super::body_names::is_temporal;
+use super::body_names::{is_temporal, says_sooner_or_later};
 use super::configured_check::ConfiguredCheck;
 use super::element_comment::ElementComment;
 use super::mark::{Mark, MarkKind};
@@ -56,6 +56,10 @@ impl ClassifiedStatements {
         };
         let mut classification_by_id: BTreeMap<StatementId, Classification> = BTreeMap::new();
         for module_index in 0..module_set.modules().len() {
+            // Read with the actions, by `actions_in_steps`.
+            if module_set.is_of_steps(module_index) {
+                continue;
+            }
             if module_set.models_of(module_index).is_empty() {
                 classifier.report_module_without_model(module_index);
                 continue;
@@ -272,6 +276,18 @@ impl Classifier<'_, '_> {
         {
             return Classification::LeftOut;
         }
+        // Before the invariants: a run lists it as it lists them.
+        if let Some(mark) = definition.comment.marks_of(MarkKind::Eventually).next() {
+            if !says_sooner_or_later(&definition.body) {
+                let text: String = format!(
+                    "{} does not fit {}, which has neither `~>` nor `<>`",
+                    mark.kind.written(),
+                    definition.name
+                );
+                self.report(id, mark.line, ModelFaultKind::MisplacedMark, text);
+            }
+            return Classification::Element(ElementKind::Eventually);
+        }
         // Before the temporal formulas: what stands under PROPERTIES is one more often than not.
         if self.checked_invariant_ids.contains(&id)
             || definition.comment.has_mark(MarkKind::Invariant)
@@ -409,7 +425,14 @@ fn mark_fits(
         Classification::Unclassified => mark_kind == MarkKind::Code && !is_constant,
         Classification::Element(element_kind) => match mark_kind {
             MarkKind::Code => true,
-            MarkKind::Test => element_kind == ElementKind::Invariant,
+            MarkKind::Test => {
+                matches!(
+                    element_kind,
+                    ElementKind::Invariant | ElementKind::Eventually
+                )
+            }
+            MarkKind::Eventually => element_kind == ElementKind::Eventually,
+            MarkKind::OneStep => element_kind == ElementKind::Action,
             MarkKind::Invariant => element_kind == ElementKind::Invariant,
             MarkKind::StateFunction | MarkKind::Reads => {
                 is_constant && element_kind == ElementKind::StateFunction
@@ -419,8 +442,12 @@ fn mark_fits(
             }
             MarkKind::BuiltFrom => is_constant && element_kind == ElementKind::Invariant,
             MarkKind::ComputedOnly => element_kind == ElementKind::StateFunction,
-            // `@expected_to_fail` is a mark of a `.cfg` file alone.
-            MarkKind::Assumption | MarkKind::Checking | MarkKind::ExpectedToFail => false,
+            // `@expected_to_fail` is a mark of a `.cfg` file alone, and a guard stands with the steps.
+            MarkKind::Assumption
+            | MarkKind::Checking
+            | MarkKind::ExpectedToFail
+            | MarkKind::Guard
+            | MarkKind::CoveredBy => false,
         },
     }
 }

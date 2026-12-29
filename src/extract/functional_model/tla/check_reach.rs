@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CheckReach {
-    /// The listed invariants with what they judge, the actions of the steps with what they use,
+    /// The listed invariants with what they judge, what must happen sooner or later, the actions of the steps with what they use,
     /// the variables and their parts.
     pub checked_ids: BTreeSet<StatementId>,
     /// Everything TLC evaluates, judged or not.
@@ -30,6 +30,21 @@ pub(super) struct CheckedModel<'s, 'a> {
 
 impl CheckedModel<'_, '_> {
     pub fn reach_of(&self, check: &ConfiguredCheck) -> CheckReach {
+        let eventually_ids: BTreeSet<StatementId> = check
+            .invariant_ids
+            .iter()
+            .copied()
+            .filter(|id: &StatementId| {
+                self.is_element(*id, ElementKind::Eventually) && check.judges(*id)
+            })
+            .collect();
+        // Not a run of the model: only what must happen sooner or later may be left to it.
+        if self.module_set.is_of_steps(check.module_index) {
+            return CheckReach {
+                checked_ids: eventually_ids,
+                evaluated_ids: BTreeSet::new(),
+            };
+        }
         let evaluated_ids: BTreeSet<StatementId> = self.walk(
             check
                 .invariant_ids
@@ -81,6 +96,7 @@ impl CheckedModel<'_, '_> {
                     && !self.is_element(*id, ElementKind::Action)
             })
             .chain(listed_ids)
+            .chain(eventually_ids)
             .chain(action_ids)
             .chain(variable_ids)
             .chain(part_ids)

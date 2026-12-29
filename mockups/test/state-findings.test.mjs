@@ -28,6 +28,18 @@ test('the missing code of a part is shown and that of an action is not', () => {
   assert.deepEqual(finding.evidence, [{ text: 'Payment: no Payment in src/till.rs', element: 'part:Till/Payment' }]);
 });
 
+test('the missing code of a guard and of an assumption is shown', () => {
+  const guard = { name: 'StillShut', code: [{ reference: 'src/till.rs::lock', match: 'noItem' }], testedBy: [{ reference: 'tests/till.rs::two', match: 'text' }] };
+  const nodes = [{ kind: 'action', id: 'action:Till/PayIn', name: 'PayIn', code: [], inSteps: { guards: [guard] } }, { kind: 'assumption', id: 'assumption:Till/OneClerk', name: 'OneClerk', testedBy: [{ reference: 'tests/gone.rs::one', match: 'noFile' }] }];
+  const [finding] = findingsOfState({ nodes, findings: [codeMissing] });
+  assert.deepEqual(finding.evidence, [{ text: 'PayIn: no lock in src/till.rs', element: 'action:Till/PayIn' }, { text: 'OneClerk: no file tests/gone.rs', element: 'assumption:Till/OneClerk' }]);
+});
+
+test('a guard that nothing in the code holds is shown', () => {
+  const heldByNothing = { kind: 'guardWithoutMechanism', text: 'Nothing in the code holds 1 guard of an action.', element: 'action:Till/PayIn', evidence: [] };
+  assert.deepEqual(findingsOfState({ nodes: [], findings: [heldByNothing] }), [heldByNothing]);
+});
+
 test('a finding about the code stays as it is', () => {
   const cycle = { kind: 'cycle', text: 'two modules depend on each other', evidence: [] };
   assert.deepEqual(findingsOfState({ nodes: [], findings: [cycle] }), [cycle]);

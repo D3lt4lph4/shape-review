@@ -1,13 +1,14 @@
 //! Findings about the functional model: a model file that is refused, what the reader of the TLA+
-//! files does not classify, code the model names that is not there, and an invariant that no test
-//! states.
+//! files does not classify, code the model names that is not there, a guard that nothing in the code
+//! holds, and an invariant that no test states.
 
 use super::words::{capped, plural};
 use super::View;
 use crate::extract::functional_model::model_file::MODEL_FILE_PATH;
 use crate::model::{
-    CodeMatch, CodeReference, Evidence, Finding, FindingKind, Invariant, ModelFault, ModelRefusal,
-    Node, RefusedCommit, Spot, Status, TestReference,
+    ActionInSteps, CodeMatch, CodeReference, Evidence, Finding, FindingKind, Guard,
+    GuardRealisation, Invariant, ModelFault, ModelRefusal, Node, RefusedCommit, Spot, Status,
+    TestReference,
 };
 
 impl View<'_> {
@@ -91,20 +92,52 @@ impl View<'_> {
         })
     }
 
+    /// Whether an element is to be looked at: in a comparison, only one the branch adds or changes.
+    fn concerns_reviewer(&self, node: &Node) -> bool {
+        match node.status() {
+            Status::Removed => false,
+            Status::Unchanged => self.graph.base.is_none(),
+            Status::Added | Status::Changed => true,
+        }
+    }
+
+    /// Guards that nothing in the code holds: in a comparison, only those of the actions the branch
+    /// adds or changes.
+    pub(super) fn guards_without_mechanism(&self) -> Option<Finding> {
+        let mut evidence: Vec<Evidence> = Vec::new();
+        for node in &self.graph.nodes {
+            if !self.concerns_reviewer(node) {
+                continue;
+            }
+            for guard in guards_of(node) {
+                if guard.realisation == GuardRealisation::Nothing {
+                    evidence.push(Evidence {
+                        text: format!("{}: {}: {}", node.name(), guard.name, guard.sentence),
+                        spot: element_spot(node),
+                    });
+                }
+            }
+        }
+        let first_spot: Spot = evidence.first()?.spot.clone();
+        Some(Finding {
+            kind: FindingKind::GuardWithoutMechanism,
+            text: format!(
+                "Nothing in the code holds {}.",
+                plural(evidence.len(), "guard of an action", "guards of actions")
+            ),
+            spot: first_spot,
+            evidence: capped(evidence),
+        })
+    }
+
     /// Invariants that no test states: in a comparison, only those the branch adds or changes.
     pub(super) fn invariants_without_test(&self) -> Option<Finding> {
-        let compares: bool = self.graph.base.is_some();
         let mut evidence: Vec<Evidence> = Vec::new();
         for node in &self.graph.nodes {
             let Node::Invariant(invariant) = node else {
                 continue;
             };
-            let concerned: bool = match invariant.element.status {
-                Status::Removed => false,
-                Status::Unchanged => !compares,
-                Status::Added | Status::Changed => true,
-            };
-            if concerned && invariant.stated_by.is_empty() {
+            if self.concerns_reviewer(node) && invariant.stated_by.is_empty() {
                 evidence.push(Evidence {
                     text: sentence_of(invariant),
                     spot: element_spot(node),
@@ -135,20 +168,42 @@ fn element_spot(node: &Node) -> Spot {
     }
 }
 
-/// The references of an element to its code, then to its tests, with what each leads to.
+/// The references of an element to its code, then to its tests, then those of its guards, with what
+/// each leads to.
 fn references_of(node: &Node) -> Vec<(&str, CodeMatch)> {
-    let mut references: Vec<(&str, CodeMatch)> = node
-        .code_references()
-        .iter()
-        .map(|code: &CodeReference| (code.reference.as_str(), code.code_match))
-        .collect();
-    if let Node::Invariant(invariant) = node {
-        references.extend(
-            invariant
-                .stated_by
-                .iter()
-                .map(|test: &TestReference| (test.reference.as_str(), test.test_match)),
-        );
+    let tests: &[TestReference] = match node {
+        Node::Invariant(invariant) => &invariant.stated_by,
+        Node::Eventually(eventually) => &eventually.stated_by,
+        Node::Assumption(assumption) => &assumption.tested_by,
+        _ => &[],
+    };
+    let mut references: Vec<(&str, CodeMatch)> = written_references(node.code_references(), tests);
+    for guard in guards_of(node) {
+        references.extend(written_references(&guard.code, &guard.tested_by));
     }
     references
+}
+
+fn written_references<'g>(
+    code: &'g [CodeReference],
+    tests: &'g [TestReference],
+) -> Vec<(&'g str, CodeMatch)> {
+    let code_matches = code
+        .iter()
+        .map(|code: &CodeReference| (code.reference.as_str(), code.code_match));
+    let test_matches = tests
+        .iter()
+        .map(|test: &TestReference| (test.reference.as_str(), test.test_match));
+    code_matches.chain(test_matches).collect()
+}
+
+/// The guards of an action written in steps; none for anything else.
+fn guards_of(node: &Node) -> &[Guard] {
+    let Node::Action(action) = node else {
+        return &[];
+    };
+    action
+        .in_steps
+        .as_ref()
+        .map_or(&[], |in_steps: &ActionInSteps| &in_steps.guards)
 }

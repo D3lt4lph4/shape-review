@@ -413,6 +413,7 @@ impl<'g> View<'g> {
             .into_iter()
             .chain(self.unclassified_model())
             .chain(self.missing_code())
+            .chain(self.guards_without_mechanism())
             .chain(self.invariants_without_test())
             .collect()
     }

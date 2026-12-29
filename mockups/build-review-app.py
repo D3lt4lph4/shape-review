@@ -22,6 +22,7 @@
 - moved-box-places.js where the boxes of the whole state dragged by hand stand;
 - lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
 - part-box.js         the box of a variable or a part, in both of these;
+- what-holds-a-guard.js  what holds the guards of an action, and whether an assumption is enforced;
 - state-findings.js   which findings are left out while the Model tab shows the state only;
 - pan-and-zoom.js     moving over the map and over the whole state;
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
@@ -50,6 +51,7 @@ links_between_parts_js = without_modules(read('links-between-parts.js'))
 shown_link_kinds_js = without_modules(read('shown-link-kinds.js'))
 variable_parts_js = without_modules(read('variable-parts.js'))
 state_findings_js = without_modules(read('state-findings.js'))
+what_holds_a_guard_js = without_modules(read('what-holds-a-guard.js'))
 pan_and_zoom_js, part_box_js = read('pan-and-zoom.js'), read('part-box.js')
 # The layout keeps the names of its own parts to itself.
 full_state_layout_js = ('var { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes } = (function () {' + NL
@@ -217,7 +219,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + part_box_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
+''' + pan_and_zoom_js + part_box_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

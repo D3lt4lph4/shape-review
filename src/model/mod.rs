@@ -3,20 +3,22 @@
 //! The format is described in `docs/graph-format.md`. Field names follow it exactly, so a few
 //! fields carry an explicit `#[serde(rename = ...)]`.
 
+mod action_in_steps;
 mod functional_model;
 mod language;
 
+pub use self::action_in_steps::{ActionInSteps, CoveringAssumption, Guard, GuardRealisation};
 pub use self::functional_model::{
-    Action, Assumption, CodeMatch, CodeReference, Cover, FieldComparison, HeldPart, Invariant,
-    Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, ModelSection, Multiplicity,
-    Part, PartField, PartMatch, PartMatchEnd, PartReference, RefusedCommit, StateFunction,
-    TestReference, TlaPlace, UnfollowedComparison, UnfollowedKind, Variable,
+    Action, Assumption, CodeMatch, CodeReference, Cover, Eventually, FieldComparison, HeldPart,
+    Invariant, Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, ModelSection,
+    Multiplicity, Part, PartField, PartMatch, PartMatchEnd, PartReference, RefusedCommit,
+    StateFunction, TestReference, TlaPlace, UnfollowedComparison, UnfollowedKind, Variable,
 };
 pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -107,6 +109,7 @@ pub enum Node {
     #[serde(rename = "stateFunction")]
     StateFunction(StateFunction),
     Invariant(Invariant),
+    Eventually(Eventually),
     Assumption(Assumption),
 }
 
@@ -121,11 +124,12 @@ impl Node {
             Node::Action(action) => &action.element.id,
             Node::StateFunction(state_function) => &state_function.element.id,
             Node::Invariant(invariant) => &invariant.element.id,
+            Node::Eventually(eventually) => &eventually.element.id,
             Node::Assumption(assumption) => &assumption.id,
         }
     }
 
-    /// The name of the node, whatever its kind; for an assumption, which has none, its sentence.
+    /// The name of the node, whatever its kind; for an assumption that has none, its sentence.
     pub fn name(&self) -> &str {
         match self {
             Node::Package { name, .. } | Node::Class { name, .. } | Node::Library { name, .. } => {
@@ -137,7 +141,10 @@ impl Node {
             Node::Action(action) => &action.element.name,
             Node::StateFunction(state_function) => &state_function.element.name,
             Node::Invariant(invariant) => &invariant.element.name,
-            Node::Assumption(assumption) => &assumption.sentence,
+            Node::Eventually(eventually) => &eventually.element.name,
+            Node::Assumption(assumption) => {
+                assumption.name.as_ref().unwrap_or(&assumption.sentence)
+            }
         }
     }
 
@@ -153,6 +160,7 @@ impl Node {
             Node::Action(action) => action.element.status,
             Node::StateFunction(state_function) => state_function.element.status,
             Node::Invariant(invariant) => invariant.element.status,
+            Node::Eventually(eventually) => eventually.element.status,
             Node::Assumption(assumption) => assumption.status,
         }
     }
@@ -169,6 +177,7 @@ impl Node {
             Node::Action(action) => &mut action.element.status,
             Node::StateFunction(state_function) => &mut state_function.element.status,
             Node::Invariant(invariant) => &mut invariant.element.status,
+            Node::Eventually(eventually) => &mut eventually.element.status,
             Node::Assumption(assumption) => &mut assumption.status,
         };
         *status = new_status;
@@ -183,9 +192,10 @@ impl Node {
             Node::Model(model) => model.place = None,
             Node::Variable(variable) => variable.element.remove_place(),
             Node::Part(part) => part.element.remove_place(),
-            Node::Action(action) => action.element.remove_place(),
+            Node::Action(action) => action.remove_place(),
             Node::StateFunction(state_function) => state_function.element.remove_place(),
             Node::Invariant(invariant) => invariant.element.remove_place(),
+            Node::Eventually(eventually) => eventually.element.remove_place(),
             Node::Assumption(assumption) => {
                 assumption.section = None;
                 assumption.place = None;
@@ -202,6 +212,8 @@ impl Node {
             Node::Action(action) => &action.code,
             Node::StateFunction(state_function) => &state_function.code,
             Node::Invariant(invariant) => &invariant.code,
+            Node::Eventually(eventually) => &eventually.code,
+            Node::Assumption(assumption) => &assumption.code,
             _ => &[],
         }
     }
@@ -564,6 +576,8 @@ pub enum FindingKind {
     ModelUnclassified,
     /// Code or tests that the model names and that do not exist.
     ModelCodeMissing,
+    /// Guards of actions that nothing in the code holds.
+    GuardWithoutMechanism,
     /// Invariants that no test states.
     InvariantWithoutTest,
 }
