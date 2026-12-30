@@ -1,26 +1,15 @@
-//! Who does an action of the functional model.
+//! Who does actions of the functional model, as the model declares it.
 
+use super::{ActorKind, TlaPlace};
 use serde::{Deserialize, Serialize};
 
-/// The actors there are. The derived `Ord` follows the declaration order, which is the order the
-/// graph file lists them in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Actor {
-    /// A person, through the page.
-    Owner,
-    /// The program itself.
-    Program,
-}
-
-impl Actor {
-    pub const ALL: [Actor; 2] = [Actor::Owner, Actor::Program];
-
-    /// The word that stands for it after `@actor`.
-    pub fn written(self) -> &'static str {
-        match self {
-            Actor::Owner => "owner",
-            Actor::Program => "program",
-        }
-    }
+/// An actor that the models of a repository declare. Its name identifies it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub name: String,
+    pub kind: ActorKind,
+    /// What it is; empty when the declaration does not say, which is a fault.
+    pub sentence: String,
+    /// Where it is declared.
+    pub place: TlaPlace,
 }

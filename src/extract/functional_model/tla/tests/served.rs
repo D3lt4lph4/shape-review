@@ -1,7 +1,7 @@
-//! What a page may read (`@served`), on a desk that lends books (`fixtures/LoanDesk.tla`).
+//! What a page may read (`@served`), on a desk that lends books (`fixtures/loan_desk/`).
 
 use super::super::super::FunctionalModel;
-use super::{faults, loan_desk, loan_desk_with, model_of, node};
+use super::{actors_of_loan_desk, faults, loan_desk, loan_desk_of, loan_desk_with, node};
 use crate::model::{ModelFaultKind, Node};
 
 fn is_served(model: &FunctionalModel, id: &str) -> bool {
@@ -14,7 +14,7 @@ fn is_served(model: &FunctionalModel, id: &str) -> bool {
 
 #[test]
 fn a_marked_variable_or_state_function_is_served() {
-    let model: FunctionalModel = model_of(&[("LoanDesk.tla", &loan_desk())], &[]);
+    let model: FunctionalModel = loan_desk_of(&loan_desk(), &actors_of_loan_desk());
     assert_eq!(model.faults, []);
     assert!(is_served(&model, "variable:LoanDesk/loans"));
     assert!(!is_served(&model, "variable:LoanDesk/forgotten"));

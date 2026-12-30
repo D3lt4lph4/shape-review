@@ -1,6 +1,5 @@
 //! Which element of a model each statement is, by the conventions; what fits none is reported.
 
-use super::actors_of_actions::unknown_actor;
 use super::body_names::{is_temporal, says_sooner_or_later};
 use super::configured_check::ConfiguredCheck;
 use super::element_comment::ElementComment;
@@ -374,8 +373,6 @@ impl Classifier<'_, '_> {
                     heading.name
                 );
                 self.report(id, mark.line, ModelFaultKind::MisplacedMark, text);
-            } else if let Some(text) = unknown_actor(mark) {
-                self.report(id, mark.line, ModelFaultKind::UnknownMark, text);
             } else {
                 self.report_wrong_names(id, mark);
             }
@@ -460,12 +457,16 @@ fn mark_fits(
             }
             MarkKind::BuiltFrom => is_constant && element_kind == ElementKind::Invariant,
             MarkKind::ComputedOnly => element_kind == ElementKind::StateFunction,
-            // `@expected_to_fail` is a mark of a `.cfg` file alone, and a guard stands with the steps.
+            // `@expected_to_fail` is a mark of a `.cfg` file alone, a guard stands with the steps, and
+            // the declarations of actors are taken out of the comments before.
             MarkKind::Assumption
             | MarkKind::Checking
             | MarkKind::ExpectedToFail
             | MarkKind::Guard
-            | MarkKind::CoveredBy => false,
+            | MarkKind::CoveredBy
+            | MarkKind::Person
+            | MarkKind::Service
+            | MarkKind::Program => false,
         },
     }
 }

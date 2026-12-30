@@ -15,7 +15,7 @@ pub mod tla;
 use self::code_reference::CodeAtCommit;
 use crate::extract::Snapshot;
 use crate::hosting::git::TreeEntry;
-use crate::model::{Link, ModelFault, Node, PartMatch, UnfollowedComparison};
+use crate::model::{Actor, Link, ModelFault, Node, PartMatch, UnfollowedComparison};
 use anyhow::Result;
 use std::path::Path;
 
@@ -36,6 +36,8 @@ pub enum StatedModel {
 pub struct FunctionalModel {
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
+    /// The actors it declares, in the order they are declared.
+    pub actors: Vec<Actor>,
     /// What the reader of the TLA+ files could not classify.
     pub faults: Vec<ModelFault>,
     /// The fields of parts that the state functions compare.

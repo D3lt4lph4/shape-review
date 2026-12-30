@@ -1,7 +1,7 @@
 //! The nodes and links of the graph that the classified statements become.
 
 use super::actions_in_steps::{ActionsInSteps, StepsModule};
-use super::actors_of_actions::actors_of;
+use super::actors::{actors_of, DeclaredActors};
 use super::classification::{fault_at, Classification, ClassifiedStatements};
 use super::configured_check::ConfiguredCheck;
 use super::cover::CoveredStatements;
@@ -48,6 +48,7 @@ pub(super) struct ModelElements<'s, 'a> {
     pub named_statements: &'s NamedStatements,
     pub classified_statements: &'s ClassifiedStatements,
     pub covered_statements: &'s CoveredStatements,
+    pub declared_actors: &'s DeclaredActors,
     pub actions_in_steps: &'s ActionsInSteps,
     pub checks: &'s [ConfiguredCheck],
     pub held_parts: HeldParts<'s, 'a>,
@@ -167,7 +168,7 @@ impl ModelElements<'_, '_> {
                     .marks_of(MarkKind::OneStep)
                     .next()
                     .map(|mark: &Mark| mark.content.clone()),
-                actors: actors_of(heading.comment),
+                actor_names: actors_of(heading.comment, self.declared_actors),
                 code,
             }),
             ElementKind::StateFunction => Node::StateFunction(StateFunction {

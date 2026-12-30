@@ -3,7 +3,7 @@
 //! what is computed from it and what must always hold.
 //! Each of these is a node of the graph, described in `docs/graph-format.md`, "The model".
 
-use super::{ActionInSteps, Actor, Status};
+use super::{ActionInSteps, Status};
 use serde::{Deserialize, Serialize};
 
 /// One functional model. A repository may state several, such as its back end and the small state
@@ -251,17 +251,20 @@ pub struct Action {
         skip_serializing_if = "Option::is_none"
     )]
     pub one_step_reason: Option<String>,
-    /// Who does it, each once; empty when the model does not say.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub actors: Vec<Actor>,
+    /// The names of the declared actors that do it, each once, in the order they are declared; empty
+    /// when the model does not say.
+    #[serde(rename = "actors", default, skip_serializing_if = "Vec::is_empty")]
+    pub actor_names: Vec<String>,
     pub code: Vec<CodeReference>,
 }
 
 impl Action {
-    /// Forgets where it stands in the TLA+ files, and the area, which its file gives.
+    /// Forgets where it stands in the TLA+ files, the area, which its file gives, and the order its
+    /// actors are declared in.
     pub(super) fn remove_place(&mut self) {
         self.element.remove_place();
         self.area = None;
+        self.actor_names.sort();
         if let Some(in_steps) = &mut self.in_steps {
             in_steps.remove_place();
         }
@@ -431,8 +434,18 @@ pub enum ModelFaultKind {
     StepsWithoutAction,
     /// A module of the folder of the steps that marks no guard.
     StepsWithoutGuard,
-    /// An action that does not say who does it, in a model where others do.
+    /// An action that does not say who does it, where actors are declared or others do.
     ActionWithoutActor,
+    /// An actor of an action that is not declared.
+    UndeclaredActor,
+    /// A declared actor that no action names.
+    ActorWithoutAction,
+    /// A second declaration of an actor.
+    ActorDeclaredTwice,
+    /// A declaration of an actor that does not say what it is.
+    ActorWithoutSentence,
+    /// Actions that name actors, without the module that declares them.
+    NoActorsModule,
     /// An invariant that compares fields of two parts and is not read as a reference.
     InvariantOverTwoParts,
     /// Text that the reader does not read.

@@ -5,11 +5,13 @@
 
 mod action_in_steps;
 mod actor;
+mod actor_kind;
 mod functional_model;
 mod language;
 
 pub use self::action_in_steps::{ActionInSteps, CoveringAssumption, Guard, GuardRealisation};
 pub use self::actor::Actor;
+pub use self::actor_kind::ActorKind;
 pub use self::functional_model::{
     Action, Assumption, CodeMatch, CodeReference, Cover, Eventually, FieldComparison, HeldPart,
     Invariant, Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, ModelSection,
@@ -20,7 +22,7 @@ pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 13;
+pub const FORMAT_VERSION: u32 = 14;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -645,6 +647,9 @@ pub struct Graph {
         skip_serializing_if = "Option::is_none"
     )]
     pub model_refusal: Option<ModelRefusal>,
+    /// The actors that the TLA+ model declares at head, in the order they are declared.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actors: Vec<Actor>,
     /// What the reader of the TLA+ model does not classify at head.
     #[serde(rename = "modelFaults", default, skip_serializing_if = "Vec::is_empty")]
     pub model_faults: Vec<ModelFault>,

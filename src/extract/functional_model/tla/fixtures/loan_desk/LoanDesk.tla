@@ -29,14 +29,14 @@ Init ==
     /\ forgotten = 0
 
 \* A book goes out.
-\* @actor program
-\* @actor owner
+\* @actor self_checkout
+\* @actor librarian
 Lend ==
     /\ loans' = loans \cup {LoanCount + 1}
     /\ UNCHANGED forgotten
 
 \* Every loan is dropped.
-\* @actor program
+\* @actor clock
 Forget ==
     /\ forgotten' = forgotten + LoanCount
     /\ loans' = {}

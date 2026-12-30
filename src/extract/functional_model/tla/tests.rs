@@ -41,16 +41,32 @@ const UNEXTENDED: (&str, &str) = ("Unextended.tla", include_str!("fixtures/Unext
 
 /// The desk that lends books, with the line endings the tests write, however git checked it out.
 fn loan_desk() -> String {
-    include_str!("fixtures/LoanDesk.tla").replace("\r\n", "\n")
+    include_str!("fixtures/loan_desk/LoanDesk.tla").replace("\r\n", "\n")
+}
+
+/// The module that declares its actors.
+fn actors_of_loan_desk() -> String {
+    include_str!("fixtures/loan_desk/actors/Actors.tla").replace("\r\n", "\n")
+}
+
+/// The model of these two modules of the desk.
+fn loan_desk_of(module: &str, actors_module: &str) -> FunctionalModel {
+    model_of(
+        &[
+            ("LoanDesk.tla", module),
+            ("actors/Actors.tla", actors_module),
+        ],
+        &[],
+    )
 }
 
 /// That desk with `written` replaced by `replacement`.
 fn loan_desk_with(written: &str, replacement: &str) -> FunctionalModel {
     let module: String = loan_desk();
     assert!(module.contains(written), "the module holds {written}");
-    model_of(
-        &[("LoanDesk.tla", &module.replace(written, replacement))],
-        &[],
+    loan_desk_of(
+        &module.replace(written, replacement),
+        &actors_of_loan_desk(),
     )
 }
 

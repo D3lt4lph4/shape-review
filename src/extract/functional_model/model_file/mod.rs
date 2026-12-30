@@ -99,6 +99,7 @@ fn functional_model(
     Ok(FunctionalModel {
         nodes,
         links: links.into_links(),
+        actors: vec![],
         faults: vec![],
         matches: vec![],
         unfollowed_comparisons: vec![],
@@ -147,7 +148,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             area: None,
             in_steps: None,
             one_step_reason: None,
-            actors: vec![],
+            actor_names: vec![],
             code: code_references(&action.code)?,
         }));
     }

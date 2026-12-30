@@ -1,4 +1,4 @@
-# Graph file format (version 13)
+# Graph file format (version 14)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 13,
+  "version": 14,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -43,6 +43,8 @@ Version 11 adds `computed` to the values of `cover`, and no longer says `checked
 Version 12 adds the kind of node `eventually`, which version 11 wrote as an `invariant`; `area`, `inSteps` and `oneStepReason` on actions (see "Actions in steps"); `name`, `code` and `testedBy` on assumptions, an assumption with a name having it in its id in place of its sentence; the kinds `stepsWithoutAction` and `stepsWithoutGuard` of `modelFaults`; and the finding `guardWithoutMechanism`. A name of a `.sql` file is found only when the file declares a table or an index of that name.
 
 Version 13 adds `actors` on actions and `served` on variables and state functions, and the kind `actionWithoutActor` of `modelFaults`.
+
+Version 14 adds `actors` on the graph: the actors, which the model now declares itself. The `actors` of an action are the names of declared actors, no longer `owner` and `program`. It also adds the kinds `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence` and `noActorsModule` of `modelFaults`.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -247,8 +249,22 @@ All but `model` also have `models`, the ids of the models the element belongs to
 
 Two marks say how the program around the model reaches it. A model written in `model.toml` has neither.
 
-- `actors`, on an action, are who does it: `owner` (a person, through the page), `program` (the program itself), or both in that order, one `@actor` line for each. Absent when the model does not say;
+- `actors`, on an action, are who does it: the names of declared actors, one `@actor <name>` line for each, in the order they are declared. Absent when the model does not say, and a name that is not declared is left out and reported;
 - `served`, on a variable or a state function, is `true` when a page may read it (`@served`, with nothing after it), and absent otherwise.
+
+The actors are declared in one module, `model/tla/actors/Actors.tla`, for all the models of the repository. A comment line of it declares each: the mark that says its kind, its name (one word of letters, digits and `_`) and a sentence saying what it is, which may go on over the next lines.
+
+```
+\* @person librarian   Lends books and sets the lending rule.
+\* @service self_checkout   The kiosk that lends a book when nobody is at the desk.
+\* @program clock   Ends old loans each day.
+```
+
+```json
+"actors": [ { "name": "librarian", "kind": "person", "sentence": "Lends books and sets the lending rule.", "place": { "file": "model/tla/actors/Actors.tla", "line": 4 } } ]
+```
+
+`actors` stands on the graph, beside `nodes`, in the order of the declarations, and is absent when none is declared. `kind` is `person` (a human, through a page), `service` (another system, which calls the API) or `program` (the program the model describes). In a comparison of two commits the actors are those of the head; an action whose actors only changed their order is `unchanged`.
 
 ```json
 "cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/computed/Amounts.tla", "line": 63 }, "section": { "folder": "computed", "file": "Amounts" }
@@ -347,7 +363,7 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `kind` | what it reports |
 |---|---|
 | `unknownMark` | a mark that does not exist, or that is not written as it must be |
-| `misplacedMark` | a mark on something it says nothing of |
+| `misplacedMark` | a mark on something it says nothing of, or an actor declared outside `model/tla/actors/Actors.tla` |
 | `wrongNameInMark` | a name after `@reads`, `@changes`, `@built_from` or `@covered_by` that stands for nothing, or for something of another kind |
 | `missingCode` | code named above a definition that is not an element, and that does not exist (for an element, `match` says so) |
 | `undefinedInvariant` | a name to check in a `.cfg` that no module defines |
@@ -357,7 +373,12 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
 | `stepsWithoutAction` | a module of `actions_in_steps` that is not named `<Action>InSteps` after an action |
 | `stepsWithoutGuard` | a module of `actions_in_steps` with no definition marked `@guard` |
-| `actionWithoutActor` | an action without `@actor`, in a model where another action has one |
+| `actionWithoutActor` | an action without `@actor`, where actors are declared or another action of the model has one |
+| `undeclaredActor` | an `@actor` that names no declared actor |
+| `actorWithoutAction` | a declared actor that no action names |
+| `actorDeclaredTwice` | a second declaration of an actor; the first one is kept |
+| `actorWithoutSentence` | an actor declared without a sentence |
+| `noActorsModule` | `@actor` on actions, and no `model/tla/actors/Actors.tla`: reported once, at the first |
 | `noModel` | a module that belongs to no model and defines something without `@checking`, or a `.cfg` that belongs to no module |
 | `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |

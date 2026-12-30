@@ -1,6 +1,7 @@
 //! One module of the TLA+ files: what it declares and defines at the top level, each with its
 //! comment.
 
+use super::actors::{take_actor_declarations, ActorDeclaration};
 use super::element_comment::{take_assumptions, AssumptionComment, ElementComment, WrongLine};
 use super::mark::{Mark, MarkKind};
 use super::token::{
@@ -62,6 +63,8 @@ pub(super) struct Module<'a> {
     pub constants: Vec<Declaration<'a>>,
     pub definitions: Vec<Definition<'a>>,
     pub assumptions: Vec<AssumptionComment>,
+    /// In the order of the lines, whatever the module: only one is to hold some.
+    pub actor_declarations: Vec<ActorDeclaration>,
     pub faults: Vec<ModuleFault>,
 }
 
@@ -224,7 +227,8 @@ struct ModuleComments<'a> {
 }
 
 impl<'a> ModuleComments<'a> {
-    /// Sorts the comment lines, and gives the module the assumptions among them.
+    /// Sorts the comment lines, and gives the module the assumptions and the declarations of actors
+    /// among them.
     fn new(
         comment_lines: &[CommentLine<'a>],
         tokens: &[Token],
@@ -239,9 +243,14 @@ impl<'a> ModuleComments<'a> {
         let mut runs: Vec<Vec<CommentLine>> = Vec::new();
         for comment_line in comment_lines {
             if !comment_line.is_alone {
-                comments
-                    .beside_code_by_line
-                    .insert(comment_line.line, *comment_line);
+                let (actor_declarations, lines_left): (Vec<ActorDeclaration>, Vec<CommentLine>) =
+                    take_actor_declarations(&[*comment_line]);
+                module.actor_declarations.extend(actor_declarations);
+                comments.beside_code_by_line.extend(
+                    lines_left
+                        .into_iter()
+                        .map(|line_left: CommentLine| (line_left.line, line_left)),
+                );
                 continue;
             }
             match runs.last_mut() {
@@ -256,7 +265,10 @@ impl<'a> ModuleComments<'a> {
             }
         }
         let mut wrong_lines: Vec<WrongLine> = Vec::new();
-        for run in runs {
+        for run_with_actors in runs {
+            let (actor_declarations, run): (Vec<ActorDeclaration>, Vec<CommentLine>) =
+                take_actor_declarations(&run_with_actors);
+            module.actor_declarations.extend(actor_declarations);
             let is_inside_definition: bool = body_lines.contains(&run[0].line);
             let lines_left: Vec<CommentLine> = if is_inside_definition {
                 run
@@ -278,6 +290,9 @@ impl<'a> ModuleComments<'a> {
         module
             .faults
             .extend(wrong_lines.into_iter().map(ModuleFault::unknown_mark));
+        module
+            .actor_declarations
+            .sort_by_key(|declaration: &ActorDeclaration| declaration.mark.line);
         comments
     }
 

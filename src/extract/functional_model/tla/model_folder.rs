@@ -5,6 +5,8 @@ use crate::model::ModelSection;
 
 /// Where a repository keeps its TLA+ files, in this folder and in those below it.
 const MODEL_FOLDER: &str = "model/tla/";
+/// The module that declares the actors of all the models.
+pub(super) const ACTORS_MODULE_PATH: &str = "model/tla/actors/Actors.tla";
 /// The folder below it that is not part of any model: the modules TLC starts on, and what it writes.
 const RUNS_FOLDER: &str = "runs/";
 

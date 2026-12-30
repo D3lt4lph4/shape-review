@@ -36,6 +36,14 @@ TypeOk == payments \in Seq(Payment)
 ====
 ";
 
+const ACTORS_PATH: &str = "model/tla/actors/Actors.tla";
+
+const ACTORS_MODULE: &str = r"---- MODULE Actors ----
+\* @person cashier   Takes the money of a customer.
+\* @service card_terminal   Pays in what a card pays.
+====
+";
+
 const ORDERS_MODULE: &str = include_str!("../src/extract/functional_model/tla/fixtures/Orders.tla");
 const BOOKINGS_MODULE: &str =
     include_str!("../src/extract/functional_model/tla/fixtures/Bookings.tla");
@@ -361,15 +369,16 @@ fn a_changed_actor_or_served_mark_changes_its_element() {
     let module: String = TILL_MODULE
         .replace(
             "\\* A customer pays.\n",
-            "\\* A customer pays.\n\\* @actor owner\n",
+            "\\* A customer pays.\n\\* @actor cashier\n",
         )
         .replace("VARIABLE amount ", "\\* @served\nVARIABLE amount ");
     write(&repo, TILL_PATH, &module);
+    write(&repo, ACTORS_PATH, ACTORS_MODULE);
     let graph: Value = diff_of_new_commit(&folder, &repo);
     assert_eq!(node(&graph, "action:Till/PayIn")["status"], "changed");
     assert_eq!(
         node(&graph, "action:Till/PayIn")["actors"],
-        json!(["owner"])
+        json!(["cashier"])
     );
     assert_eq!(node(&graph, "variable:Till/amount")["status"], "changed");
     assert_eq!(node(&graph, "variable:Till/amount")["served"], true);
@@ -380,4 +389,62 @@ fn a_changed_actor_or_served_mark_changes_its_element() {
     assert!(node(&graph, "variable:Till/payments")
         .get("served")
         .is_none());
+}
+
+/// The module of the till whose one action is done by a card terminal and a cashier.
+fn till_module_with_actors() -> String {
+    TILL_MODULE.replace(
+        "\\* A customer pays.\n",
+        "\\* A customer pays.\n\\* @actor card_terminal\n\\* @actor cashier\n",
+    )
+}
+
+#[test]
+fn the_graph_lists_the_declared_actors() {
+    let folder: TempDir = TempDir::new("tla-actors");
+    let repo: PathBuf = till_repository(&folder);
+    write(&repo, TILL_PATH, &till_module_with_actors());
+    write(&repo, ACTORS_PATH, ACTORS_MODULE);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    assert_eq!(
+        graph["actors"],
+        json!([
+            {
+                "name": "cashier",
+                "kind": "person",
+                "sentence": "Takes the money of a customer.",
+                "place": { "file": ACTORS_PATH, "line": 2 }
+            },
+            {
+                "name": "card_terminal",
+                "kind": "service",
+                "sentence": "Pays in what a card pays.",
+                "place": { "file": ACTORS_PATH, "line": 3 }
+            }
+        ])
+    );
+    assert_eq!(
+        node(&graph, "action:Till/PayIn")["actors"],
+        json!(["cashier", "card_terminal"])
+    );
+    assert!(graph.get("modelFaults").is_none());
+}
+
+#[test]
+fn an_action_whose_actors_are_only_declared_in_another_order_is_unchanged() {
+    let folder: TempDir = TempDir::new("tla-actors-order");
+    let repo: PathBuf = till_repository(&folder);
+    write(&repo, TILL_PATH, &till_module_with_actors());
+    write(&repo, ACTORS_PATH, ACTORS_MODULE);
+    commit(&repo);
+    let in_another_order: &str = r"---- MODULE Actors ----
+\* @service card_terminal   Pays in what a card pays.
+\* @person cashier   Takes the money of a customer.
+====
+";
+    write(&repo, ACTORS_PATH, in_another_order);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    let action: &Value = node(&graph, "action:Till/PayIn");
+    assert_eq!(action["actors"], json!(["card_terminal", "cashier"]));
+    assert_eq!(action["status"], "unchanged");
 }

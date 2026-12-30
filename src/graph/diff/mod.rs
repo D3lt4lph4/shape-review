@@ -16,7 +16,7 @@ use self::packages::{class_nodes, package_tree};
 pub use self::sources::{keep_sources, SourceMode};
 use crate::extract::Snapshot;
 use crate::hosting::git::LineCounts;
-use crate::model::{Link, ModelFault, ModelRefusal, Node, PartMatch, UnfollowedComparison};
+use crate::model::{Actor, Link, ModelFault, ModelRefusal, Node, PartMatch, UnfollowedComparison};
 use std::collections::HashMap;
 
 /// The nodes and links of the comparison, ready to go into a graph file.
@@ -26,6 +26,8 @@ pub struct Comparison {
     pub links: Vec<Link>,
     /// Why the model file is refused, when it is.
     pub model_refusal: Option<ModelRefusal>,
+    /// The actors that the model declares at head.
+    pub actors: Vec<Actor>,
     /// What the reader of the TLA+ model does not classify at head.
     pub model_faults: Vec<ModelFault>,
     /// The fields of parts that the state functions of the model compare, at head.
@@ -57,6 +59,7 @@ pub fn compare(
         nodes,
         links,
         model_refusal: functional_model.refusal,
+        actors: functional_model.actors,
         model_faults: functional_model.faults,
         matches: functional_model.matches,
         unfollowed_comparisons: functional_model.unfollowed_comparisons,
