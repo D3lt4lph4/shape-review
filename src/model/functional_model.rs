@@ -3,7 +3,7 @@
 //! what is computed from it and what must always hold.
 //! Each of these is a node of the graph, described in `docs/graph-format.md`, "The model".
 
-use super::{ActionInSteps, Status};
+use super::{ActionInSteps, Actor, Status};
 use serde::{Deserialize, Serialize};
 
 /// One functional model. A repository may state several, such as its back end and the small state
@@ -90,6 +90,9 @@ pub struct Variable {
     /// or another. Empty when no set says it, and in a model that is not written in TLA+.
     #[serde(rename = "heldParts", default, skip_serializing_if = "Vec::is_empty")]
     pub held_parts: Vec<HeldPart>,
+    /// Whether a page may read it (`@served`).
+    #[serde(rename = "served", default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_served: bool,
     pub code: Vec<CodeReference>,
 }
 
@@ -248,6 +251,9 @@ pub struct Action {
         skip_serializing_if = "Option::is_none"
     )]
     pub one_step_reason: Option<String>,
+    /// Who does it, each once; empty when the model does not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actors: Vec<Actor>,
     pub code: Vec<CodeReference>,
 }
 
@@ -267,6 +273,9 @@ impl Action {
 pub struct StateFunction {
     #[serde(flatten)]
     pub element: ModelElement,
+    /// Whether a page may read it (`@served`).
+    #[serde(rename = "served", default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_served: bool,
     pub code: Vec<CodeReference>,
 }
 
@@ -422,6 +431,8 @@ pub enum ModelFaultKind {
     StepsWithoutAction,
     /// A module of the folder of the steps that marks no guard.
     StepsWithoutGuard,
+    /// An action that does not say who does it, in a model where others do.
+    ActionWithoutActor,
     /// An invariant that compares fields of two parts and is not read as a reference.
     InvariantOverTwoParts,
     /// Text that the reader does not read.

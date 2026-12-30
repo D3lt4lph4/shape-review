@@ -1,5 +1,6 @@
 //! Which element of a model each statement is, by the conventions; what fits none is reported.
 
+use super::actors_of_actions::unknown_actor;
 use super::body_names::{is_temporal, says_sooner_or_later};
 use super::configured_check::ConfiguredCheck;
 use super::element_comment::ElementComment;
@@ -75,6 +76,15 @@ impl ClassifiedStatements {
             classification_by_id,
             models_by_action,
         }
+    }
+
+    /// The models of a statement: those of its module, and those whose `Next` names it.
+    pub fn models_of(&self, module_set: &ModuleSet, id: StatementId) -> BTreeSet<usize> {
+        let mut models: BTreeSet<usize> = module_set.models_of(id.module_index);
+        if let Some(models_with_action) = self.models_by_action.get(&id) {
+            models.extend(models_with_action);
+        }
+        models
     }
 
     pub fn element_kind(&self, id: StatementId) -> Option<ElementKind> {
@@ -364,6 +374,8 @@ impl Classifier<'_, '_> {
                     heading.name
                 );
                 self.report(id, mark.line, ModelFaultKind::MisplacedMark, text);
+            } else if let Some(text) = unknown_actor(mark) {
+                self.report(id, mark.line, ModelFaultKind::UnknownMark, text);
             } else {
                 self.report_wrong_names(id, mark);
             }
@@ -432,7 +444,13 @@ fn mark_fits(
                 )
             }
             MarkKind::Eventually => element_kind == ElementKind::Eventually,
-            MarkKind::OneStep => element_kind == ElementKind::Action,
+            MarkKind::OneStep | MarkKind::Actor => element_kind == ElementKind::Action,
+            MarkKind::Served => {
+                matches!(
+                    element_kind,
+                    ElementKind::Variable | ElementKind::StateFunction
+                )
+            }
             MarkKind::Invariant => element_kind == ElementKind::Invariant,
             MarkKind::StateFunction | MarkKind::Reads => {
                 is_constant && element_kind == ElementKind::StateFunction

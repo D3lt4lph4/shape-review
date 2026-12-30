@@ -1,6 +1,7 @@
 //! The nodes and links of the graph that the classified statements become.
 
 use super::actions_in_steps::{ActionsInSteps, StepsModule};
+use super::actors_of_actions::actors_of;
 use super::classification::{fault_at, Classification, ClassifiedStatements};
 use super::configured_check::ConfiguredCheck;
 use super::cover::CoveredStatements;
@@ -104,18 +105,10 @@ impl ModelElements<'_, '_> {
             .collect()
     }
 
-    /// The models of an element: those of its module, and those whose `Next` names it.
-    fn models(&self, id: StatementId) -> BTreeSet<usize> {
-        let mut models: BTreeSet<usize> = self.module_set.models_of(id.module_index);
-        if let Some(models_with_action) = self.classified_statements.models_by_action.get(&id) {
-            models.extend(models_with_action);
-        }
-        models
-    }
-
     /// Where the element is drawn comes first: the model that defines it.
     fn model_ids_of(&self, id: StatementId) -> Vec<String> {
-        let mut model_ids: Vec<String> = self.model_ids(&self.models(id));
+        let models: BTreeSet<usize> = self.classified_statements.models_of(self.module_set, id);
+        let mut model_ids: Vec<String> = self.model_ids(&models);
         let defining_model_id: String = model_id(self.module_set.module_of(id).name);
         model_ids.sort_by_key(|model_id: &String| *model_id != defining_model_id);
         model_ids
@@ -152,6 +145,7 @@ impl ModelElements<'_, '_> {
             ElementKind::Variable => Node::Variable(Variable {
                 element,
                 held_parts: self.parts_held_by_variable(id),
+                is_served: heading.comment.has_mark(MarkKind::Served),
                 code,
             }),
             ElementKind::Part => Node::Part(Part {
@@ -173,9 +167,14 @@ impl ModelElements<'_, '_> {
                     .marks_of(MarkKind::OneStep)
                     .next()
                     .map(|mark: &Mark| mark.content.clone()),
+                actors: actors_of(heading.comment),
                 code,
             }),
-            ElementKind::StateFunction => Node::StateFunction(StateFunction { element, code }),
+            ElementKind::StateFunction => Node::StateFunction(StateFunction {
+                element,
+                is_served: heading.comment.has_mark(MarkKind::Served),
+                code,
+            }),
             ElementKind::Invariant => Node::Invariant(Invariant {
                 element,
                 stated_by: self.tests_named_in(heading.comment)?,
@@ -355,11 +354,18 @@ impl ModelElements<'_, '_> {
     /// The actions of the models of an invariant that change a variable it reads.
     fn actions_keeping(&self, invariant_id: StatementId) -> Vec<StatementId> {
         let read_ids: BTreeSet<StatementId> = self.named_statements.variables_read(invariant_id);
-        let models: BTreeSet<usize> = self.models(invariant_id);
+        let models: BTreeSet<usize> = self
+            .classified_statements
+            .models_of(self.module_set, invariant_id);
         self.classified_statements
             .elements_of(ElementKind::Action)
             .into_iter()
-            .filter(|action_id: &StatementId| !self.models(*action_id).is_disjoint(&models))
+            .filter(|action_id: &StatementId| {
+                !self
+                    .classified_statements
+                    .models_of(self.module_set, *action_id)
+                    .is_disjoint(&models)
+            })
             .filter(|action_id: &StatementId| {
                 !self
                     .named_statements

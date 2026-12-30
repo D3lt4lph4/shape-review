@@ -353,3 +353,31 @@ fn what_the_reader_does_not_classify_is_a_finding_with_its_place() {
     assert_eq!(graph["modelFaults"][0]["kind"], "unknownMark");
     assert_eq!(node(&graph, "action:Till/PayIn")["name"], "PayIn");
 }
+
+#[test]
+fn a_changed_actor_or_served_mark_changes_its_element() {
+    let folder: TempDir = TempDir::new("tla-marks");
+    let repo: PathBuf = till_repository(&folder);
+    let module: String = TILL_MODULE
+        .replace(
+            "\\* A customer pays.\n",
+            "\\* A customer pays.\n\\* @actor owner\n",
+        )
+        .replace("VARIABLE amount ", "\\* @served\nVARIABLE amount ");
+    write(&repo, TILL_PATH, &module);
+    let graph: Value = diff_of_new_commit(&folder, &repo);
+    assert_eq!(node(&graph, "action:Till/PayIn")["status"], "changed");
+    assert_eq!(
+        node(&graph, "action:Till/PayIn")["actors"],
+        json!(["owner"])
+    );
+    assert_eq!(node(&graph, "variable:Till/amount")["status"], "changed");
+    assert_eq!(node(&graph, "variable:Till/amount")["served"], true);
+    assert_eq!(
+        node(&graph, "variable:Till/payments")["status"],
+        "unchanged"
+    );
+    assert!(node(&graph, "variable:Till/payments")
+        .get("served")
+        .is_none());
+}

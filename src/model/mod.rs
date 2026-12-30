@@ -4,10 +4,12 @@
 //! fields carry an explicit `#[serde(rename = ...)]`.
 
 mod action_in_steps;
+mod actor;
 mod functional_model;
 mod language;
 
 pub use self::action_in_steps::{ActionInSteps, CoveringAssumption, Guard, GuardRealisation};
+pub use self::actor::Actor;
 pub use self::functional_model::{
     Action, Assumption, CodeMatch, CodeReference, Cover, Eventually, FieldComparison, HeldPart,
     Invariant, Model, ModelElement, ModelFault, ModelFaultKind, ModelRefusal, ModelSection,
@@ -18,7 +20,7 @@ pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

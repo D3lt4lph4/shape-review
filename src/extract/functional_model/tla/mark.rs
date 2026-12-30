@@ -20,6 +20,8 @@ pub(super) enum MarkKind {
     CoveredBy,
     OneStep,
     Eventually,
+    Actor,
+    Served,
 }
 
 /// What follows a mark on its line.
@@ -35,10 +37,12 @@ enum MarkContent {
     OptionalName,
     /// One name, then a sentence.
     NameAndReason,
+    /// The word for an actor; which words there are is checked where the statement is classified.
+    ActorWord,
 }
 
 impl MarkKind {
-    const ALL: [MarkKind; 17] = [
+    const ALL: [MarkKind; 19] = [
         MarkKind::Code,
         MarkKind::Test,
         MarkKind::Invariant,
@@ -56,6 +60,8 @@ impl MarkKind {
         MarkKind::CoveredBy,
         MarkKind::OneStep,
         MarkKind::Eventually,
+        MarkKind::Actor,
+        MarkKind::Served,
     ];
 
     pub fn written(self) -> &'static str {
@@ -77,6 +83,8 @@ impl MarkKind {
             MarkKind::CoveredBy => "@covered_by",
             MarkKind::OneStep => "@one_step",
             MarkKind::Eventually => "@eventually",
+            MarkKind::Actor => "@actor",
+            MarkKind::Served => "@served",
         }
     }
 
@@ -90,11 +98,13 @@ impl MarkKind {
             | MarkKind::ComputedOnly
             | MarkKind::ExpectedToFail
             | MarkKind::StateFunction
-            | MarkKind::Action => MarkContent::Nothing,
+            | MarkKind::Action
+            | MarkKind::Served => MarkContent::Nothing,
             MarkKind::Reads | MarkKind::Changes | MarkKind::BuiltFrom => MarkContent::Names,
             MarkKind::Precondition | MarkKind::OneStep => MarkContent::Sentence,
             MarkKind::Assumption => MarkContent::OptionalName,
             MarkKind::CoveredBy => MarkContent::NameAndReason,
+            MarkKind::Actor => MarkContent::ActorWord,
         }
     }
 
@@ -139,6 +149,7 @@ impl Mark {
         let written: &str = self.kind.written();
         let is_right: bool = match self.kind.content() {
             MarkContent::Nothing => self.content.is_empty(),
+            MarkContent::ActorWord => true,
             MarkContent::Names | MarkContent::Sentence => !self.content.is_empty(),
             MarkContent::OptionalName => !self.content.contains(char::is_whitespace),
             MarkContent::NameAndReason => self.name_and_reason().is_some(),
@@ -154,6 +165,7 @@ impl Mark {
             return None;
         }
         Some(match self.kind.content() {
+            MarkContent::ActorWord => return None,
             MarkContent::Nothing => format!(
                 "{written} is followed by \"{}\", and nothing may follow it",
                 self.content

@@ -1,4 +1,4 @@
-# Graph file format (version 12)
+# Graph file format (version 13)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 12,
+  "version": 13,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -41,6 +41,8 @@ Version 10 reads a TLA+ model that is split over the folders below `model/tla/` 
 Version 11 adds `computed` to the values of `cover`, and no longer says `checked` of everything a `.cfg` file makes TLC evaluate.
 
 Version 12 adds the kind of node `eventually`, which version 11 wrote as an `invariant`; `area`, `inSteps` and `oneStepReason` on actions (see "Actions in steps"); `name`, `code` and `testedBy` on assumptions, an assumption with a name having it in its id in place of its sentence; the kinds `stepsWithoutAction` and `stepsWithoutGuard` of `modelFaults`; and the finding `guardWithoutMechanism`. A name of a `.sql` file is found only when the file declares a table or an index of that name.
+
+Version 13 adds `actors` on actions and `served` on variables and state functions, and the kind `actionWithoutActor` of `modelFaults`.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -226,10 +228,10 @@ A repository may state its functional model in TLA+, in the `.tla` files of `mod
 | kind | id | extra fields |
 |---|---|---|
 | `model` | `model:<name>` | `sentence` |
-| `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some |
+| `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some, `served` when it is |
 | `part` | `part:<module>/<name>` | `code`, `fields` |
-| `action` | `action:<module>/<name>` | `code`, and when it has them `precondition`, `area`, `inSteps`, `oneStepReason` |
-| `stateFunction` | `stateFunction:<module>/<name>` | `code` |
+| `action` | `action:<module>/<name>` | `code`, and when it has them `precondition`, `area`, `inSteps`, `oneStepReason`, `actors` |
+| `stateFunction` | `stateFunction:<module>/<name>` | `code`, `served` when it is |
 | `invariant` | `invariant:<module>/<name>` | `statedBy`, `code` when it has some |
 | `eventually` | `eventually:<module>/<name>` | `statedBy`, `code` when it has some, `keptByRuns`, `brokenByRuns` |
 | `assumption` | `assumption:<module>/<name>`, or its sentence when it has no name | `name`, `code` and `testedBy` when it has them |
@@ -242,6 +244,11 @@ All but `model` also have `models`, the ids of the models the element belongs to
 - `definition` is the body of the definition on one line, without its comments. A variable has none, nor has an element that is only declared, as a constant operator;
 - `place` is the `file` and the `line` it is written at;
 - `section` is the part of the model it stands in: `file`, the name of its file without `.tla`, and `folder`, the path of the folder of that file from `model/tla/`, absent when the file is directly there.
+
+Two marks say how the program around the model reaches it. A model written in `model.toml` has neither.
+
+- `actors`, on an action, are who does it: `owner` (a person, through the page), `program` (the program itself), or both in that order, one `@actor` line for each. Absent when the model does not say;
+- `served`, on a variable or a state function, is `true` when a page may read it (`@served`, with nothing after it), and absent otherwise.
 
 ```json
 "cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/computed/Amounts.tla", "line": 63 }, "section": { "folder": "computed", "file": "Amounts" }
@@ -350,6 +357,7 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `constantWithoutKind` | a constant operator without `@state_function`, `@action` or `@invariant` |
 | `stepsWithoutAction` | a module of `actions_in_steps` that is not named `<Action>InSteps` after an action |
 | `stepsWithoutGuard` | a module of `actions_in_steps` with no definition marked `@guard` |
+| `actionWithoutActor` | an action without `@actor`, in a model where another action has one |
 | `noModel` | a module that belongs to no model and defines something without `@checking`, or a `.cfg` that belongs to no module |
 | `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |

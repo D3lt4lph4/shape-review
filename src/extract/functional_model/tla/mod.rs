@@ -8,6 +8,7 @@
 //! rest of the model stays.
 
 mod actions_in_steps;
+mod actors_of_actions;
 mod body_names;
 mod check_reach;
 mod classification;
@@ -43,6 +44,7 @@ mod value_origin;
 mod value_tracer;
 
 use self::actions_in_steps::ActionsInSteps;
+use self::actors_of_actions::actions_without_actor;
 use self::check_reach::CheckedModel;
 use self::classification::{fault_at, ClassifiedStatements};
 use self::configuration::Configuration;
@@ -118,6 +120,7 @@ fn functional_model(
     let classified_statements: ClassifiedStatements =
         ClassifiedStatements::new(&module_set, &named_statements, &checks, &mut faults);
     faults.extend(names_defined_twice(&module_set));
+    faults.extend(actions_without_actor(&module_set, &classified_statements));
     let actions_in_steps: ActionsInSteps =
         ActionsInSteps::new(&module_set, &classified_statements, &mut faults);
     let held_parts: HeldParts = HeldParts {

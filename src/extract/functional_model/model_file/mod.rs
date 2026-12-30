@@ -131,6 +131,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 &variable.sentence,
             ),
             held_parts: vec![],
+            is_served: false,
             code: code_references(&variable.code)?,
         }));
     }
@@ -146,6 +147,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             area: None,
             in_steps: None,
             one_step_reason: None,
+            actors: vec![],
             code: code_references(&action.code)?,
         }));
     }
@@ -157,6 +159,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 &state_function.name,
                 &state_function.sentence,
             ),
+            is_served: false,
             code: code_references(&state_function.code)?,
         }));
     }

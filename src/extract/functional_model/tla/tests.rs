@@ -1,11 +1,13 @@
 //! Tests of the conventions, on TLA+ files that the official parser accepts (`fixtures/`).
 
 mod actions_in_steps;
+mod actors;
 mod cover;
 mod matches_between_parts;
 mod models_in_folders;
 mod references_between_parts;
 mod references_over_sets;
+mod served;
 
 use super::super::code_reference::CodeAtCommit;
 use super::super::FunctionalModel;
@@ -36,6 +38,21 @@ const FAULTY_FILES: [(&str, &str); 2] = [
     ),
 ];
 const UNEXTENDED: (&str, &str) = ("Unextended.tla", include_str!("fixtures/Unextended.tla"));
+
+/// The desk that lends books, with the line endings the tests write, however git checked it out.
+fn loan_desk() -> String {
+    include_str!("fixtures/LoanDesk.tla").replace("\r\n", "\n")
+}
+
+/// That desk with `written` replaced by `replacement`.
+fn loan_desk_with(written: &str, replacement: &str) -> FunctionalModel {
+    let module: String = loan_desk();
+    assert!(module.contains(written), "the module holds {written}");
+    model_of(
+        &[("LoanDesk.tla", &module.replace(written, replacement))],
+        &[],
+    )
+}
 
 fn tla_file((name, text): (&str, &str)) -> TlaFile {
     TlaFile {
