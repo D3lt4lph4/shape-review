@@ -46,6 +46,8 @@
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
   .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
   .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
+  .mv-sheet .mv-reach { margin-top: 6px; } .mv-sheet .mv-reach li { padding: 3px 0; }
+  .mv-sheet li button.mv-route { display: flex; align-items: center; gap: 9px; text-decoration: none; }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
 <div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
@@ -71,6 +73,7 @@
   // How much of its root part a variable is, said on its box.
   var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
+  var SENTENCE_OF_DONE_BY_PROGRAM_ONLY = 'done by the program only';
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
   var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId,scrollBeforeVariable = 0;
@@ -192,7 +195,14 @@
     if (variable) { shownModel = nodesById[variable.models[0]]; modelMode = ModelMode.ByVariable; show(); }
     if (element.kind === NodeKind.Part && variable) openVariable(variable);
     select(id);
-    var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' });
+    scrollToSelected();
+  }
+  function scrollToSelected() { var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' }); }
+  /** Shows an actor or a route where it stands in the HTTP contract. */
+  function selectInContract(id) {
+    if (modelMode !== ModelMode.Contract) { modelMode = ModelMode.Contract; window.scrollTo(0, 0); show(); }
+    select(id);
+    scrollToSelected();
   }
 
   // ---- what is said of the element selected -------------------------------------------------
@@ -235,6 +245,7 @@
     if (element.cover && element.kind !== NodeKind.Eventually) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
     if (element.kind === NodeKind.Assumption) addElement(sheet, 'p', 'mv-cover', assumptionStanding(element));
     addElement(sheet, 'p', '', element.sentence);
+    if (contract) describeWhoAndOverHttp(element);
     if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
     if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
     if (element.kind === NodeKind.Variable) describeWhatHappensTo(element);
@@ -247,6 +258,27 @@
       describeRuns('Broken by the run', element.brokenByRuns, 'No run shows that this can fail.');
     }
     describeTlaPlace(element);
+  }
+  /**
+   * Who does an action, and the routes an element is reached by, or that only the program does it. What is not served
+   * says nothing: most elements are not.
+   */
+  function describeWhoAndOverHttp(element) {
+    var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.element.id === element.id; });
+    if (!actors.length && !rows.length) return;
+    var list = addElement(sheet, 'ul', 'mv-reach');
+    actors.forEach(function (actor) {
+      var line = addElement(list, 'li');
+      addElement(line, 'button', '', actor.name).onclick = function () { selectInContract(actor.id); };
+      // The program is named after its kind: once says it.
+      if (actor.name !== actor.kind) addElement(line, 'small', '', ', ' + actor.kind);
+    });
+    rows.forEach(function (row) {
+      if (!row.route) { addElement(list, 'li', '', SENTENCE_OF_DONE_BY_PROGRAM_ONLY); return; }
+      var line = addElement(list, 'li'), button = addElement(line, 'button', 'mv-route');
+      addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.id); };
+      if (row.sharedRouteText) addElement(line, 'div', 'mv-missing', row.sharedRouteText);
+    });
   }
   /** The actions that change a variable, and what must happen to it sooner or later; each opens in this sheet. */
   function describeWhatHappensTo(variable) {

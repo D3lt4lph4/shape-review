@@ -22,6 +22,11 @@ function routesByResource(routes) {
   return Array.from(routesOfResources.values()).flat();
 }
 
+/** Who does an action, in the order the actors are declared. */
+function actorsOf(actors, element) {
+  return actors.filter(function (actor) { return (element.actors || []).indexOf(actor.name) >= 0; });
+}
+
 /**
  * The contract as it is drawn, or null for a graph without one:
  *   { actors: [{ id, name, kind, sentence, place }],
@@ -34,9 +39,7 @@ function httpContractRows(graph) {
   var nodesById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
   var actors = (graph.actors || []).map(function (actor) { return Object.assign({ id: 'actor:' + actor.name }, actor); });
   var sharedRouteWarnings = (contract.warnings || []).filter(function (warning) { return warning.kind === ContractWarningKind.SharedRoute; });
-  function actorIdsOf(element) {
-    return actors.filter(function (actor) { return (element.actors || []).indexOf(actor.name) >= 0; }).map(function (actor) { return actor.id; });
-  }
+  function actorIdsOf(element) { return actorsOf(actors, element).map(function (actor) { return actor.id; }); }
   function rowOfRoute(route) {
     var element = nodesById.get(route.element), warning = sharedRouteWarnings.find(function (candidate) { return candidate.elements.indexOf(route.element) >= 0; });
     return { id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, actorIds: actorIdsOf(element), sharedRouteText: warning ? warning.text : null };
@@ -48,4 +51,4 @@ function httpContractRows(graph) {
   var doneByProgramOnly = (contract.elementsWithoutRoute || []).filter(function (elementWithoutRoute) { return elementWithoutRoute.reason === ReasonWithoutRoute.DoneByProgramOnly; });
   return { actors: actors, rows: routesByResource(contract.routes).map(rowOfRoute).concat(doneByProgramOnly.map(rowWithoutRoute)), faults: contract.faults || [] };
 }
-export { ActorKind, HttpMethod, ContractElementKind, httpContractRows };
+export { ActorKind, HttpMethod, ContractElementKind, actorsOf, httpContractRows };

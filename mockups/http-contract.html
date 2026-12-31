@@ -51,8 +51,7 @@
     }
     function drawRoute(row) {
       var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = row.id; box.onclick = function () { actions.select(row.id); };
-      addElement(box, 'span', 'hc-method' + (row.route.method === HttpMethod.Get ? '' : ' hc-changes'), row.route.method);
-      addWordsThatWrap(addElement(box, 'span', 'hc-address'), row.route.address.split(/(?<=.[/-])/));
+      addHttpRoute(box, row.route);
       if (row.sharedRouteText) { box.classList.add('hc-shared'); box.title = row.sharedRouteText; addElement(box, 'span', 'hc-shared-mark', 'shared'); }
       routeBoxes.set(row.id, box);
     }

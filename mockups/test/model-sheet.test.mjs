@@ -1,6 +1,7 @@
 // What the Model tab says of an element selected, run on the built page: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { startModelTab } from './model-tab.mjs';
 
 const element = (kind, name, more) => ({ id: kind + ':Desk/' + name, kind, name, status: 'unchanged', models: ['model:Desk'], sentence: name + ' says this.', cover: 'checked', ...more });
@@ -60,4 +61,60 @@ test('an assumption without a name is taken on trust', () => {
 
 test('what must happen sooner or later says its runs, and that none shows it can fail', () => {
   assert.match(said('eventually:Desk/DeskIsClosed'), /sooner or later · checkedDeskIsClosed says this\..*Kept by the runruns\/closed\.cfgNo run shows that this can fail\./);
+});
+
+// ---- who does an element, and how it is reached over HTTP ----
+
+const readGraph = (name) => JSON.parse(fs.readFileSync(new URL('fixtures/' + name, import.meta.url), 'utf8'));
+const toolShed = readGraph('tool-shed.json'), readingRoom = readGraph('reading-room.json');
+const sheetOf = (graph, id) => { const tab = startModelTab(graph); tab.select(id); return tab; };
+/** What stands between the sentence of an element and the next section. */
+const overHttp = (graph, id) => { const list = sheetOf(graph, id).sheet.querySelector('.mv-reach'); return list && list.children.map((line) => line.textContent); };
+
+test('an action says who does it and its route', () => {
+  assert.deepEqual(overHttp(readingRoom, 'action:ReadingRoom/ChangeHours'), ['librarian, person', 'PUT/api/opening-hours']);
+  assert.deepEqual(overHttp(readingRoom, 'action:ReadingRoom/LendBook'), ['librarian, person', 'clock, program', 'POST/api/book-loans']);
+  assert.match(sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours').sheet.textContent, /The librarian sets the hours\.librarian, personPUT\/api\/opening-hours/);
+});
+
+test('an action that only the program does says so in place of a route', () => {
+  assert.deepEqual(overHttp(readingRoom, 'action:ReadingRoom/ForgetLateLoans'), ['clock, program', 'done by the program only']);
+});
+
+test('an actor named after its kind is said once', () => {
+  const graph = { ...readingRoom, actors: readingRoom.actors.map((actor) => (actor.name === 'clock' ? { ...actor, name: 'program' } : actor)) };
+  graph.nodes = graph.nodes.map((node) => (node.actors ? { ...node, actors: node.actors.map((name) => (name === 'clock' ? 'program' : name)) } : node));
+  assert.deepEqual(overHttp(graph, 'action:ReadingRoom/ForgetLateLoans'), ['program', 'done by the program only']);
+});
+
+test('a served variable says its own route, not those of the actions at the same address', () => {
+  assert.deepEqual(overHttp(readingRoom, 'variable:ReadingRoom/openingHours'), ['GET/api/opening-hours']);
+  assert.deepEqual(overHttp(readingRoom, 'stateFunction:ReadingRoom/LateLoans'), ['GET/api/late-loans']);
+});
+
+test('what is not served says nothing of HTTP', () => {
+  assert.equal(overHttp(readingRoom, 'stateFunction:ReadingRoom/HasHours'), null);
+  assert.equal(overHttp(readingRoom, 'variable:ReadingRoom/visitorCount'), null);
+});
+
+test('a shared route has the text of its warning under it', () => {
+  const [, line] = overHttp(toolShed, 'action:ToolShed/CloseShed');
+  assert.match(line, /^PUT\/api\/shed-rulePUT \/api\/shed-rule: action ChangeLongestLoan and action CloseShed give the same route/);
+  assert.equal(overHttp(toolShed, 'variable:ToolShed/shedRule').join(), 'GET/api/shed-rule');
+});
+
+test('the sheets of a graph without a contract are unchanged', () => {
+  const tab = sheetOf({ ...readingRoom, httpContract: undefined }, 'action:ReadingRoom/ChangeHours');
+  assert.equal(tab.sheet.querySelector('.mv-reach'), null);
+  assert.match(tab.sheet.textContent, /The librarian sets the hours\.(?!librarian)/);
+});
+
+test('a tap on an actor or on a route of a sheet shows it in the contract', () => {
+  [['librarian, person', /^×librarianperson/], ['PUT/api/opening-hours', /^×PUT \/api\/opening-hoursroute/]].forEach(([lineText, saidOfIt]) => {
+    const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
+    tab.sheet.querySelector('.mv-reach').children.find((line) => line.textContent === lineText).all('button')[0].onclick();
+    assert.match(tab.sheet.textContent, saidOfIt);
+    assert.equal(tab.bar.all('button').find((button) => button.textContent === 'Contract').attributes['aria-pressed'], 'true');
+    assert.equal(tab.contract.querySelectorAll('.selected').length, 1);
+  });
 });

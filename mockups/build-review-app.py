@@ -25,6 +25,7 @@
                       there are: http-contract-rows.js; where they stand: http-contract-layout.js);
 - model-rules.html    the rules of a model: the variables each reads and what covers it (which rows there are:
                       model-rules-rows.js; where they stand: model-rules-layout.js);
+- http-route.js       a route as the HTTP contract and the sheet of an element both write it;
 - lines-through-lanes.js  the boxes on the left of these last two and their lines to the next column;
 - boxes-and-lines.js  the boxes of these last two, measured and put in their places, and their lines;
 - part-box.js         the box of a variable or a part, in all four of these;
@@ -74,7 +75,7 @@ def in_own_scope(js, given_names):
     names = '{ ' + ', '.join(given_names) + ' }'
     return 'var ' + names + ' = (function () {' + NL + js + 'return ' + names + ';' + NL + '})();' + NL
 lines_through_lanes_js = in_own_scope(without_modules(read('lines-through-lanes.js')), ['widthOfLanes', 'placeStartBoxes', 'linesThroughLanes'])
-http_contract_rows_js = without_modules(read('http-contract-rows.js'))
+http_contract_rows_js = without_modules(read('http-contract-rows.js')) + read('http-route.js')
 http_contract_layout_js = in_own_scope(without_modules(read('http-contract-layout.js')), ['contractColumns', 'placeHttpContract'])
 model_rules_rows_js = without_modules(read('model-rules-rows.js'))
 model_rules_layout_js = in_own_scope(without_modules(read('model-rules-layout.js')), ['ruleColumns', 'placeModelRules'])
