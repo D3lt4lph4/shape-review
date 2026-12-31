@@ -133,7 +133,7 @@ const boxOf = (tab, id) => tab.contract.querySelectorAll('[data-element]').find(
 
 test('the mode is offered only where the graph has a contract', () => {
   const modesOf = (graph) => startModelTab(graph).bar.all('button').map((button) => button.textContent);
-  assert.deepEqual(modesOf(toolShed), ['By variable', 'Full', 'Contract']); assert.deepEqual(modesOf(withoutContract), ['By variable', 'Full']);
+  assert.deepEqual(modesOf(toolShed), ['By variable', 'Full', 'Contract', 'Rules']); assert.deepEqual(modesOf(withoutContract), ['By variable', 'Full', 'Rules']);
 });
 
 test('only the lines of the program are dashed', () => {

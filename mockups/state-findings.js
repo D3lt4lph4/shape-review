@@ -2,10 +2,10 @@
 // about actions, state functions and invariants are left out here, in the page; the graph keeps them all.
 // What holds the guards of the actions is shown: the sheet of an action says it.
 // The page has this code put in by build-review-app.py; node --test imports it.
+import { MissingCode } from './missing-code.js';
 import { guardsOf } from './what-holds-a-guard.js';
 
 var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing', InvariantWithoutTest: 'invariantWithoutTest' });
-var MissingCode = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
 var STATE_NODE_KINDS = Object.freeze(['variable', 'part']);
 /** What the reader could not classify that can only be an action, a state function or an invariant. */
 var FAULT_KINDS_OUTSIDE_STATE = Object.freeze(['undefinedInvariant', 'unfollowedNext', 'changeOutsideNext', 'constantWithoutKind']);

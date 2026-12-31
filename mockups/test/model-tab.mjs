@@ -1,5 +1,5 @@
 // The Model tab of the built page (review-app.html) started on a graph without a browser: just enough of a document
-// for the sheet that tells what is selected, and for the drawing of the HTTP contract. Every element has the width
+// for the sheet that tells what is selected, and for the drawings of the HTTP contract and of the rules. Every element has the width
 // and the height given at the start, none unless asked for: what depends on the real size of a text is not tried.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -31,7 +31,7 @@ class PageElement {
   all(tag) { return this.inside().filter((element) => element.tag === tag); }
 }
 
-/** Starts the tab on a graph; gives its bar, its sheet, the place of the contract and the way to select an element, as a finding does. */
+/** Starts the tab on a graph; gives its bar, its sheet, the places of the contract and of the rules, and the way to select an element, as a finding does. */
 export function startModelTab(graph, size = { width: 0, height: 0 }) {
   const page = fs.readFileSync(new URL('../review-app.html', import.meta.url), 'utf8');
   const script = [...page.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((found) => found[1]).find((text) => text.includes('RV.startModels = start'));
@@ -43,5 +43,5 @@ export function startModelTab(graph, size = { width: 0, height: 0 }) {
   const window = { RV: {}, scrollTo() {}, scrollY: 0 };
   vm.runInNewContext(script, { window, document, console, ResizeObserver: class { observe() {} } });
   window.RV.startModels(graph);
-  return { bar: document.getElementById('mv-bar'), sheet: document.getElementById('mv-sheet'), contract: document.getElementById('mv-contract'), select: window.RV.modelFocus };
+  return { bar: document.getElementById('mv-bar'), sheet: document.getElementById('mv-sheet'), contract: document.getElementById('mv-contract'), rules: document.getElementById('mv-rules'), select: window.RV.modelFocus };
 }

@@ -11,7 +11,7 @@
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
 - model-view.html     the Model tab, shown when the graph has a functional model: its state only,
-                      the variables one by one or all in one picture, and its HTTP contract;
+                      the variables one by one or all in one picture, its HTTP contract, and its rules;
 - variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
                       under which, and where the links run: variable-parts.js);
 - full-state.html     every variable of a model with its parts in one picture (which cell each box
@@ -23,7 +23,14 @@
 - lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
 - http-contract.html  the HTTP contract of a model: who acts, the routes and what each comes from (which rows
                       there are: http-contract-rows.js; where they stand: http-contract-layout.js);
-- part-box.js         the box of a variable or a part, in all three of these;
+- model-rules.html    the rules of a model: the variables each reads and what covers it (which rows there are:
+                      model-rules-rows.js; where they stand: model-rules-layout.js);
+- lines-through-lanes.js  the boxes on the left of these last two and their lines to the next column;
+- boxes-and-lines.js  the boxes of these last two, measured and put in their places, and their lines;
+- part-box.js         the box of a variable or a part, in all four of these;
+- cover.js            how far an element of the model is verified;
+- missing-code.js     the code or the test that the model names and that is not there;
+- model-link-kind.js  the links from an action or a rule to the variables;
 - what-holds-a-guard.js  what holds the guards of an action, and whether an assumption is enforced;
 - state-findings.js   which findings are left out while the Model tab shows the state only;
 - pan-and-zoom.js     moving over the map and over the whole state;
@@ -41,7 +48,7 @@ import os, re
 NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
-cs, mr, pm, fd, st, hp, md, vp, fs, hc = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html'), read('http-contract.html')
+cs, mr, pm, fd, st, hp, md, vp, fs, hc, ru = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html'), read('http-contract.html'), read('model-rules.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
 def without_modules(js):
@@ -54,17 +61,23 @@ shown_link_kinds_js = without_modules(read('shown-link-kinds.js'))
 variable_parts_js = without_modules(read('variable-parts.js'))
 state_findings_js = without_modules(read('state-findings.js'))
 what_holds_a_guard_js = without_modules(read('what-holds-a-guard.js'))
-pan_and_zoom_js, part_box_js = read('pan-and-zoom.js'), read('part-box.js')
+pan_and_zoom_js, part_box_js, boxes_and_lines_js = read('pan-and-zoom.js'), read('part-box.js'), read('boxes-and-lines.js')
+model_words_js = ''.join(without_modules(read(name)) for name in ['cover.js', 'missing-code.js', 'model-link-kind.js'])
 # The layout keeps the names of its own parts to itself.
 full_state_layout_js = ('var { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes } = (function () {' + NL
     + ''.join(without_modules(read(name)) for name in ['full-state-cells.js', 'link-routes.js', 'link-labels.js', 'full-state-layout.js', 'moved-box-places.js'])
     # In a scope of its own: it has names that the layout also uses.
     + 'var drawingWithMovedBoxes = (function () {' + NL + without_modules(read('lines-around-moved-boxes.js')) + 'return drawingWithMovedBoxes;' + NL + '})();' + NL
     + 'return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes };' + NL + '})();' + NL)
+def in_own_scope(js, given_names):
+    """A plain script that gives only these names to the page: the layouts have others in common."""
+    names = '{ ' + ', '.join(given_names) + ' }'
+    return 'var ' + names + ' = (function () {' + NL + js + 'return ' + names + ';' + NL + '})();' + NL
+lines_through_lanes_js = in_own_scope(without_modules(read('lines-through-lanes.js')), ['widthOfLanes', 'placeStartBoxes', 'linesThroughLanes'])
 http_contract_rows_js = without_modules(read('http-contract-rows.js'))
-# In a scope of its own as well: it has names that the other layouts also use.
-http_contract_layout_js = ('var { contractColumns, placeHttpContract } = (function () {' + NL + without_modules(read('http-contract-layout.js'))
-    + 'return { contractColumns, placeHttpContract };' + NL + '})();' + NL)
+http_contract_layout_js = in_own_scope(without_modules(read('http-contract-layout.js')), ['contractColumns', 'placeHttpContract'])
+model_rules_rows_js = without_modules(read('model-rules-rows.js'))
+model_rules_layout_js = in_own_scope(without_modules(read('model-rules-layout.js')), ['ruleColumns', 'placeModelRules'])
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
@@ -94,6 +107,8 @@ fs_css, fs_html, fs_js = parts(fs)
 assert not fs_html.strip()
 hc_css, hc_html, hc_js = parts(hc)
 assert not hc_html.strip()
+ru_css, ru_html, ru_js = parts(ru)
+assert not ru_html.strip()
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -167,7 +182,7 @@ page = '''<!doctype html>
   .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + ru_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
@@ -227,7 +242,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + part_box_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + http_contract_rows_js + http_contract_layout_js + md_js + vp_js + fs_js + hc_js +'''</script>
+''' + pan_and_zoom_js + model_words_js + part_box_js + boxes_and_lines_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + lines_through_lanes_js + http_contract_rows_js + http_contract_layout_js + model_rules_rows_js + model_rules_layout_js + md_js + vp_js + fs_js + hc_js + ru_js +'''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

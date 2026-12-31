@@ -412,7 +412,7 @@
     .mv-whole .mv-bar { flex-wrap: wrap; align-content: center; row-gap: 8px; }
     .mv-whole .mv-kinds { order: 1; flex-basis: 100%; }
     /* The list of models takes what the modes leave, so that the first row stays one row. */
-    .mv .mv-modes button { padding: 0 9px; } .mv-whole .mv-bar select { flex: 1 1 0; }
+    .mv .mv-modes button { padding: 0 6px; }.mv-whole .mv-bar select { flex: 1 1 0; }
   }
   .mv-variables { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; } .mv-variables[hidden] { display: none; }
   .mv button { font: inherit; color: inherit; cursor: pointer; }
@@ -509,6 +509,26 @@
   .hc-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .hc-line.hc-program { stroke-dasharray: 6 4; } .hc-line.selected { stroke: var(--text); stroke-width: 2.4; }
   .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
   .hc-faults p { margin: 0; font-weight: 600; color: var(--removed); } .hc-faults ul { margin: 0; padding: 0; list-style: none; } .hc-faults li { padding-top: 6px; overflow-wrap: anywhere; } .hc-faults small { font: 11.5px var(--mono); color: var(--muted); }
+  .ru-count { margin: 0 0 10px; color: var(--muted); }
+  /* On a phone the drawing is wider than the page, and moves sideways in its frame. */
+  .ru-frame { overflow-x: auto; }
+  .ru-drawing { position: relative; }
+  .ru-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .mv .ru-box { position: absolute; min-width: 0; max-width: none; }
+  .ru-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; } .ru-box .vp-name { line-height: 18px; }
+  .ru-kind { font: 400 11px/14px var(--mono); color: var(--muted); }
+  .mv .ru-box.ru-not-covered { border-color: var(--removed); } .ru-not-covered-mark { font-size: 11px; line-height: 15px; color: var(--removed); }
+  .mv .ru-cover { position: absolute; min-height: 40px; padding: 4px 9px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); text-align: left; color: var(--text); }
+  .mv .ru-cover.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .ru-cover-label { display: block; font: 600 11px/15px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--pale); }
+  /* The whole of it is in the sheet: three lines tell one test from another. */
+  .ru-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font: 12px/16px var(--mono); overflow-wrap: anywhere; }
+  /* A run that breaks the rule is no cover: it shows that the check can fail. */
+  .mv .ru-cover.ru-can-be-broken { border-style: dashed; background: none; color: var(--muted); } .ru-can-be-broken .ru-cover-label { font-weight: 400; color: var(--muted); }
+  .mv .ru-cover.ru-missing { border-color: var(--removed); } .ru-missing .ru-cover-label { color: var(--removed); }
+  .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
+  .mv .ru-narrow .ru-cover { padding: 4px 6px; } .ru-narrow .ru-cover-name { font-size: 11.5px; line-height: 15px; }
+  .ru-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .ru-line.selected { stroke: var(--text); stroke-width: 2.4; }
   #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
@@ -532,7 +552,7 @@
 <div class="mr-list" id="mr-list"></div>
 <div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
-<div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
+<div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
 <div id="rv-om" class="off"><div class="pm" id="pm">
   <div class="pm-world" id="pm-world"></div>
@@ -709,11 +729,26 @@ function panAndZoom(view, actions) {
   if (actions.carried) view.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   return { position: position, moveTo: moveTo, zoomAt: zoomAt };
 }
+// How far an element of the model is verified (graph format, "The model", `cover`).
+// The page has this code put in by build-review-app.py; node --test imports it.
+var Cover = Object.freeze({ Checked: 'checked', Computed: 'computed', Tested: 'tested', Declared: 'declared' });
+// The code or the test that the model names and that is not there (graph format, "The model", `match`).
+// The page has this code put in by build-review-app.py; node --test imports it.
+var MissingCode = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
+
+/** What is said beside a reference that leads nowhere, or null when it leads somewhere. */
+function missingCodeText(match) {
+  if (match === MissingCode.NoFile) return 'no such file';
+  if (match === MissingCode.NoItem) return 'not in this file';
+  return null;
+}
+// The links from an action or a rule to the variables that the Model tab follows (graph format, "The model").
+// The page has this code put in by build-review-app.py; node --test imports it.
+var ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads' });
 // The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it; the
-// HTTP contract draws its actors and its elements with it as well.
+// HTTP contract draws its actors and its elements with it as well, and the rules mode its variables and its rules.
 // Its look is in variable-parts.html.
 var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
-var Cover = Object.freeze({ Checked: 'checked', Computed: 'computed', Tested: 'tested', Declared: 'declared' });
 
 function addElement(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
 
@@ -739,6 +774,25 @@ function addFieldLine(parent, field) {
 function multiplicityText(multiplicities) {
   if (multiplicities.length === 1 && multiplicities[0] === 'one') return null;
   return multiplicities.map(function (multiplicity) { return MultiplicitySign[multiplicity]; }).join(', ');
+}
+// Boxes of a drawing that are measured first and then put where a layout says, and the lines between them: as the
+// HTTP contract (http-contract.html) and the rules of a model (model-rules.html) are both drawn. The boxes of one
+// column are a Map(id -> element), and the places a layout gives them a Map(the same id -> { x, y, width }).
+// The page has this code put in by build-review-app.py.
+function setWidths(boxes, width) { boxes.forEach(function (box) { box.style.width = width + 'px'; }); }
+function heightsOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], idAndBox[1].offsetHeight]; })); }
+function setPlace(box, place) { box.style.left = place.x + 'px'; box.style.top = place.y + 'px'; box.style.width = place.width + 'px'; }
+function setPlaces(boxes, places) { places.forEach(function (place, id) { setPlace(boxes.get(id), place); }); }
+
+function addSvgElement(parent, tag, className) {
+  var element = document.createElementNS('http://www.w3.org/2000/svg', tag); if (className) element.setAttribute('class', className);
+  parent.appendChild(element); return element;
+}
+/** One line made of stretches, each [from, to] with points [x, y]. */
+function addLine(svg, className, stretches) {
+  var line = addSvgElement(svg, 'path', className);
+  line.setAttribute('d', stretches.map(function (stretch) { return 'M' + stretch[0].join(' ') + ' L' + stretch[1].join(' '); }).join(' '));
+  return line;
 }
 // What the sheet of the Model tab says of an action that looks before it acts: the guards of its steps and what
 // holds each one, and whether an assumption is enforced by the code or taken on trust.
@@ -768,7 +822,6 @@ function elementsLinkedToVariable(graph, variableId, elementKind, linkKind) {
 // The page has this code put in by build-review-app.py; node --test imports it.
 
 var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing', InvariantWithoutTest: 'invariantWithoutTest' });
-var MissingCode = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
 var STATE_NODE_KINDS = Object.freeze(['variable', 'part']);
 /** What the reader could not classify that can only be an action, a state function or an invariant. */
 var FAULT_KINDS_OUTSIDE_STATE = Object.freeze(['undefinedInvariant', 'unfollowedNext', 'changeOutsideNext', 'constantWithoutKind']);
@@ -1735,6 +1788,77 @@ return drawingWithMovedBoxes;
 })();
 return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes };
 })();
+var { widthOfLanes, placeStartBoxes, linesThroughLanes } = (function () {
+// The boxes on the left of a drawing and their lines to the boxes of the next column: the actors of the HTTP contract
+// (http-contract-layout.js) and the variables that the rules read (model-rules-layout.js). The lines of one box leave
+// it together, and go up and down in a lane of its own between the two columns.
+// The page has this code put in by build-review-app.py; node --test imports it.
+//
+//   lineEnds     [{ box, startIds }], from the top down: a box that lines lead to, and the ids of those they come from
+//   startBoxes   Map(id -> { x, y, width, height }), the boxes on the left from the top down
+const LANE_WIDTH = 9, SPACE_BESIDE_LANES = 11, START_BOX_GAP = 14;
+const LINE_DISTANCE = 8, SMALLEST_LINE_DISTANCE = 4, SPACE_AT_BOX_CORNER = 8;
+
+const middleOf = (box) => box.y + box.height / 2;
+
+/** The room that the lanes take between the two columns. */
+function widthOfLanes(laneCount) { return laneCount ? 2 * SPACE_BESIDE_LANES + (laneCount - 1) * LANE_WIDTH : 0; }
+
+/** Each box beside the middle of what its lines lead to, one under the other; one without a line comes last. */
+function placeStartBoxes(startIds, lineEnds, column, heights, firstY) {
+  const wantedMiddles = new Map(startIds.map((startId) => {
+    const middles = lineEnds.filter((lineEnd) => lineEnd.startIds.includes(startId)).map((lineEnd) => middleOf(lineEnd.box));
+    return [startId, middles.length ? middles.reduce((sum, middle) => sum + middle, 0) / middles.length : Infinity];
+  }));
+  const startBoxes = new Map();
+  let nextY = firstY;
+  // Two that both have no line keep the order they are given in.
+  [...startIds].sort((one, other) => (wantedMiddles.get(one) === wantedMiddles.get(other) ? 0 : wantedMiddles.get(one) - wantedMiddles.get(other))).forEach((startId) => {
+    const height = heights.get(startId), wantedMiddle = wantedMiddles.get(startId);
+    const y = wantedMiddle === Infinity ? nextY : Math.max(nextY, wantedMiddle - height / 2);
+    startBoxes.set(startId, { x: column.x, y, width: column.width, height });
+    nextY = y + height + START_BOX_GAP;
+  });
+  return startBoxes;
+}
+
+/** The height at which the lines of a box leave it: that of one of their ends where it can, never on the line of another box. */
+function leavingHeight(startBox, ownHeights, takenHeights) {
+  const first = startBox.y + SPACE_AT_BOX_CORNER, last = startBox.y + startBox.height - SPACE_AT_BOX_CORNER, middle = middleOf(startBox);
+  const besideMiddle = [middle];
+  for (let distance = 1; middle + distance <= last; distance++) besideMiddle.push(middle - distance, middle + distance);
+  const straight = ownHeights.filter((height) => height >= first && height <= last).sort((one, other) => Math.abs(one - middle) - Math.abs(other - middle));
+  const isFree = (height) => takenHeights.every((taken) => Math.abs(taken - height) >= SMALLEST_LINE_DISTANCE);
+  return [...straight, ...besideMiddle].find(isFree) ?? middle;
+}
+
+/** Where the lines that lead to one box reach it: side by side around its middle, closer where the box is too low for them. */
+function arrivalHeights(box, lineCount) {
+  const distance = lineCount > 1 ? Math.min(LINE_DISTANCE, (box.height - 2 * SPACE_AT_BOX_CORNER) / (lineCount - 1)) : 0;
+  return Array.from({ length: lineCount }, (_, index) => middleOf(box) + (index - (lineCount - 1) / 2) * distance);
+}
+
+/** The lines of each box that has some: [{ startId, stretches: [[from, to]] }], a point is [x, y]. */
+function linesThroughLanes(startBoxes, lineEnds, column) {
+  const startIds = [...startBoxes.keys()], firstLaneX = column.x + column.width + SPACE_BESIDE_LANES;
+  const arrivalsOfStarts = new Map(startIds.map((startId) => [startId, []]));
+  lineEnds.forEach(({ box, startIds: idsOfEnd }) => {
+    const arriving = startIds.filter((startId) => idsOfEnd.includes(startId)), heights = arrivalHeights(box, arriving.length);
+    arriving.forEach((startId, index) => arrivalsOfStarts.get(startId).push([box.x, heights[index]]));
+  });
+  return startIds.flatMap((startId, lane) => {
+    const arrivals = arrivalsOfStarts.get(startId); if (!arrivals.length) return [];
+    const box = startBoxes.get(startId), laneX = firstLaneX + lane * LANE_WIDTH, ownHeights = arrivals.map(([, y]) => y);
+    // Only the lines that start in a lane further left run beside where this one leaves its box.
+    const takenHeights = startIds.slice(0, lane).flatMap((other) => arrivalsOfStarts.get(other).map(([, y]) => y));
+    const leavingY = leavingHeight(box, ownHeights, takenHeights);
+    const top = Math.min(leavingY, ...ownHeights), bottom = Math.max(leavingY, ...ownHeights);
+    const inLane = top < bottom ? [[[laneX, top], [laneX, bottom]]] : [];
+    return [{ startId, stretches: [[[box.x + box.width, leavingY], [laneX, leavingY]], ...inLane, ...arrivals.map((arrival) => [[laneX, arrival[1]], arrival])] }];
+  });
+}
+return { widthOfLanes, placeStartBoxes, linesThroughLanes };
+})();
 // What the Contract mode of the Model tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
 // the actors, and one row for each route with the element it comes from, then one for each action that only the
 // program does, which has no route. What is not served is not drawn. Where a row stands: http-contract-layout.js.
@@ -1789,7 +1913,7 @@ var { contractColumns, placeHttpContract } = (function () {
 // Where everything stands in the drawing of the HTTP contract, for the width there is: the actors on the left, the
 // routes in the middle, the elements they come from on the right, on one row with their route. The lines of an
 // actor leave it together and go up and down in a lane of its own before the routes; those to an action without a
-// route go on to the action. What the rows are: http-contract-rows.js.
+// route go on to the action. What the rows are: http-contract-rows.js. The lines: lines-through-lanes.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
 //   contractColumns(width, actorCount) -> { actors, routes, elements: { x, width }, isNarrow }   before the boxes are measured
@@ -1799,18 +1923,17 @@ var { contractColumns, placeHttpContract } = (function () {
 //     resourceBlocks  [{ x, y, width, height }], one behind the routes of each resource
 //     actorLines      [{ actorId, stretches: [[from, to]] }], a point is [x, y]; no two stretches of a line lie on each other
 //     routeLines      [{ rowId, stretches }]
-const LANE_WIDTH = 9, SPACE_BESIDE_LANES = 11, NARROW_WIDTH = 620;
-const SPACE_BEFORE_ELEMENTS = { narrow: 14, wide: 56 };
+
+const NARROW_WIDTH = 620, SPACE_BEFORE_ELEMENTS = { narrow: 14, wide: 56 };
 // On a phone each column just holds a long word, such as `configuration`, on one line.
 const COLUMN_SHARES = { actors: 0.235, routes: 0.395, elements: 0.37 },LARGEST_WIDTHS = { actors: 150, routes: 320, elements: 280 };
-const ROW_GAP = 10, RESOURCE_GAP = 24, BLOCK_MARGIN = 6, ACTOR_GAP = 14;
-const LINE_DISTANCE = 8, SMALLEST_LINE_DISTANCE = 4, SPACE_AT_BOX_CORNER = 8;
+const ROW_GAP = 10, RESOURCE_GAP = 24, BLOCK_MARGIN = 6;
 
 const middleOf = (box) => box.y + box.height / 2;
 
 function contractColumns(width, actorCount) {
   const isNarrow = width < NARROW_WIDTH, beforeElements = isNarrow ? SPACE_BEFORE_ELEMENTS.narrow : SPACE_BEFORE_ELEMENTS.wide;
-  const beforeRoutes = actorCount ? 2 * SPACE_BESIDE_LANES + (actorCount - 1) * LANE_WIDTH : 0;
+  const beforeRoutes = widthOfLanes(actorCount);
   // The block behind the routes stands out of their column by its margin.
   const room = width - beforeRoutes - beforeElements - 2 * BLOCK_MARGIN, shares = actorCount ? 1 : 1 - COLUMN_SHARES.actors;
   const widthOf = (column) => Math.floor(Math.min(room * COLUMN_SHARES[column] / shares, LARGEST_WIDTHS[column]));
@@ -1838,80 +1961,156 @@ function placeRows(rows, columns, heights) {
   return { routeBoxes, elementBoxes, resourceBlocks, height: y + BLOCK_MARGIN };
 }
 
-/** Each actor beside the middle of what it does, one under the other; one that does nothing drawn comes last. */
-function placeActors(actors, rows, elementBoxes, columns, heights) {
-  const wantedMiddles = new Map(actors.map((actor) => {
-    const middles = rows.filter((row) => row.actorIds.includes(actor.id)).map((row) => middleOf(elementBoxes.get(row.id)));
-    return [actor.id, middles.length ? middles.reduce((sum, middle) => sum + middle, 0) / middles.length : Infinity];
-  }));
-  const actorBoxes = new Map();
-  let nextY = BLOCK_MARGIN;
-  // Two that both do nothing keep the order they are declared in.
-  [...actors].sort((one, other) => (wantedMiddles.get(one.id) === wantedMiddles.get(other.id) ? 0 : wantedMiddles.get(one.id) - wantedMiddles.get(other.id))).forEach(({ id }) => {
-    const height = heights.actors.get(id), wantedMiddle = wantedMiddles.get(id);
-    const y = wantedMiddle === Infinity ? nextY : Math.max(nextY, wantedMiddle - height / 2);
-    actorBoxes.set(id, { x: columns.actors.x, y, width: columns.actors.width, height });
-    nextY = y + height + ACTOR_GAP;
-  });
-  return actorBoxes;
-}
-
-/** The height at which the lines of an actor leave its box: that of one of its rows where it can, never on the line of another actor. */
-function leavingHeight(actorBox, ownHeights, takenHeights) {
-  const first = actorBox.y + SPACE_AT_BOX_CORNER, last = actorBox.y + actorBox.height - SPACE_AT_BOX_CORNER, middle = middleOf(actorBox);
-  const besideMiddle = [middle];
-  for (let distance = 1; middle + distance <= last; distance++) besideMiddle.push(middle - distance, middle + distance);
-  const straight = ownHeights.filter((height) => height >= first && height <= last).sort((one, other) => Math.abs(one - middle) - Math.abs(other - middle));
-  const isFree = (height) => takenHeights.every((taken) => Math.abs(taken - height) >= SMALLEST_LINE_DISTANCE);
-  return [...straight, ...besideMiddle].find(isFree) ?? middle;
-}
-
-function lineActors(rows, actorBoxes, placedRows, columns) {
-  const actorIds = [...actorBoxes.keys()], firstLaneX = columns.actors.x + columns.actors.width + SPACE_BESIDE_LANES;
-  const arrivalsOfActors = new Map(actorIds.map((actorId) => [actorId, []]));
-  rows.forEach((row) => {
-    const box = placedRows.routeBoxes.get(row.id) || placedRows.elementBoxes.get(row.id), arriving = actorIds.filter((actorId) => row.actorIds.includes(actorId));
-    arriving.forEach((actorId, index) => arrivalsOfActors.get(actorId).push([box.x, middleOf(box) + (index - (arriving.length - 1) / 2) * LINE_DISTANCE]));
-  });
-  return actorIds.flatMap((actorId, lane) => {
-    const arrivals = arrivalsOfActors.get(actorId); if (!arrivals.length) return [];
-    const box = actorBoxes.get(actorId), laneX = firstLaneX + lane * LANE_WIDTH, arrivalHeights = arrivals.map(([, y]) => y);
-    // Only the lines that start in a lane further left run beside where this one leaves its actor.
-    const takenHeights = actorIds.slice(0, lane).flatMap((other) => arrivalsOfActors.get(other).map(([, y]) => y));
-    const leavingY = leavingHeight(box, arrivalHeights, takenHeights);
-    const top = Math.min(leavingY, ...arrivalHeights), bottom = Math.max(leavingY, ...arrivalHeights);
-    const inLane = top < bottom ? [[[laneX, top], [laneX, bottom]]] : [];
-    return [{ actorId, stretches: [[[box.x + box.width, leavingY], [laneX, leavingY]], ...inLane, ...arrivals.map((arrival) => [[laneX, arrival[1]], arrival])] }];
-  });
-}
-
 function placeHttpContract(contract, columns, heights) {
-  const placedRows = placeRows(contract.rows, columns, heights), { routeBoxes, elementBoxes, resourceBlocks } = placedRows;
-  const actorBoxes = placeActors(contract.actors, contract.rows, elementBoxes, columns, heights);
+  const { routeBoxes, elementBoxes, resourceBlocks, height: heightOfRows } = placeRows(contract.rows, columns, heights);
+  const lineEnds = contract.rows.map((row) => ({ box: routeBoxes.get(row.id) || elementBoxes.get(row.id), startIds: row.actorIds }));
+  const actorBoxes = placeStartBoxes(contract.actors.map(({ id }) => id), lineEnds, columns.actors, heights.actors, BLOCK_MARGIN);
+  const actorLines = linesThroughLanes(actorBoxes, lineEnds, columns.actors).map(({ startId, stretches }) => ({ actorId: startId, stretches }));
   const routeLines = contract.rows.filter((row) => row.route).map((row) => {
     const routeBox = routeBoxes.get(row.id), y = middleOf(routeBox);
     return { rowId: row.id, stretches: [[[routeBox.x + routeBox.width, y], [elementBoxes.get(row.id).x, y]]] };
   });
-  const height = Math.max(placedRows.height, ...[...actorBoxes.values()].map((box) => box.y + box.height));
-  return { height, actorBoxes, routeBoxes, elementBoxes, resourceBlocks, actorLines: lineActors(contract.rows, actorBoxes, placedRows, columns), routeLines };
+  const height = Math.max(heightOfRows, ...[...actorBoxes.values()].map((box) => box.y + box.height));
+  return { height, actorBoxes, routeBoxes, elementBoxes, resourceBlocks, actorLines, routeLines };
 }
 return { contractColumns, placeHttpContract };
 })();
+// What the Rules mode of the Model tab draws: one row for each rule of a model with the variables it reads and what
+// covers it. A rule is an invariant, or what must happen sooner or later (graph format, "The model"). What covers a
+// rule is a check of TLC, a test that states it or the code that enforces it; the `cover` of the graph says only the
+// strongest of them, and says `tested` also of a test that is not there. Where a row stands: model-rules-layout.js.
+// The page has this code put in by build-review-app.py; node --test imports it.
+
+var RuleKind = Object.freeze({ Invariant: 'invariant', Eventually: 'eventually' });
+var RuleStatus = Object.freeze({ Removed: 'removed' });
+var RuleCoverKind = Object.freeze({ StateCheck: 'stateCheck', KeptByRun: 'keptByRun', BrokenByRun: 'brokenByRun', Test: 'test', Code: 'code' });
+var RULE_COVER_LABELS = Object.freeze({
+  [RuleCoverKind.StateCheck]: 'TLC', [RuleCoverKind.KeptByRun]: 'TLC · kept by the run', [RuleCoverKind.BrokenByRun]: 'TLC · can be broken',
+  [RuleCoverKind.Test]: 'test', [RuleCoverKind.Code]: 'code'
+});
+
+/** The file and the item in it, without the folders: what a small box has room for. */
+function withoutFolders(reference) { return reference.replace(/^[^:]*\//, ''); }
+
+function ruleCoversOf(rule) {
+  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), runPath: runPath, codeReference: null, missingText: null }; }; }
+  function coverOfReference(kind) {
+    return function (codeReference) { return { kind: kind, name: withoutFolders(codeReference.reference), runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }; };
+  }
+  // The graph does not say which run checks an invariant; it names the runs of what must happen sooner or later.
+  var isCheckedInEveryState = rule.kind === RuleKind.Invariant && rule.cover === Cover.Checked;
+  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', runPath: null, codeReference: null, missingText: null }] : [];
+  return stateChecks.concat(
+    (rule.keptByRuns || []).map(coverOfRun(RuleCoverKind.KeptByRun)), (rule.brokenByRuns || []).map(coverOfRun(RuleCoverKind.BrokenByRun)),
+    (rule.statedBy || []).map(coverOfReference(RuleCoverKind.Test)), (rule.code || []).map(coverOfReference(RuleCoverKind.Code))
+  ).map(function (ruleCover, index) { return Object.assign({ id: 'cover:' + rule.id + '#' + index, rule: rule }, ruleCover); });
+}
+/** A run that breaks the rule shows that the check can fail, not that the rule holds; and what is missing covers nothing. */
+function doesCover(ruleCover) { return ruleCover.kind !== RuleCoverKind.BrokenByRun && !ruleCover.missingText; }
+
+/**
+ * The rules of a model as they are drawn, the invariants first, or null for a model without a rule:
+ *   { variables, rows: [{ id, rule, variableIds, ruleCovers, isNotCovered }] }
+ * `ruleCovers` is [{ id, kind, rule, name, runPath, codeReference, missingText }]: `runPath` is null but for a run,
+ * `codeReference` but for a test or code. A rule that several models share is one of each. A removed rule needs no cover.
+ */
+function modelRulesRows(graph, model) {
+  function rowOf(rule) {
+    var isRemoved = rule.status === RuleStatus.Removed, ruleCovers = ruleCoversOf(rule);
+    var readLinks = graph.links.filter(function (link) { return link.kind === ModelLinkKind.Reads && link.from === rule.id && (isRemoved || link.status !== RuleStatus.Removed); });
+    return { id: rule.id, rule: rule, variableIds: readLinks.map(function (link) { return link.to; }), ruleCovers: ruleCovers, isNotCovered: !isRemoved && !ruleCovers.some(doesCover) };
+  }
+  var rows = Object.values(RuleKind).flatMap(function (ruleKind) {
+    return graph.nodes.filter(function (node) { return node.kind === ruleKind && node.models.indexOf(model.id) >= 0; }).map(rowOf);
+  });
+  if (!rows.length) return null;
+  var readVariableIds = new Set(rows.flatMap(function (row) { return row.variableIds; }));
+  return { variables: graph.nodes.filter(function (node) { return readVariableIds.has(node.id); }), rows: rows };
+}
+var { ruleColumns, placeModelRules } = (function () {
+// Where everything stands in the drawing of the rules of a model: the variables they read on the left, the rules in
+// the middle, and what covers each rule on the right, one under the other beside it. What the rows are:
+// model-rules-rows.js. The lines from the variables: lines-through-lanes.js.
+// The page has this code put in by build-review-app.py; node --test imports it.
+//
+//   ruleColumns(frameWidth, variableCount) -> { variables, rules, covers: { x, width }, drawingWidth, isNarrow }   before the boxes are measured
+//     drawingWidth    more than the frame on a phone, where the frame then moves sideways over the drawing
+//   placeModelRules(modelRules, columns, heights) -> { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines }
+//     heights         { variables, rules, covers }: Map(id -> height of its box)
+//     the boxes       Map(the same id -> { x, y, width, height })
+//     variableLines   [{ variableId, stretches: [[from, to]] }], a point is [x, y]; no two stretches lie on each other
+//     ruleLines       [{ ruleId, stretches }], for each rule with something beside it
+
+const NARROW_WIDTH = 620, SPACE_BEFORE_COVERS = { narrow: 18, wide: 44 };
+// The smallest hold a long word, such as `Configuration`, on one line.
+const SMALLEST_WIDTHS = { variables: 104, rules: 112, covers: 124 }, LARGEST_WIDTHS = { variables: 190, rules: 300, covers: 420 };
+const SHARES_OF_ROOM_LEFT = { variables: 0.2, rules: 0.35, covers: 0.45 };
+const FIRST_Y = 2, COVER_GAP = 6, ROW_GAP = 16, RULE_KIND_GAP = 34;
+
+const middleOf = (box) => box.y + box.height / 2;
+
+function ruleColumns(frameWidth, variableCount) {
+  const isNarrow = frameWidth < NARROW_WIDTH, beforeCovers = isNarrow ? SPACE_BEFORE_COVERS.narrow : SPACE_BEFORE_COVERS.wide, beforeRules = widthOfLanes(variableCount);
+  const smallestVariables = variableCount ? SMALLEST_WIDTHS.variables : 0;
+  const roomLeft = Math.max(0, frameWidth - beforeRules - beforeCovers - smallestVariables - SMALLEST_WIDTHS.rules - SMALLEST_WIDTHS.covers);
+  const widthOf = (column) => Math.floor(Math.min(SMALLEST_WIDTHS[column] + roomLeft * SHARES_OF_ROOM_LEFT[column], LARGEST_WIDTHS[column]));
+  const variables = { x: 0, width: variableCount ? widthOf('variables') : 0 };
+  const rules = { x: variables.width + beforeRules, width: widthOf('rules') };
+  const covers = { x: rules.x + rules.width + beforeCovers, width: widthOf('covers') };
+  return { variables, rules, covers, drawingWidth: covers.x + covers.width, isNarrow };
+}
+
+/** Each rule level with the middle of what covers it, from the top down. */
+function placeRows(rows, columns, heights) {
+  const ruleBoxes = new Map(), coverBoxes = new Map();
+  let y = FIRST_Y, rowAbove = null;
+  rows.forEach((row) => {
+    const ruleHeight = heights.rules.get(row.id), coverHeights = row.ruleCovers.map(({ id }) => heights.covers.get(id));
+    const heightOfCovers = coverHeights.reduce((sum, height) => sum + height, 0) + Math.max(0, coverHeights.length - 1) * COVER_GAP, height = Math.max(ruleHeight, heightOfCovers);
+    if (rowAbove) y += rowAbove.rule.kind === row.rule.kind ? ROW_GAP : RULE_KIND_GAP;
+    ruleBoxes.set(row.id, { x: columns.rules.x, y: y + (height - ruleHeight) / 2, width: columns.rules.width, height: ruleHeight });
+    let coverY = y + (height - heightOfCovers) / 2;
+    row.ruleCovers.forEach(({ id }, index) => {
+      coverBoxes.set(id, { x: columns.covers.x, y: coverY, width: columns.covers.width, height: coverHeights[index] });
+      coverY += coverHeights[index] + COVER_GAP;
+    });
+    y += height; rowAbove = row;
+  });
+  return { ruleBoxes, coverBoxes, height: y + FIRST_Y };
+}
+
+/** One line from a rule that parts, halfway, to everything beside it. */
+function lineToCovers(row, ruleBox, coverBoxes) {
+  const boxesBeside = row.ruleCovers.map(({ id }) => coverBoxes.get(id)), ruleRight = ruleBox.x + ruleBox.width, partingX = (ruleRight + boxesBeside[0].x) / 2;
+  const leavingY = middleOf(ruleBox), arrivals = boxesBeside.map((box) => [box.x, middleOf(box)]), lineHeights = [leavingY, ...arrivals.map(([, y]) => y)];
+  const top = Math.min(...lineHeights), bottom = Math.max(...lineHeights), upright = top < bottom ? [[[partingX, top], [partingX, bottom]]] : [];
+  return { ruleId: row.id, stretches: [[[ruleRight, leavingY], [partingX, leavingY]], ...upright, ...arrivals.map((arrival) => [[partingX, arrival[1]], arrival])] };
+}
+
+function placeModelRules({ variables, rows }, columns, heights) {
+  const { ruleBoxes, coverBoxes, height: heightOfRows } = placeRows(rows, columns, heights);
+  const lineEnds = rows.map((row) => ({ box: ruleBoxes.get(row.id), startIds: row.variableIds }));
+  const variableBoxes = placeStartBoxes(variables.map(({ id }) => id), lineEnds, columns.variables, heights.variables, FIRST_Y);
+  const variableLines = linesThroughLanes(variableBoxes, lineEnds, columns.variables).map(({ startId, stretches }) => ({ variableId: startId, stretches }));
+  const ruleLines = rows.filter((row) => row.ruleCovers.length).map((row) => lineToCovers(row, ruleBoxes.get(row.id), coverBoxes));
+  const height = Math.max(heightOfRows, ...[...variableBoxes.values()].map((box) => box.y + box.height + FIRST_Y));
+  return { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines };
+}
+return { ruleColumns, placeModelRules };
+})();
 // What the functional models of one graph keep (graph format, "The model"): the variables of one model, each
 // opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
-// picture (full-state.html); and what is reached of the models over HTTP (http-contract.html), where the graph has a
-// contract. For what is selected, its sentence and the code or the test behind it. The actions, the state functions
-// and the invariants are not drawn with the state; an invariant shows there only as what a reference between two
-// parts rests on, a state function as what compares two fields that match. What a
-// variable says of itself names the actions that change it and what must happen to it sooner or later: each opens in
-// its place, an action with its guards and what holds them (what-holds-a-guard.js). Started by RV.startModels(graph).
+// picture (full-state.html); what is reached of the models over HTTP (http-contract.html), where the graph has a
+// contract; and what covers each rule of the model (model-rules.html), where it has one. For what is selected,
+// its sentence and the code or the test behind it. The actions, the state functions and the invariants are not drawn
+// with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
+// what compares two fields that match. What a variable says of itself names the actions that change it and what must
+// happen to it sooner or later: each opens in its place, an action with its guards and what holds them (what-holds-a-guard.js). Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', Eventually: 'eventually', Assumption: 'assumption' });
-  var ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads' });
-  var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract' });
-  var CodeMatch = Object.freeze({ NoItem: 'noItem', NoFile: 'noFile' });
-  var MODE_NAMES = { byVariable: 'By variable', full: 'Full', contract: 'Contract' };
+  var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Rules: 'rules' });
+  var MODE_NAMES = { byVariable: 'By variable', full: 'Full', contract: 'Contract', rules: 'Rules' };
   var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant', eventually: 'sooner or later', assumption: 'assumption' };
   var COVER_SENTENCES = {
     [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
@@ -1920,9 +2119,9 @@ return { contractColumns, placeHttpContract };
   // How much of its root part a variable is, said on its box.
   var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), sheet = document.getElementById('mv-sheet');
+  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, selectedId = null, selectedMatchId, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId,scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -1942,12 +2141,15 @@ return { contractColumns, placeHttpContract };
     show();
   }
   function show() {
-    clearSelection(); fullState = null; contractDrawing = null; variablesHost.textContent = ''; fullHost.textContent = ''; contractHost.textContent = ''; bar.textContent = '';
+    clearSelection(); fullState = null; contractDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
     bar.hidden = !shownModel; if (!shownModel) return;
+    modelRules = modelRulesRows(graph, shownModel);
+    // The model picked while the rules of another were shown may have none.
+    if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
     var isFull = modelMode === ModelMode.Full;
-    drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; pane.classList.toggle('mv-whole', isFull);
+    drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
     variableHost.hidden = true; variableHost.textContent = '';
-    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else variablesOf(shownModel).forEach(drawVariable);
+    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
   function drawBar() {
     // The contract is that of all the models together.
@@ -1958,7 +2160,7 @@ return { contractColumns, placeHttpContract };
     }
     var modes = addElement(bar, 'div', 'mv-modes');
     Object.values(ModelMode).forEach(function (mode) {
-      if (mode === ModelMode.Contract && !contract) return;
+      if ((mode === ModelMode.Contract && !contract) || (mode === ModelMode.Rules && !modelRules)) return;
       var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === modelMode));
       button.onclick = function () { if (mode === modelMode) return; modelMode = mode; window.scrollTo(0, 0); show(); };
     });
@@ -1997,9 +2199,11 @@ return { contractColumns, placeHttpContract };
     shown();
   }
   function drawContract() { contractDrawing = RV.drawHttpContract(contractHost, contract, { select: toggleSelection }); shown(); }
+  function drawRules() { rulesDrawing = RV.drawModelRules(rulesHost, modelRules, { select: toggleSelection }); shown(); }
   /** The tab is shown, or the window has another size. */
   function shown() {
     if (contractDrawing) contractDrawing.resized();
+    if (rulesDrawing) rulesDrawing.resized();
     if (!fullState) return;
     try { fullState.resized(); } catch (error) {
       console.error('drawing the whole state of ' + shownModel.name + ': ' + error.message);
@@ -2018,11 +2222,12 @@ return { contractColumns, placeHttpContract };
 
   // ---- selection --------------------------------------------------------------------------
   function markSelected() {
-    [variablesHost, variableHost, contractHost].forEach(function (host) {
+    [variablesHost, variableHost, contractHost, rulesHost].forEach(function (host) {
       [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId && element.dataset.match === selectedMatchId); });
     });
     if (fullState) fullState.showSelected(selectedId, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
     if (contractDrawing) contractDrawing.showSelected(selectedId);
+    if (rulesDrawing) rulesDrawing.showSelected(selectedId);
   }
   function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   // One state function may make several matches: the one tapped is told by its own id.
@@ -2043,7 +2248,8 @@ return { contractColumns, placeHttpContract };
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
     var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), row = contract && contract.rows.find(function (candidate) { return candidate.id === selectedId; });
-    if (actor) describeActor(actor); else if (row) describeRoute(row); else describeElement(nodesById[selectedId]);
+    var ruleCover = modelRules && modelRules.rows.flatMap(function (ruleRow) { return ruleRow.ruleCovers; }).find(function (candidate) { return candidate.id === selectedId; });
+    if (actor) describeActor(actor); else if (row) describeRoute(row); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
     // The whole state moves its drawing instead.
     if (modelMode !== ModelMode.Full) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
@@ -2057,6 +2263,19 @@ return { contractColumns, placeHttpContract };
     addTitle(row.route.method + ' ' + row.route.address, 'route', '');
     if (row.sharedRouteText) addElement(sheet, 'p', 'mv-missing', row.sharedRouteText);
     addElementList('Comes from', [row.element]);
+  }
+  /** What covers a rule, by its full path, which is also its place; a check of every state has only the place of the rule. */
+  function describeRuleCover(ruleCover) {
+    addElement(sheet, 'h2', '', RULE_COVER_LABELS[ruleCover.kind]);
+    if (ruleCover.kind === RuleCoverKind.StateCheck) addElement(sheet, 'p', '', COVER_SENTENCES[Cover.Checked]);
+    else {
+      var list = addElement(sheet, 'ul');
+      if (ruleCover.runPath) addElement(list, 'li', '', ruleCover.runPath);
+      else if (ruleCover.kind === RuleCoverKind.Test) addTestLines(list, [ruleCover.codeReference]);
+      else addCodeLines(list, [ruleCover.codeReference]);
+    }
+    addElementList(ruleCover.kind === RuleCoverKind.BrokenByRun ? 'Can break' : 'Covers', [ruleCover.rule]);
+    if (ruleCover.kind === RuleCoverKind.StateCheck) describeTlaPlace(ruleCover.rule);
   }
   function describeElement(element) {
     addTitle(element.name || 'Taken for granted', [KIND_NAMES[element.kind], element.cover, STATUS_NAMES[element.status]].filter(Boolean).join(' · '), element.status);
@@ -2115,8 +2334,8 @@ return { contractColumns, placeHttpContract };
     });
   }
   function addWhatIsMissing(line, match) {
-    if (match === CodeMatch.NoFile) addElement(line, 'span', 'mv-missing', ' no such file');
-    if (match === CodeMatch.NoItem) addElement(line, 'span', 'mv-missing', ' not in this file');
+    var missingText = missingCodeText(match);
+    if (missingText) addElement(line, 'span', 'mv-missing', ' ' + missingText);
   }
   function addClassButton(parent, classId, text) {
     var classNode = nodesById[classId], button = addElement(parent, 'button', classNode.status, text);
@@ -2438,11 +2657,7 @@ return { contractColumns, placeHttpContract };
 // line of the program is dashed: it does the action itself, without a route. A tap on a box selects what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
-  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
-
-  function addSvg(parent, tag, className) { var element = document.createElementNS(SVG_NAMESPACE, tag); if (className) element.setAttribute('class', className); parent.appendChild(element); return element; }
-  function pathAlong(stretches) { return stretches.map(function (stretch) { return 'M' + stretch[0].join(' ') + ' L' + stretch[1].join(' '); }).join(' '); }
 
   function addFaults(host, faults) {
     if (!faults.length) return;
@@ -2454,7 +2669,7 @@ return { contractColumns, placeHttpContract };
   window.RV.drawHttpContract = function (host, contract, actions) {
     addFaults(host, contract.faults);
     if (!contract.rows.length && !contract.actors.length) { if (!contract.faults.length) addElement(host, 'p', 'mv-none', 'Nothing of this model is reached over HTTP.'); return { resized: function () {}, showSelected: function () {} }; }
-    var drawing = addElement(host, 'div', 'hc-drawing'), svg = addSvg(drawing, 'svg');
+    var drawing = addElement(host, 'div', 'hc-drawing'), svg = addSvgElement(drawing, 'svg');
     var actorBoxes = new Map(), routeBoxes = new Map(), elementBoxes = new Map(), linesOfActors = new Map(), blocks = [], drawnWidth = 0;
 
     function drawActor(actor) {
@@ -2476,10 +2691,6 @@ return { contractColumns, placeHttpContract };
       elementBoxes.set(row.id, box);
     }
 
-    function setWidths(boxes, width) { boxes.forEach(function (box) { box.style.width = width + 'px'; }); }
-    function heightsOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], idAndBox[1].offsetHeight]; })); }
-    function setPlaces(boxes, placedBoxes) { placedBoxes.forEach(function (placed, id) { setPlace(boxes.get(id), placed); }); }
-    function setPlace(element, placed) { element.style.left = placed.x + 'px'; element.style.top = placed.y + 'px'; element.style.width = placed.width + 'px'; }
     function place() {
       drawnWidth = drawing.clientWidth;
       var columns = contractColumns(drawnWidth, contract.actors.length);
@@ -2500,11 +2711,10 @@ return { contractColumns, placeHttpContract };
     function drawLines(placed) {
       svg.textContent = ''; linesOfActors.clear();
       svg.setAttribute('width', drawnWidth); svg.setAttribute('height', placed.height);
-      placed.routeLines.forEach(function (routeLine) { addSvg(svg, 'path', 'hc-line').setAttribute('d', pathAlong(routeLine.stretches)); });
+      placed.routeLines.forEach(function (routeLine) { addLine(svg, 'hc-line', routeLine.stretches); });
       placed.actorLines.forEach(function (actorLine) {
         var isOfProgram = contract.actors.find(function (actor) { return actor.id === actorLine.actorId; }).kind === ActorKind.Program;
-        var line = addSvg(svg, 'path', 'hc-line' + (isOfProgram ? ' hc-program' : '')); line.setAttribute('d', pathAlong(actorLine.stretches));
-        linesOfActors.set(actorLine.actorId, line);
+        linesOfActors.set(actorLine.actorId, addLine(svg, 'hc-line' + (isOfProgram ? ' hc-program' : ''), actorLine.stretches));
       });
     }
 
@@ -2522,6 +2732,76 @@ return { contractColumns, placeHttpContract };
         markLines();
       },
       /** Marks the lines of the actor selected; the boxes are marked with those of the other modes. */
+      showSelected: function (id) { selectedId = id; markLines(); },
+    };
+  };
+})();
+// The rules of one model in one drawing: the variables each rule reads, the rule, and what covers it. What is drawn is
+// worked out by model-rules-rows.js, where it stands by model-rules-layout.js for the width there is. A tap on a box
+// selects what it is about; the lines of a variable selected stand out.
+// RV.drawModelRules(host, modelRules, { select }) -> { resized, showSelected }.
+(function () {
+  var KIND_ON_BOX = { [RuleKind.Invariant]: 'invariant', [RuleKind.Eventually]: 'sooner or later' };
+  // About as many as a phone shows at once: with fewer, the count says nothing that is not seen.
+  var RULES_SEEN_AT_ONCE = 5;
+
+  function addCount(host, rows) {
+    var rowsOfHead = rows.filter(function (row) { return row.rule.status !== RuleStatus.Removed; }); if (rowsOfHead.length <= RULES_SEEN_AT_ONCE) return;
+    addElement(host, 'p', 'ru-count', counted(rowsOfHead.length, 'rule', 'rules') + ', ' + rowsOfHead.filter(function (row) { return row.isNotCovered; }).length + ' not covered');
+  }
+
+  window.RV.drawModelRules = function (host, modelRules, actions) {
+    addCount(host, modelRules.rows);
+    var frame = addElement(host, 'div', 'ru-frame'), drawing = addElement(frame, 'div', 'ru-drawing'), svg = addSvgElement(drawing, 'svg');
+    var variableBoxes = new Map(), ruleBoxes = new Map(), coverBoxes = new Map(), linesOfVariables = new Map(), drawnFrameWidth = 0, selectedId = null;
+
+    function drawVariable(variable) { variableBoxes.set(variable.id, addPartBox(drawing, Object.assign({}, variable, { cover: null }), 'ru-box vp-variable', actions.select)); }
+    function drawRule(row) {
+      // How far it is verified is what the boxes beside it say.
+      var box = addPartBox(drawing, Object.assign({}, row.rule, { cover: null }), 'ru-box' + (row.isNotCovered ? ' ru-not-covered' : ''), actions.select), heading = box.querySelector('.vp-heading');
+      addElement(heading, 'span', 'ru-kind', KIND_ON_BOX[row.rule.kind]);
+      if (row.isNotCovered) addElement(heading, 'span', 'ru-not-covered-mark', 'not covered');
+      ruleBoxes.set(row.id, box);
+    }
+    function drawCover(ruleCover) {
+      var box = addElement(drawing, 'button', 'ru-cover'); box.dataset.element = ruleCover.id; box.onclick = function () { actions.select(ruleCover.id); };
+      if (ruleCover.kind === RuleCoverKind.BrokenByRun) box.classList.add('ru-can-be-broken');
+      if (ruleCover.missingText) box.classList.add('ru-missing');
+      addElement(box, 'span', 'ru-cover-label', [RULE_COVER_LABELS[ruleCover.kind], ruleCover.missingText].filter(Boolean).join(' · '));
+      addWordsThatWrap(addElement(box, 'span', 'ru-cover-name'), ruleCover.name.split(/(?<=_|::)/));
+      coverBoxes.set(ruleCover.id, box);
+    }
+
+    function place() {
+      drawnFrameWidth = frame.clientWidth;
+      var columns = ruleColumns(drawnFrameWidth, modelRules.variables.length);
+      drawing.classList.toggle('ru-narrow', columns.isNarrow); drawing.style.width = columns.drawingWidth + 'px';
+      setWidths(variableBoxes, columns.variables.width); setWidths(ruleBoxes, columns.rules.width); setWidths(coverBoxes, columns.covers.width);
+      var placed = placeModelRules(modelRules, columns, { variables: heightsOf(variableBoxes), rules: heightsOf(ruleBoxes), covers: heightsOf(coverBoxes) });
+      drawing.style.height = placed.height + 'px';
+      setPlaces(variableBoxes, placed.variableBoxes); setPlaces(ruleBoxes, placed.ruleBoxes); setPlaces(coverBoxes, placed.coverBoxes);
+      drawLines(placed, columns.drawingWidth);
+    }
+    function drawLines(placed, drawingWidth) {
+      svg.textContent = ''; linesOfVariables.clear();
+      svg.setAttribute('width', drawingWidth); svg.setAttribute('height', placed.height);
+      placed.ruleLines.forEach(function (ruleLine) { addLine(svg, 'ru-line', ruleLine.stretches); });
+      placed.variableLines.forEach(function (variableLine) { linesOfVariables.set(variableLine.variableId, addLine(svg, 'ru-line', variableLine.stretches)); });
+    }
+    function markLines() { linesOfVariables.forEach(function (line, variableId) { line.classList.toggle('selected', variableId === selectedId); }); }
+
+    modelRules.variables.forEach(drawVariable);
+    modelRules.rows.forEach(function (row) { drawRule(row); row.ruleCovers.forEach(drawCover); });
+    return {
+      /** Draws again when the width there is has changed. */
+      resized: function () {
+        if (!frame.clientWidth || frame.clientWidth === drawnFrameWidth) return;
+        place();
+        // The height it now has may have brought a scroll bar, which takes some of the width.
+        if (frame.clientWidth !== drawnFrameWidth) place();
+        markLines();
+      },
+      /** Marks the lines of the variable selected; the boxes are marked with those of the other modes. */
       showSelected: function (id) { selectedId = id; markLines(); },
     };
   };

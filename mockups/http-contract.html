@@ -28,11 +28,7 @@
 // line of the program is dashed: it does the action itself, without a route. A tap on a box selects what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
-  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
-
-  function addSvg(parent, tag, className) { var element = document.createElementNS(SVG_NAMESPACE, tag); if (className) element.setAttribute('class', className); parent.appendChild(element); return element; }
-  function pathAlong(stretches) { return stretches.map(function (stretch) { return 'M' + stretch[0].join(' ') + ' L' + stretch[1].join(' '); }).join(' '); }
 
   function addFaults(host, faults) {
     if (!faults.length) return;
@@ -44,7 +40,7 @@
   window.RV.drawHttpContract = function (host, contract, actions) {
     addFaults(host, contract.faults);
     if (!contract.rows.length && !contract.actors.length) { if (!contract.faults.length) addElement(host, 'p', 'mv-none', 'Nothing of this model is reached over HTTP.'); return { resized: function () {}, showSelected: function () {} }; }
-    var drawing = addElement(host, 'div', 'hc-drawing'), svg = addSvg(drawing, 'svg');
+    var drawing = addElement(host, 'div', 'hc-drawing'), svg = addSvgElement(drawing, 'svg');
     var actorBoxes = new Map(), routeBoxes = new Map(), elementBoxes = new Map(), linesOfActors = new Map(), blocks = [], drawnWidth = 0;
 
     function drawActor(actor) {
@@ -66,10 +62,6 @@
       elementBoxes.set(row.id, box);
     }
 
-    function setWidths(boxes, width) { boxes.forEach(function (box) { box.style.width = width + 'px'; }); }
-    function heightsOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], idAndBox[1].offsetHeight]; })); }
-    function setPlaces(boxes, placedBoxes) { placedBoxes.forEach(function (placed, id) { setPlace(boxes.get(id), placed); }); }
-    function setPlace(element, placed) { element.style.left = placed.x + 'px'; element.style.top = placed.y + 'px'; element.style.width = placed.width + 'px'; }
     function place() {
       drawnWidth = drawing.clientWidth;
       var columns = contractColumns(drawnWidth, contract.actors.length);
@@ -90,11 +82,10 @@
     function drawLines(placed) {
       svg.textContent = ''; linesOfActors.clear();
       svg.setAttribute('width', drawnWidth); svg.setAttribute('height', placed.height);
-      placed.routeLines.forEach(function (routeLine) { addSvg(svg, 'path', 'hc-line').setAttribute('d', pathAlong(routeLine.stretches)); });
+      placed.routeLines.forEach(function (routeLine) { addLine(svg, 'hc-line', routeLine.stretches); });
       placed.actorLines.forEach(function (actorLine) {
         var isOfProgram = contract.actors.find(function (actor) { return actor.id === actorLine.actorId; }).kind === ActorKind.Program;
-        var line = addSvg(svg, 'path', 'hc-line' + (isOfProgram ? ' hc-program' : '')); line.setAttribute('d', pathAlong(actorLine.stretches));
-        linesOfActors.set(actorLine.actorId, line);
+        linesOfActors.set(actorLine.actorId, addLine(svg, 'hc-line' + (isOfProgram ? ' hc-program' : ''), actorLine.stretches));
       });
     }
 

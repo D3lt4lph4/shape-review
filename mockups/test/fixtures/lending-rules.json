@@ -1,0 +1,36 @@
+{
+  "version": 15,
+  "repo": "lending-rules",
+  "base": null,
+  "head": { "ref": "main", "commit": "5a1c0de" },
+  "nodes": [
+    { "kind": "model", "id": "model:Lending", "name": "Lending", "status": "unchanged", "sentence": "A desk that lends books and reads their list from elsewhere.", "place": { "file": "model/tla/Lending.tla", "line": 1 } },
+    { "kind": "model", "id": "model:Page", "name": "Page", "status": "unchanged", "sentence": "What the page of the desk remembers.", "place": { "file": "model/tla/Page.tla", "line": 1 } },
+    { "kind": "variable", "id": "variable:Lending/lendingRule", "name": "lendingRule", "status": "unchanged", "models": ["model:Lending"], "sentence": "How long a book may be out.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 8 }, "code": [] },
+    { "kind": "variable", "id": "variable:Lending/loans", "name": "loans", "status": "unchanged", "models": ["model:Lending"], "sentence": "The books that are out.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 10 }, "code": [] },
+    { "kind": "variable", "id": "variable:Lending/syncRuns", "name": "syncRuns", "status": "unchanged", "models": ["model:Lending"], "sentence": "Each reading of the list of books, with its end.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 12 }, "code": [] },
+    { "kind": "variable", "id": "variable:Lending/deskIsOpen", "name": "deskIsOpen", "status": "unchanged", "models": ["model:Lending"], "sentence": "Whether somebody is at the desk.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 14 }, "code": [] },
+    { "kind": "variable", "id": "variable:Page/openedLoan", "name": "openedLoan", "status": "unchanged", "models": ["model:Page"], "sentence": "The loan whose details are shown.", "cover": "declared", "section": { "file": "Page" }, "place": { "file": "model/tla/Page.tla", "line": 6 }, "code": [] },
+    { "kind": "invariant", "id": "invariant:Lending/TypeOk", "name": "TypeOk", "status": "unchanged", "models": ["model:Lending"], "sentence": "What is kept has its shape.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 40 }, "statedBy": [] },
+    { "kind": "eventually", "id": "eventually:Lending/OldLoansEnd", "name": "OldLoansEnd", "status": "unchanged", "models": ["model:Lending"], "sentence": "A loan that is too old ends.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 70 }, "keptByRuns": ["model/tla/runs/EndOldLoansInSteps_old_loans_end.cfg"], "brokenByRuns": ["model/tla/runs/EndOldLoansInSteps_nobody_ends_them.cfg"], "statedBy": [ { "reference": "backend/tests/old_loans.rs::an_old_loan_is_ended_the_next_day", "match": "text" } ] },
+    { "kind": "invariant", "id": "invariant:Lending/NoBookIsLentTwice", "name": "NoBookIsLentTwice", "status": "unchanged", "models": ["model:Lending"], "sentence": "A book is out at most once.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 44 }, "code": [ { "reference": "backend/migrations/0002_loan.sql::loan_one_per_book", "match": "text" } ], "statedBy": [ { "reference": "backend/tests/loans.rs::of_two_loans_of_one_book_one_is_refused", "match": "text" }, { "reference": "backend/tests/loans.rs::a_book_taken_back_is_lent_again", "match": "text" } ] },
+    { "kind": "invariant", "id": "invariant:Lending/AtMostOneSyncRunRunning", "name": "AtMostOneSyncRunRunning", "status": "unchanged", "models": ["model:Lending"], "sentence": "The list of books is read once at a time.", "cover": "checked", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 48 }, "code": [ { "reference": "backend/migrations/0005_sync_run.sql::sync_run_one_running", "match": "noItem" } ], "statedBy": [ { "reference": "backend/tests/sync_run.rs::of_two_starts_one_is_refused", "match": "text" } ] },
+    { "kind": "invariant", "id": "invariant:Lending/NoLoanBeforeTheRule", "name": "NoLoanBeforeTheRule", "status": "unchanged", "models": ["model:Lending"], "sentence": "Nothing is lent until the lending rule is set.", "cover": "declared", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 52 }, "statedBy": [] },
+    { "kind": "invariant", "id": "invariant:Lending/LoansKeepTheirDueDay", "name": "LoansKeepTheirDueDay", "status": "unchanged", "models": ["model:Lending"], "sentence": "A new lending rule leaves the loans already made as they are.", "cover": "tested", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 56 }, "statedBy": [ { "reference": "backend/tests/lending_rule.rs::a_new_rule_leaves_the_due_days", "match": "noFile" } ] },
+    { "kind": "eventually", "id": "eventually:Lending/EverySyncRunEnds", "name": "EverySyncRunEnds", "status": "unchanged", "models": ["model:Lending"], "sentence": "A reading of the list ends, also when the program stops during it.", "cover": "declared", "section": { "file": "Lending" }, "place": { "file": "model/tla/Lending.tla", "line": 74 }, "keptByRuns": [], "brokenByRuns": ["model/tla/runs/SyncInSteps_nothing_fails_it.cfg"], "statedBy": [] }
+  ],
+  "links": [
+    { "from": "invariant:Lending/TypeOk", "to": "variable:Lending/lendingRule", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/TypeOk", "to": "variable:Lending/loans", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/TypeOk", "to": "variable:Lending/syncRuns", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/NoBookIsLentTwice", "to": "variable:Lending/loans", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/AtMostOneSyncRunRunning", "to": "variable:Lending/syncRuns", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/NoLoanBeforeTheRule", "to": "variable:Lending/lendingRule", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/NoLoanBeforeTheRule", "to": "variable:Lending/loans", "kind": "reads", "status": "unchanged" },
+    { "from": "invariant:Lending/LoansKeepTheirDueDay", "to": "variable:Lending/loans", "kind": "reads", "status": "unchanged" },
+    { "from": "eventually:Lending/OldLoansEnd", "to": "variable:Lending/loans", "kind": "reads", "status": "unchanged" },
+    { "from": "eventually:Lending/EverySyncRunEnds", "to": "variable:Lending/syncRuns", "kind": "reads", "status": "unchanged" }
+  ],
+  "overlaps": [],
+  "findings": []
+}
