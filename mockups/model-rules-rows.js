@@ -15,17 +15,23 @@ var RULE_COVER_LABELS = Object.freeze({
   [RuleCoverKind.Test]: 'test', [RuleCoverKind.Code]: 'code'
 });
 
-/** The file and the item in it, without the folders: what a small box has room for. */
-function withoutFolders(reference) { return reference.replace(/^[^:]*\//, ''); }
+/** A file without its folders: what a small box has room for. */
+function withoutFolders(path) { return path.replace(/^.*\//, ''); }
+
+/** A reference `file::name` as a box writes it: the name first, then the file; a reference to a whole file is its name. */
+function nameAndFileOf(reference) {
+  var pathAndNames = reference.split('::'), fileName = withoutFolders(pathAndNames[0]), nameInFile = pathAndNames.slice(1).join('::');
+  return nameInFile ? { name: nameInFile, fileName: fileName } : { name: fileName, fileName: null };
+}
 
 function ruleCoversOf(rule) {
-  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), runPath: runPath, codeReference: null, missingText: null }; }; }
+  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), fileName: null, runPath: runPath, codeReference: null, missingText: null }; }; }
   function coverOfReference(kind) {
-    return function (codeReference) { return { kind: kind, name: withoutFolders(codeReference.reference), runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }; };
+    return function (codeReference) { return Object.assign({ kind: kind, runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }, nameAndFileOf(codeReference.reference)); };
   }
   // The graph does not say which run checks an invariant; it names the runs of what must happen sooner or later.
   var isCheckedInEveryState = rule.kind === RuleKind.Invariant && rule.cover === Cover.Checked;
-  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', runPath: null, codeReference: null, missingText: null }] : [];
+  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', fileName: null, runPath: null, codeReference: null, missingText: null }] : [];
   return stateChecks.concat(
     (rule.keptByRuns || []).map(coverOfRun(RuleCoverKind.KeptByRun)), (rule.brokenByRuns || []).map(coverOfRun(RuleCoverKind.BrokenByRun)),
     (rule.statedBy || []).map(coverOfReference(RuleCoverKind.Test)), (rule.code || []).map(coverOfReference(RuleCoverKind.Code))
@@ -36,21 +42,23 @@ function doesCover(ruleCover) { return ruleCover.kind !== RuleCoverKind.BrokenBy
 
 /**
  * The rules of a model as they are drawn, the invariants first, or null for a model without a rule:
- *   { variables, rows: [{ id, rule, variableIds, ruleCovers, isNotCovered }] }
- * `ruleCovers` is [{ id, kind, rule, name, runPath, codeReference, missingText }]: `runPath` is null but for a run,
- * `codeReference` but for a test or code. A rule that several models share is one of each. A removed rule needs no cover.
+ *   { rows: [{ id, rule, readVariables, ruleCovers, isNotCovered }] }
+ * `readVariables` are the nodes of the variables the rule reads, in the order of the graph. `ruleCovers` is
+ * [{ id, kind, rule, name, fileName, runPath, codeReference, missingText }]: `runPath` is null but for a run,
+ * `codeReference` but for a test or code, and `fileName` but where `name` is what a file holds. A rule that several
+ * models share is one of each. A removed rule needs no cover.
  */
 function modelRulesRows(graph, model) {
   function rowOf(rule) {
     var isRemoved = rule.status === RuleStatus.Removed, ruleCovers = ruleCoversOf(rule);
     var readLinks = graph.links.filter(function (link) { return link.kind === ModelLinkKind.Reads && link.from === rule.id && (isRemoved || link.status !== RuleStatus.Removed); });
-    return { id: rule.id, rule: rule, variableIds: readLinks.map(function (link) { return link.to; }), ruleCovers: ruleCovers, isNotCovered: !isRemoved && !ruleCovers.some(doesCover) };
+    var readVariableIds = new Set(readLinks.map(function (link) { return link.to; }));
+    var readVariables = graph.nodes.filter(function (node) { return readVariableIds.has(node.id); });
+    return { id: rule.id, rule: rule, readVariables: readVariables, ruleCovers: ruleCovers, isNotCovered: !isRemoved && !ruleCovers.some(doesCover) };
   }
   var rows = Object.values(RuleKind).flatMap(function (ruleKind) {
     return graph.nodes.filter(function (node) { return node.kind === ruleKind && node.models.indexOf(model.id) >= 0; }).map(rowOf);
   });
-  if (!rows.length) return null;
-  var readVariableIds = new Set(rows.flatMap(function (row) { return row.variableIds; }));
-  return { variables: graph.nodes.filter(function (node) { return readVariableIds.has(node.id); }), rows: rows };
+  return rows.length ? { rows: rows } : null;
 }
 export { RuleKind, RuleStatus, RuleCoverKind, RULE_COVER_LABELS, modelRulesRows };

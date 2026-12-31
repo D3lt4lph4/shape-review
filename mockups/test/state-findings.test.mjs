@@ -1,4 +1,4 @@
-// Which findings the page shows while the Model tab shows the state only: node --test mockups/test/
+// Which findings the page shows, leaving out those about what the Model tab does not draw: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findingsOfState } from '../state-findings.js';
@@ -7,8 +7,19 @@ const fault = (kind, text) => ({ kind, text, place: { file: 'model/tla/Till.tla'
 const unclassified = { kind: 'modelUnclassified', text: 'The TLA+ model holds 2 things that could not be classified.', evidence: [] };
 const codeMissing = { kind: 'modelCodeMissing', text: 'The model names code that does not exist (2 references).', element: 'action:Till/PayIn', evidence: [] };
 
-test('an invariant without a test is not shown', () => {
-  assert.deepEqual(findingsOfState({ nodes: [], findings: [{ kind: 'invariantWithoutTest', text: 'No test states 4 invariants.' }] }), []);
+test('an invariant without a test is shown', () => {
+  const withoutTest = { kind: 'invariantWithoutTest', text: 'No test states 4 invariants.', element: 'invariant:Till/Balanced', evidence: [] };
+  assert.deepEqual(findingsOfState({ nodes: [], findings: [withoutTest] }), [withoutTest]);
+});
+
+test('the missing tests and code of the rules are shown', () => {
+  const nodes = [
+    { kind: 'invariant', id: 'invariant:Till/Balanced', name: 'Balanced', code: [{ reference: 'migrations/1.sql::till_balanced', match: 'noItem' }], statedBy: [{ reference: 'tests/gone.rs::one', match: 'noFile' }] },
+    { kind: 'eventually', id: 'eventually:Till/TillsClose', name: 'TillsClose', statedBy: [{ reference: 'tests/till.rs::closes', match: 'noItem' }] },
+  ];
+  const [finding] = findingsOfState({ nodes, findings: [codeMissing] });
+  assert.equal(finding.element, 'invariant:Till/Balanced');
+  assert.deepEqual(finding.evidence.map((evidence) => evidence.text), ['Balanced: no till_balanced in migrations/1.sql', 'Balanced: no file tests/gone.rs', 'TillsClose: no closes in tests/till.rs']);
 });
 
 test('an invariant over two parts that is no reference is shown', () => {
@@ -46,6 +57,6 @@ test('a finding about the code stays as it is', () => {
 });
 
 test('the graph keeps every finding', () => {
-  const graph = { nodes: [], findings: [{ kind: 'invariantWithoutTest', text: 'No test states 4 invariants.' }] };
+  const graph = { nodes: [], findings: [codeMissing] };
   findingsOfState(graph); assert.equal(graph.findings.length, 1);
 });

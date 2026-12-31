@@ -761,7 +761,7 @@ Each entry names a job and the libraries present at head that do it. Only jobs d
 
 ## Findings
 
-`findings` lists the few things a reviewer of architecture and algorithms should look at first, most important first, at most ten. `shape` picks them out of the graph by the fixed rules below (in `src/graph/findings/`), so that the review page, a text report or a CI check all show the same list. While its Model tab draws the state only, the page leaves out what the findings say of actions, state functions and invariants, but for the guards of the actions (`mockups/state-findings.js`); a reference between two parts still counts as state. An empty list means nothing stood out; a file without `findings` was written before they existed.
+`findings` lists the few things a reviewer of architecture and algorithms should look at first, most important first, at most ten. `shape` picks them out of the graph by the fixed rules below (in `src/graph/findings/`), so that the review page, a text report or a CI check all show the same list. The page leaves out what the findings say of what its Model tab does not draw: actions and state functions, but for the guards of the actions (`mockups/state-findings.js`). It shows those about invariants and `eventually`, which the Rules mode draws; a reference between two parts still counts as state. An empty list means nothing stood out; a file without `findings` was written before they existed.
 
 ```json
 {

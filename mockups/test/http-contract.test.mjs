@@ -19,7 +19,7 @@ const written = (row) => [row.route ? row.route.method + ' ' + row.route.address
 
 test('a row for each route with its element and who does it, then what only the program does', () => {
   assert.deepEqual(httpContractRows(readingRoom).rows.map(written), [
-    'POST /api/book-loans | LendBook | librarian, clock',
+    'POST /api/book-loans | LendBook | librarian',
     'GET /api/book-loans/{id} | bookLoans | ',
     'GET /api/late-loans | LateLoans | ',
     'GET /api/opening-hours | openingHours | ',
@@ -27,6 +27,12 @@ test('a row for each route with its element and who does it, then what only the 
     'PUT /api/visitor-count | CountVisitor | gate',
     'no route | ForgetLateLoans | clock',
   ]);
+});
+
+test('what a person and the program do has no line from the program, and says so', () => {
+  const { rows } = httpContractRows(readingRoom);
+  assert.deepEqual(rows.filter((row) => row.isAlsoDoneByProgram).map((row) => row.element.name), ['LendBook']);
+  assert.deepEqual(rows.find((row) => row.element.name === 'ForgetLateLoans').actorIds, ['actor:clock']);
 });
 
 test('what is not served has no row', () => {
@@ -140,6 +146,13 @@ test('only the lines of the program are dashed', () => {
   const lines = openContract(readingRoom).contract.all('path'), { actorLines, routeLines } = draw(readingRoom, PHONE_WIDTH).placed;
   assert.equal(lines.length, actorLines.length + routeLines.length);
   assert.equal(lines.filter((line) => line.classNames.includes('hc-program')).length, 1);
+});
+
+test('only the box of an action that a person and the program do says also program', () => {
+  const tab = openContract(readingRoom), saying = tab.contract.querySelectorAll('.hc-also-program');
+  assert.deepEqual(saying.map((words) => words.textContent), ['also program']);
+  assert.match(boxOf(tab, 'action:ReadingRoom/LendBook').textContent, /also program$/);
+  assert.doesNotMatch(boxOf(tab, 'action:ReadingRoom/ForgetLateLoans').textContent, /also program/);
 });
 
 test('both routes of a shared route are marked, and the warning is in the sheet of each', () => {

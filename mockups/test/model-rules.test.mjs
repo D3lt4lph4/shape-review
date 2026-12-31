@@ -26,27 +26,33 @@ test('a row for each rule, the invariants before what must happen sooner or late
   ]);
 });
 
-test('a rule has the variables it reads, and a variable that no rule reads is left out', () => {
-  const { variables, rows } = modelRulesRows(lendingRules, lendingModel);
-  assert.deepEqual(variables.map((variable) => variable.name), ['lendingRule', 'loans', 'syncRuns']);
-  assert.deepEqual(rowOf(rows, 'NoLoanBeforeTheRule').variableIds, ['variable:Lending/lendingRule', 'variable:Lending/loans']);
+const readNamesOf = (row) => row.readVariables.map((variable) => variable.name);
+
+test('a rule has the variables it reads', () => {
+  assert.deepEqual(readNamesOf(rowOf(rowsOfLending(), 'NoLoanBeforeTheRule')), ['lendingRule', 'loans']);
 });
 
 test('TLC, each test and each reference to the code cover an invariant', () => {
-  assert.deepEqual(rowOf(rowsOfLending(), 'NoBookIsLentTwice').ruleCovers.map(({ kind, name }) => [kind, name]), [
-    [RuleCoverKind.StateCheck, 'checked in every reached state'],
-    [RuleCoverKind.Test, 'loans.rs::of_two_loans_of_one_book_one_is_refused'],
-    [RuleCoverKind.Test, 'loans.rs::a_book_taken_back_is_lent_again'],
-    [RuleCoverKind.Code, '0002_loan.sql::loan_one_per_book'],
+  assert.deepEqual(rowOf(rowsOfLending(), 'NoBookIsLentTwice').ruleCovers.map(({ kind, name, fileName }) => [kind, name, fileName]), [
+    [RuleCoverKind.StateCheck, 'checked in every reached state', null],
+    [RuleCoverKind.Test, 'of_two_loans_of_one_book_one_is_refused', 'loans.rs'],
+    [RuleCoverKind.Test, 'a_book_taken_back_is_lent_again', 'loans.rs'],
+    [RuleCoverKind.Code, 'loan_one_per_book', '0002_loan.sql'],
   ]);
 });
 
 test('what must happen sooner or later has the runs that keep it and those that break it', () => {
-  assert.deepEqual(rowOf(rowsOfLending(), 'OldLoansEnd').ruleCovers.map(({ kind, name }) => [kind, name]), [
-    [RuleCoverKind.KeptByRun, 'EndOldLoansInSteps_old_loans_end.cfg'],
-    [RuleCoverKind.BrokenByRun, 'EndOldLoansInSteps_nobody_ends_them.cfg'],
-    [RuleCoverKind.Test, 'old_loans.rs::an_old_loan_is_ended_the_next_day'],
+  assert.deepEqual(rowOf(rowsOfLending(), 'OldLoansEnd').ruleCovers.map(({ kind, name, fileName }) => [kind, name, fileName]), [
+    [RuleCoverKind.KeptByRun, 'EndOldLoansInSteps_old_loans_end.cfg', null],
+    [RuleCoverKind.BrokenByRun, 'EndOldLoansInSteps_nobody_ends_them.cfg', null],
+    [RuleCoverKind.Test, 'an_old_loan_is_ended_the_next_day', 'old_loans.rs'],
   ]);
+});
+
+test('a test is named by all that follows its file, and a reference to a whole file by the file', () => {
+  const statedBy = [{ reference: 'tests/desk/loans.rs::closing::one_is_refused', match: 'text' }, { reference: 'tests/desk/closing.rs', match: 'text' }];
+  const { rows } = modelRulesRows(withRuleChanged('NoLoanBeforeTheRule', { statedBy }), lendingModel);
+  assert.deepEqual(rowOf(rows, 'NoLoanBeforeTheRule').ruleCovers.map(({ name, fileName }) => [name, fileName]), [['closing::one_is_refused', 'loans.rs'], ['closing.rs', null]]);
 });
 
 test('neither a missing test nor a run that breaks the rule covers it', () => {
@@ -71,7 +77,7 @@ test('a rule that the branch removes is not said to lack a cover', () => {
 
 test('a variable that a rule no longer reads is not drawn for it', () => {
   const links = lendingRules.links.map((link) => (link.from.endsWith('/NoLoanBeforeTheRule') && link.to.endsWith('/loans') ? { ...link, status: 'removed' } : link));
-  assert.deepEqual(rowOf(modelRulesRows({ ...lendingRules, links }, lendingModel).rows, 'NoLoanBeforeTheRule').variableIds, ['variable:Lending/lendingRule']);
+  assert.deepEqual(readNamesOf(rowOf(modelRulesRows({ ...lendingRules, links }, lendingModel).rows, 'NoLoanBeforeTheRule')), ['lendingRule']);
 });
 
 test('a rule that two models share is one of each', () => {
@@ -84,20 +90,14 @@ test('a model without a rule has nothing to draw', () => { assert.equal(modelRul
 // ---- where they stand ----
 
 function draw(graph, width) {
-  const modelRules = modelRulesRows(graph, lendingModel), columns = ruleColumns(width, modelRules.variables.length), heights = (list) => new Map(list.map(({ id }) => [id, BOX_HEIGHT]));
+  const modelRules = modelRulesRows(graph, lendingModel), columns = ruleColumns(width), heights = (list) => new Map(list.map(({ id }) => [id, BOX_HEIGHT]));
   // One box in three beside the rules takes more lines than the others.
   const coverHeights = new Map(modelRules.rows.flatMap((row) => row.ruleCovers).map(({ id }, index) => [id, index % 3 ? BOX_HEIGHT : TALL_BOX_HEIGHT]));
-  return { modelRules, columns, placed: placeModelRules(modelRules, columns, { variables: heights(modelRules.variables), rules: heights(modelRules.rows), covers: coverHeights }) };
+  return { modelRules, columns, placed: placeModelRules(modelRules, columns, { rules: heights(modelRules.rows), covers: coverHeights }) };
 }
-/** A model with more variables than lines side by side have room for on one rule. */
-function graphWithManyVariables() {
-  const variables = Array.from({ length: 6 }, (_, index) => ({ kind: 'variable', id: 'variable:Lending/kept' + index, name: 'kept' + index, status: 'unchanged', models: ['model:Lending'] }));
-  const links = variables.map(({ id }) => ({ from: 'invariant:Lending/TypeOk', to: id, kind: 'reads', status: 'unchanged' }));
-  return { ...lendingRules, nodes: [...lendingRules.nodes, ...variables], links: [...lendingRules.links, ...links] };
-}
-const everyDrawing = () => [lendingRules, graphWithManyVariables()].flatMap((graph) => WIDTHS.map((width) => ({ width, ...draw(graph, width) })));
+const everyDrawing = () => WIDTHS.map((width) => ({ width, ...draw(lendingRules, width) }));
 const middleOf = (box) => box.y + box.height / 2;
-const boxesOf = (placed) => [placed.variableBoxes, placed.ruleBoxes, placed.coverBoxes].flatMap((boxes) => [...boxes.values()]);
+const boxesOf = (placed) => [placed.ruleBoxes, placed.coverBoxes].flatMap((boxes) => [...boxes.values()]);
 const meet = (one, other) => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height;
 const goesThrough = ([[x1, y1], [x2, y2]], box) => Math.min(x1, x2) < box.x + box.width && Math.max(x1, x2) > box.x && Math.min(y1, y2) < box.y + box.height && Math.max(y1, y2) > box.y;
 
@@ -111,27 +111,19 @@ test('everything stands inside the drawing, and no two boxes on each other', () 
   });
 });
 
-test('the drawing fits a computer, and on a phone the rules are in sight before it is moved', () => {
-  assert.ok(draw(lendingRules, COMPUTER_WIDTH).columns.drawingWidth <= COMPUTER_WIDTH);
-  const { rules } = draw(lendingRules, PHONE_WIDTH).columns;
-  assert.ok(rules.x + rules.width <= PHONE_WIDTH);
+test('the two columns, rules at the left, fit a computer and a phone without moving sideways', () => {
+  everyDrawing().forEach(({ width, columns }) => { assert.equal(columns.rules.x, 0); assert.ok(columns.drawingWidth <= width); });
+});
+
+test('the drawing is wider than the frame only where both columns at their smallest do not fit', () => {
+  const narrowestFrame = 254;
+  assert.equal(ruleColumns(narrowestFrame).drawingWidth, narrowestFrame);
+  assert.equal(ruleColumns(narrowestFrame - 40).drawingWidth, narrowestFrame);
 });
 
 test('no line goes through a box', () => {
   everyDrawing().forEach(({ placed }) => {
-    [...placed.variableLines, ...placed.ruleLines].flatMap((line) => line.stretches).forEach((stretch) => boxesOf(placed).forEach((box) => assert.ok(!goesThrough(stretch, box))));
-  });
-});
-
-test('a variable has a line to each rule that reads it, which reaches the box of the rule', () => {
-  everyDrawing().forEach(({ modelRules, placed }) => {
-    modelRules.variables.forEach(({ id }) => {
-      const readingRows = modelRules.rows.filter((row) => row.variableIds.includes(id)), line = placed.variableLines.find((candidate) => candidate.variableId === id);
-      line.stretches.slice(-readingRows.length).forEach(([, [x, y]], index) => {
-        const ruleBox = placed.ruleBoxes.get(readingRows[index].id);
-        assert.equal(x, ruleBox.x); assert.ok(y > ruleBox.y && y < ruleBox.y + ruleBox.height);
-      });
-    });
+    placed.ruleLines.flatMap((line) => line.stretches).forEach((stretch) => boxesOf(placed).forEach((box) => assert.ok(!goesThrough(stretch, box))));
   });
 });
 
@@ -145,8 +137,6 @@ test('a rule has a line to everything beside it, and none where there is nothing
     });
   });
 });
-
-test('rules that read no variable start at the left', () => { assert.equal(ruleColumns(PHONE_WIDTH, 0).rules.x, 0); });
 
 // ---- the page ----
 
@@ -177,13 +167,30 @@ test('the count says how many rules nothing covers, and only where a phone does 
 
 test('a rule that nothing covers says so, and no other does', () => {
   const marked = openRules(lendingRules).rules.querySelectorAll('.ru-not-covered');
-  assert.deepEqual(marked.map((box) => box.textContent), ['NoLoanBeforeTheRuleinvariantnot covered', 'LoansKeepTheirDueDayinvariantnot covered', 'EverySyncRunEndssooner or laternot covered']);
+  assert.deepEqual(marked.map((box) => box.querySelector('.vp-heading').textContent), ['NoLoanBeforeTheRuleinvariantnot covered', 'LoansKeepTheirDueDayinvariantnot covered', 'EverySyncRunEndssooner or laternot covered']);
+});
+
+test('the box of a rule names the variables it reads under its name, and no variable has a box', () => {
+  const tab = openRules(lendingRules), box = boxOf(tab, 'invariant:Lending/NoLoanBeforeTheRule');
+  assert.deepEqual(box.querySelectorAll('.ru-read').map((name) => name.textContent), ['lendingRule', 'loans']);
+  assert.equal(tab.rules.querySelectorAll('.vp-variable').length, 0);
+});
+
+test('a test or code is written by its name first, then its file', () => {
+  const box = coverBoxOf(openRules(lendingRules), 'of_two_starts');
+  assert.deepEqual(box.children.map((part) => [part.className, part.textContent]), [['ru-cover-label', 'test'], ['ru-cover-name', 'of_two_starts_one_is_refused'], ['ru-cover-file', 'sync_run.rs']]);
 });
 
 test('a missing reference and a run that breaks the rule look different from a cover', () => {
   const { rules } = openRules(lendingRules);
-  assert.deepEqual(rules.querySelectorAll('.ru-missing').map((box) => box.textContent), ['code · not in this file0005_sync_run.sql::sync_run_one_running', 'test · no such filelending_rule.rs::a_new_rule_leaves_the_due_days']);
+  assert.deepEqual(rules.querySelectorAll('.ru-missing').map((box) => box.textContent), ['code · not in this filesync_run_one_running0005_sync_run.sql', 'test · no such filea_new_rule_leaves_the_due_dayslending_rule.rs']);
   assert.deepEqual(rules.querySelectorAll('.ru-can-be-broken').map((box) => box.textContent), ['TLC · can be brokenEndOldLoansInSteps_nobody_ends_them.cfg', 'TLC · can be brokenSyncInSteps_nothing_fails_it.cfg']);
+});
+
+test('a missing reference is red, a rule that nothing covers orange', () => {
+  const page = fs.readFileSync(new URL('../review-app.html', import.meta.url), 'utf8');
+  assert.match(page, /\.mv \.ru-cover\.ru-missing \{ border-color: var\(--missing-cover\); color: var\(--missing-cover\); \}/);
+  assert.match(page, /\.mv \.ru-box\.ru-not-covered \{ border-color: var\(--removed\); \}/);
 });
 
 test('a rule opens its sheet, and a second tap closes it', () => {
@@ -192,11 +199,20 @@ test('a rule opens its sheet, and a second tap closes it', () => {
   box.onclick(); assert.equal(tab.sheet.hidden, true); assert.ok(!box.classNames.includes('selected'));
 });
 
-test('only the lines of the variable selected stand out', () => {
-  const tab = openRules(lendingRules), selectedLines = () => tab.rules.all('path').filter((line) => line.classNames.includes('selected'));
-  assert.equal(selectedLines().length, 0);
-  boxOf(tab, 'variable:Lending/loans').onclick();
-  assert.equal(selectedLines().length, 1);
+test('the name of a variable opens its sheet, not that of its rule, and the rules that read it stand out', () => {
+  const tab = openRules(lendingRules), standingOut = () => tab.rules.querySelectorAll('.ru-reads-selected').map((box) => box.dataset.element);
+  assert.deepEqual(standingOut(), []);
+  let isStopped = false;
+  boxOf(tab, 'variable:Lending/lendingRule').onclick({ stopPropagation: () => { isStopped = true; } });
+  assert.ok(isStopped); assert.match(tab.sheet.textContent, /lendingRulevariable/);
+  assert.deepEqual(standingOut(), ['invariant:Lending/TypeOk', 'invariant:Lending/NoLoanBeforeTheRule']);
+});
+
+test('a finding about a rule opens the rules of its model with the rule selected', () => {
+  const tab = startModelTab(lendingRules, { width: PHONE_WIDTH, height: BOX_HEIGHT });
+  tab.select('invariant:Lending/NoLoanBeforeTheRule');
+  assert.equal(tab.bar.all('button').find((button) => button.textContent === 'Rules').attributes['aria-pressed'], 'true');
+  assert.ok(boxOf(tab, 'invariant:Lending/NoLoanBeforeTheRule').classNames.includes('selected'));
 });
 
 test('what covers a rule gives its full reference, and leads to the rule', () => {

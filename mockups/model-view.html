@@ -48,6 +48,7 @@
   .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-reach { margin-top: 6px; } .mv-sheet .mv-reach li { padding: 3px 0; }
   .mv-sheet li button.mv-route { display: flex; align-items: center; gap: 9px; text-decoration: none; }
+  .mv-sheet .mv-back { display: block; min-height: 32px; margin: -4px 0 2px; padding: 0 12px 0 0; border: 0; background: none; color: var(--pale); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
 <div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
@@ -73,10 +74,9 @@
   // How much of its root part a variable is, said on its box.
   var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  var SENTENCE_OF_DONE_BY_PROGRAM_ONLY = 'done by the program only';
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId,scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -103,7 +103,7 @@
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
     var isFull = modelMode === ModelMode.Full;
     drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
-    variableHost.hidden = true; variableHost.textContent = '';
+    variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
     if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
   function drawBar() {
@@ -168,7 +168,7 @@
 
   // ---- a variable opened into its parts ------------------------------------------------------
   function openVariable(variable) {
-    clearSelection(); scrollBeforeVariable = window.scrollY;
+    clearSelection(); scrollBeforeVariable = window.scrollY; openedVariable = variable;
     bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
     RV.drawVariableParts(variableHost, variable, nodesById, graph.matches || [], { close: closeVariable, select: toggleSelection });
     window.scrollTo(0, 0);
@@ -187,12 +187,17 @@
   function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   // One state function may make several matches: the one tapped is told by its own id.
   function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
-  function select(id, matchId) { selectedId = id; selectedMatchId = matchId; describeSelected(); markSelected(); }
-  /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
+  // `viewLeft` is what the reader was looking at before a tap in the sheet took them elsewhere; its sheet leads back.
+  function select(id, matchId, viewLeft) { selectedId = id; selectedMatchId = matchId; describeSelected(viewLeft); markSelected(); }
+  /** Shows a variable, a part in the diagram of the variable that holds it, or a rule among the rules: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;
     var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
     if (variable) { shownModel = nodesById[variable.models[0]]; modelMode = ModelMode.ByVariable; show(); }
+    if (Object.values(RuleKind).indexOf(element.kind) >= 0) {
+      if (element.models.indexOf(shownModel.id) < 0) shownModel = nodesById[element.models[0]];
+      modelMode = ModelMode.Rules; show();
+    }
     if (element.kind === NodeKind.Part && variable) openVariable(variable);
     select(id);
     scrollToSelected();
@@ -200,15 +205,26 @@
   function scrollToSelected() { var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' }); }
   /** Shows an actor or a route where it stands in the HTTP contract. */
   function selectInContract(id) {
-    if (modelMode !== ModelMode.Contract) { modelMode = ModelMode.Contract; window.scrollTo(0, 0); show(); }
-    select(id);
+    var viewLeft = null;
+    if (modelMode !== ModelMode.Contract) {
+      viewLeft = { mode: modelMode, elementId: selectedId, matchId: selectedMatchId, openedVariable: openedVariable, scrollY: window.scrollY, scrollBeforeVariable: scrollBeforeVariable };
+      modelMode = ModelMode.Contract; window.scrollTo(0, 0); show();
+    }
+    select(id, undefined, viewLeft);
     scrollToSelected();
+  }
+  function goBackTo(viewLeft) {
+    modelMode = viewLeft.mode; show();
+    if (viewLeft.openedVariable) { openVariable(viewLeft.openedVariable); scrollBeforeVariable = viewLeft.scrollBeforeVariable; }
+    select(viewLeft.elementId, viewLeft.matchId);
+    window.scrollTo(0, viewLeft.scrollY);
   }
 
   // ---- what is said of the element selected -------------------------------------------------
-  function describeSelected() {
+  function describeSelected(viewLeft) {
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
+    if (viewLeft) addElement(sheet, 'button', 'mv-back', 'back').onclick = function () { goBackTo(viewLeft); };
     var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), row = contract && contract.rows.find(function (candidate) { return candidate.id === selectedId; });
     var ruleCover = modelRules && modelRules.rows.flatMap(function (ruleRow) { return ruleRow.ruleCovers; }).find(function (candidate) { return candidate.id === selectedId; });
     if (actor) describeActor(actor); else if (row) describeRoute(row); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
@@ -260,11 +276,11 @@
     describeTlaPlace(element);
   }
   /**
-   * Who does an action, and the routes an element is reached by, or that only the program does it. What is not served
-   * says nothing: most elements are not.
+   * Who does an action, and the routes an element is reached by. What is not served says nothing: most elements are
+   * not; and that only the program does an action is what its actors already say.
    */
   function describeWhoAndOverHttp(element) {
-    var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.element.id === element.id; });
+    var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.route && candidate.element.id === element.id; });
     if (!actors.length && !rows.length) return;
     var list = addElement(sheet, 'ul', 'mv-reach');
     actors.forEach(function (actor) {
@@ -274,7 +290,6 @@
       if (actor.name !== actor.kind) addElement(line, 'small', '', ', ' + actor.kind);
     });
     rows.forEach(function (row) {
-      if (!row.route) { addElement(list, 'li', '', SENTENCE_OF_DONE_BY_PROGRAM_ONLY); return; }
       var line = addElement(list, 'li'), button = addElement(line, 'button', 'mv-route');
       addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.id); };
       if (row.sharedRouteText) addElement(line, 'div', 'mv-missing', row.sharedRouteText);

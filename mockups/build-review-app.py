@@ -23,17 +23,17 @@
 - lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
 - http-contract.html  the HTTP contract of a model: who acts, the routes and what each comes from (which rows
                       there are: http-contract-rows.js; where they stand: http-contract-layout.js);
-- model-rules.html    the rules of a model: the variables each reads and what covers it (which rows there are:
-                      model-rules-rows.js; where they stand: model-rules-layout.js);
+- model-rules.html    the rules of a model: each with the variables it reads and what covers it (which rows there
+                      are: model-rules-rows.js; where they stand: model-rules-layout.js);
 - http-route.js       a route as the HTTP contract and the sheet of an element both write it;
-- lines-through-lanes.js  the boxes on the left of these last two and their lines to the next column;
+- lines-through-lanes.js  the actors of the HTTP contract and their lines to the next column;
 - boxes-and-lines.js  the boxes of these last two, measured and put in their places, and their lines;
 - part-box.js         the box of a variable or a part, in all four of these;
 - cover.js            how far an element of the model is verified;
 - missing-code.js     the code or the test that the model names and that is not there;
 - model-link-kind.js  the links from an action or a rule to the variables;
 - what-holds-a-guard.js  what holds the guards of an action, and whether an assumption is enforced;
-- state-findings.js   which findings are left out while the Model tab shows the state only;
+- state-findings.js   which findings are left out, being about what the Model tab does not draw;
 - pan-and-zoom.js     moving over the map and over the whole state;
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 

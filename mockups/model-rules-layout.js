@@ -1,34 +1,29 @@
-// Where everything stands in the drawing of the rules of a model: the variables they read on the left, the rules in
-// the middle, and what covers each rule on the right, one under the other beside it. What the rows are:
-// model-rules-rows.js. The lines from the variables: lines-through-lanes.js.
+// Where everything stands in the drawing of the rules of a model: the rules on the left, and what covers each rule on
+// the right, one under the other beside it. What the rows are: model-rules-rows.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
-//   ruleColumns(frameWidth, variableCount) -> { variables, rules, covers: { x, width }, drawingWidth, isNarrow }   before the boxes are measured
-//     drawingWidth    more than the frame on a phone, where the frame then moves sideways over the drawing
-//   placeModelRules(modelRules, columns, heights) -> { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines }
-//     heights         { variables, rules, covers }: Map(id -> height of its box)
+//   ruleColumns(frameWidth) -> { rules, covers: { x, width }, drawingWidth, isNarrow }   before the boxes are measured
+//     drawingWidth    more than the frame only where both columns at their smallest do not fit in it: the frame then
+//                     moves sideways over the drawing
+//   placeModelRules(modelRules, columns, heights) -> { height, ruleBoxes, coverBoxes, ruleLines }
+//     heights         { rules, covers }: Map(id -> height of its box)
 //     the boxes       Map(the same id -> { x, y, width, height })
-//     variableLines   [{ variableId, stretches: [[from, to]] }], a point is [x, y]; no two stretches lie on each other
-//     ruleLines       [{ ruleId, stretches }], for each rule with something beside it
-import { widthOfLanes, placeStartBoxes, linesThroughLanes } from './lines-through-lanes.js';
-
+//     ruleLines       [{ ruleId, stretches: [[from, to]] }], a point is [x, y]; for each rule with something beside it
 const NARROW_WIDTH = 620, SPACE_BEFORE_COVERS = { narrow: 18, wide: 44 };
 // The smallest hold a long word, such as `Configuration`, on one line.
-const SMALLEST_WIDTHS = { variables: 104, rules: 112, covers: 124 }, LARGEST_WIDTHS = { variables: 190, rules: 300, covers: 420 };
-const SHARES_OF_ROOM_LEFT = { variables: 0.2, rules: 0.35, covers: 0.45 };
+const SMALLEST_WIDTHS = { rules: 112, covers: 124 }, LARGEST_WIDTHS = { rules: 300, covers: 420 };
+const SHARES_OF_ROOM_LEFT = { rules: 0.45, covers: 0.55 };
 const FIRST_Y = 2, COVER_GAP = 6, ROW_GAP = 16, RULE_KIND_GAP = 34;
 
 const middleOf = (box) => box.y + box.height / 2;
 
-function ruleColumns(frameWidth, variableCount) {
-  const isNarrow = frameWidth < NARROW_WIDTH, beforeCovers = isNarrow ? SPACE_BEFORE_COVERS.narrow : SPACE_BEFORE_COVERS.wide, beforeRules = widthOfLanes(variableCount);
-  const smallestVariables = variableCount ? SMALLEST_WIDTHS.variables : 0;
-  const roomLeft = Math.max(0, frameWidth - beforeRules - beforeCovers - smallestVariables - SMALLEST_WIDTHS.rules - SMALLEST_WIDTHS.covers);
+function ruleColumns(frameWidth) {
+  const isNarrow = frameWidth < NARROW_WIDTH, beforeCovers = isNarrow ? SPACE_BEFORE_COVERS.narrow : SPACE_BEFORE_COVERS.wide;
+  const roomLeft = Math.max(0, frameWidth - beforeCovers - SMALLEST_WIDTHS.rules - SMALLEST_WIDTHS.covers);
   const widthOf = (column) => Math.floor(Math.min(SMALLEST_WIDTHS[column] + roomLeft * SHARES_OF_ROOM_LEFT[column], LARGEST_WIDTHS[column]));
-  const variables = { x: 0, width: variableCount ? widthOf('variables') : 0 };
-  const rules = { x: variables.width + beforeRules, width: widthOf('rules') };
-  const covers = { x: rules.x + rules.width + beforeCovers, width: widthOf('covers') };
-  return { variables, rules, covers, drawingWidth: covers.x + covers.width, isNarrow };
+  const rules = { x: 0, width: widthOf('rules') };
+  const covers = { x: rules.width + beforeCovers, width: widthOf('covers') };
+  return { rules, covers, drawingWidth: covers.x + covers.width, isNarrow };
 }
 
 /** Each rule level with the middle of what covers it, from the top down. */
@@ -58,13 +53,9 @@ function lineToCovers(row, ruleBox, coverBoxes) {
   return { ruleId: row.id, stretches: [[[ruleRight, leavingY], [partingX, leavingY]], ...upright, ...arrivals.map((arrival) => [[partingX, arrival[1]], arrival])] };
 }
 
-function placeModelRules({ variables, rows }, columns, heights) {
-  const { ruleBoxes, coverBoxes, height: heightOfRows } = placeRows(rows, columns, heights);
-  const lineEnds = rows.map((row) => ({ box: ruleBoxes.get(row.id), startIds: row.variableIds }));
-  const variableBoxes = placeStartBoxes(variables.map(({ id }) => id), lineEnds, columns.variables, heights.variables, FIRST_Y);
-  const variableLines = linesThroughLanes(variableBoxes, lineEnds, columns.variables).map(({ startId, stretches }) => ({ variableId: startId, stretches }));
+function placeModelRules({ rows }, columns, heights) {
+  const { ruleBoxes, coverBoxes, height } = placeRows(rows, columns, heights);
   const ruleLines = rows.filter((row) => row.ruleCovers.length).map((row) => lineToCovers(row, ruleBoxes.get(row.id), coverBoxes));
-  const height = Math.max(heightOfRows, ...[...variableBoxes.values()].map((box) => box.y + box.height + FIRST_Y));
-  return { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines };
+  return { height, ruleBoxes, coverBoxes, ruleLines };
 }
 export { ruleColumns, placeModelRules };

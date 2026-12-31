@@ -25,7 +25,9 @@
 <script>
 // The HTTP contract of the model in one drawing: who acts, the routes, and the element each route comes from. What is
 // drawn is worked out by http-contract-rows.js, where it stands by http-contract-layout.js for the width there is. A
-// line of the program is dashed: it does the action itself, without a route. A tap on a box selects what it is about.
+// line of the program is dashed: it does the action itself, without a route. Where a person or a service calls the
+// route of an action that the program does too, the box of the action says so in place of that line. A tap on a box
+// selects what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
@@ -57,7 +59,9 @@
     }
     function drawElement(row) {
       var box = addPartBox(drawing, Object.assign({}, row.element, { cover: null }), 'hc-box' + (row.element.kind === ContractElementKind.Variable ? ' vp-variable' : ''), actions.select);
-      addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      var heading = box.querySelector('.vp-heading');
+      addElement(heading, 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      if (row.isAlsoDoneByProgram) addElement(heading, 'span', 'hc-kind hc-also-program', 'also ' + ActorKind.Program);
       elementBoxes.set(row.id, box);
     }
 

@@ -77,14 +77,14 @@ test('an action says who does it and its route', () => {
   assert.match(sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours').sheet.textContent, /The librarian sets the hours\.librarian, personPUT\/api\/opening-hours/);
 });
 
-test('an action that only the program does says so in place of a route', () => {
-  assert.deepEqual(overHttp(readingRoom, 'action:ReadingRoom/ForgetLateLoans'), ['clock, program', 'done by the program only']);
+test('an action that only the program does says who, and no more', () => {
+  assert.deepEqual(overHttp(readingRoom, 'action:ReadingRoom/ForgetLateLoans'), ['clock, program']);
 });
 
 test('an actor named after its kind is said once', () => {
   const graph = { ...readingRoom, actors: readingRoom.actors.map((actor) => (actor.name === 'clock' ? { ...actor, name: 'program' } : actor)) };
   graph.nodes = graph.nodes.map((node) => (node.actors ? { ...node, actors: node.actors.map((name) => (name === 'clock' ? 'program' : name)) } : node));
-  assert.deepEqual(overHttp(graph, 'action:ReadingRoom/ForgetLateLoans'), ['program', 'done by the program only']);
+  assert.deepEqual(overHttp(graph, 'action:ReadingRoom/ForgetLateLoans'), ['program']);
 });
 
 test('a served variable says its own route, not those of the actions at the same address', () => {
@@ -109,8 +109,39 @@ test('the sheets of a graph without a contract are unchanged', () => {
   assert.match(tab.sheet.textContent, /The librarian sets the hours\.(?!librarian)/);
 });
 
+const pressedMode = (tab) => tab.bar.all('button').find((button) => button.attributes['aria-pressed'] === 'true').textContent;
+const backOf = (tab) => tab.sheet.querySelector('.mv-back');
+/** A tap on the first actor or route that the sheet names. */
+const tapFirstOfSheet = (tab) => tab.sheet.querySelector('.mv-reach').all('button')[0].onclick();
+
+test('the sheet reached in the contract leads back to the mode and the element left', () => {
+  const tab = startModelTab(toolShed);
+  press(tab.bar, 'Rules');
+  tab.rules.querySelectorAll('.ru-read').find((name) => name.textContent === 'shedRule').onclick({ stopPropagation: () => {} });
+  tapFirstOfSheet(tab);
+  assert.equal(pressedMode(tab), 'Contract'); assert.equal(backOf(tab).textContent, 'back');
+  backOf(tab).onclick();
+  assert.equal(pressedMode(tab), 'Rules'); assert.match(tab.sheet.textContent, /^×shedRulevariable/); assert.equal(backOf(tab), null);
+});
+
+test('back returns to an action by variable, one level only', () => {
+  const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
+  tapFirstOfSheet(tab);
+  backOf(tab).onclick();
+  assert.equal(pressedMode(tab), 'By variable'); assert.match(tab.sheet.textContent, /^×ChangeHoursaction/); assert.equal(backOf(tab), null);
+});
+
+test('the way back is gone once something else is selected, and none is offered within the contract', () => {
+  const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
+  tapFirstOfSheet(tab);
+  press(tab.sheet, 'ChangeHours');
+  assert.equal(backOf(tab), null);
+  tapFirstOfSheet(tab);
+  assert.equal(pressedMode(tab), 'Contract'); assert.equal(backOf(tab), null);
+});
+
 test('a tap on an actor or on a route of a sheet shows it in the contract', () => {
-  [['librarian, person', /^×librarianperson/], ['PUT/api/opening-hours', /^×PUT \/api\/opening-hoursroute/]].forEach(([lineText, saidOfIt]) => {
+  [['librarian, person', /^×backlibrarianperson/], ['PUT/api/opening-hours', /^×backPUT \/api\/opening-hoursroute/]].forEach(([lineText, saidOfIt]) => {
     const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
     tab.sheet.querySelector('.mv-reach').children.find((line) => line.textContent === lineText).all('button')[0].onclick();
     assert.match(tab.sheet.textContent, saidOfIt);

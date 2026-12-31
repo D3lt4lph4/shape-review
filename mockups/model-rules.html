@@ -1,7 +1,9 @@
 <title>The rules of a model</title>
 <style>
   .ru-count { margin: 0 0 10px; color: var(--muted); }
-  /* On a phone the drawing is wider than the page, and moves sideways in its frame. */
+  /* Orange says that nothing covers a rule; red, that a cover names a test or code that is not there. */
+  .mv { --missing-cover: #ff5a67; }
+  /* Where the two columns do not fit, the drawing moves sideways in its frame. */
   .ru-frame { overflow-x: auto; }
   .ru-drawing { position: relative; }
   .ru-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -9,22 +11,29 @@
   .ru-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; } .ru-box .vp-name { line-height: 18px; }
   .ru-kind { font: 400 11px/14px var(--mono); color: var(--muted); }
   .mv .ru-box.ru-not-covered { border-color: var(--removed); } .ru-not-covered-mark { font-size: 11px; line-height: 15px; color: var(--removed); }
+  .ru-reads { display: flex; flex-wrap: wrap; column-gap: 9px; padding: 0 9px 3px; }
+  .mv .ru-read { min-width: 0; min-height: 24px; padding: 0; border: 0; background: none; text-align: left; font: 11px/15px var(--mono); color: var(--pale); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .mv .ru-read.selected { color: var(--text); font-weight: 600; }
+  .mv .ru-box.ru-reads-selected { box-shadow: 0 0 0 2.5px var(--text); }
   .mv .ru-cover { position: absolute; min-height: 40px; padding: 4px 9px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); text-align: left; color: var(--text); }
   .mv .ru-cover.selected { box-shadow: inset 0 0 0 2px var(--text); }
   .ru-cover-label { display: block; font: 600 11px/15px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--pale); }
-  /* The whole of it is in the sheet: three lines tell one test from another. */
-  .ru-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font: 12px/16px var(--mono); overflow-wrap: anywhere; }
+  /* The whole of it is in the sheet: three lines tell one test from another. The name and the file are cut apart, so
+     that a long file never takes the lines of the name. */
+  .ru-cover-name, .ru-cover-file { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+  .ru-cover-name { font: 12px/16px var(--mono); }
+  .ru-cover-file { font: 10.5px/14px var(--mono); color: var(--muted); }
   /* A run that breaks the rule is no cover: it shows that the check can fail. */
   .mv .ru-cover.ru-can-be-broken { border-style: dashed; background: none; color: var(--muted); } .ru-can-be-broken .ru-cover-label { font-weight: 400; color: var(--muted); }
-  .mv .ru-cover.ru-missing { border-color: var(--removed); } .ru-missing .ru-cover-label { color: var(--removed); }
-  .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
+  .mv .ru-cover.ru-missing { border-color: var(--missing-cover); color: var(--missing-cover); } .ru-missing .ru-cover-label, .ru-missing .ru-cover-file { color: var(--missing-cover); }
+  .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .ru-reads { padding: 0 5px 3px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .mv .ru-narrow .ru-cover { padding: 4px 6px; } .ru-narrow .ru-cover-name { font-size: 11.5px; line-height: 15px; }
-  .ru-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .ru-line.selected { stroke: var(--text); stroke-width: 2.4; }
+  .ru-line { fill: none; stroke: var(--pale); stroke-width: 1.4; }
 </style>
 <script>
-// The rules of one model in one drawing: the variables each rule reads, the rule, and what covers it. What is drawn is
-// worked out by model-rules-rows.js, where it stands by model-rules-layout.js for the width there is. A tap on a box
-// selects what it is about; the lines of a variable selected stand out.
+// The rules of one model in one drawing: each rule with the variables it reads, and what covers it. What is drawn is
+// worked out by model-rules-rows.js, where it stands by model-rules-layout.js for the width there is. A tap on a box or
+// on the name of a variable selects what it is about; the rules that read the variable selected stand out.
 // RV.drawModelRules(host, modelRules, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [RuleKind.Invariant]: 'invariant', [RuleKind.Eventually]: 'sooner or later' };
@@ -39,14 +48,23 @@
   window.RV.drawModelRules = function (host, modelRules, actions) {
     addCount(host, modelRules.rows);
     var frame = addElement(host, 'div', 'ru-frame'), drawing = addElement(frame, 'div', 'ru-drawing'), svg = addSvgElement(drawing, 'svg');
-    var variableBoxes = new Map(), ruleBoxes = new Map(), coverBoxes = new Map(), linesOfVariables = new Map(), drawnFrameWidth = 0, selectedId = null;
+    var ruleBoxes = new Map(), coverBoxes = new Map(), drawnFrameWidth = 0;
 
-    function drawVariable(variable) { variableBoxes.set(variable.id, addPartBox(drawing, Object.assign({}, variable, { cover: null }), 'ru-box vp-variable', actions.select)); }
+    function drawReadVariables(box, readVariables) {
+      if (!readVariables.length) return;
+      var names = addElement(box, 'div', 'ru-reads');
+      readVariables.forEach(function (variable) {
+        var name = addElement(names, 'button', 'ru-read'); name.dataset.element = variable.id; addName(name, variable.name);
+        // The box around it selects its rule.
+        name.onclick = function (event) { event.stopPropagation(); actions.select(variable.id); };
+      });
+    }
     function drawRule(row) {
       // How far it is verified is what the boxes beside it say.
       var box = addPartBox(drawing, Object.assign({}, row.rule, { cover: null }), 'ru-box' + (row.isNotCovered ? ' ru-not-covered' : ''), actions.select), heading = box.querySelector('.vp-heading');
       addElement(heading, 'span', 'ru-kind', KIND_ON_BOX[row.rule.kind]);
       if (row.isNotCovered) addElement(heading, 'span', 'ru-not-covered-mark', 'not covered');
+      drawReadVariables(box, row.readVariables);
       ruleBoxes.set(row.id, box);
     }
     function drawCover(ruleCover) {
@@ -55,28 +73,31 @@
       if (ruleCover.missingText) box.classList.add('ru-missing');
       addElement(box, 'span', 'ru-cover-label', [RULE_COVER_LABELS[ruleCover.kind], ruleCover.missingText].filter(Boolean).join(' · '));
       addWordsThatWrap(addElement(box, 'span', 'ru-cover-name'), ruleCover.name.split(/(?<=_|::)/));
+      if (ruleCover.fileName) addWordsThatWrap(addElement(box, 'span', 'ru-cover-file'), ruleCover.fileName.split(/(?<=_)/));
       coverBoxes.set(ruleCover.id, box);
     }
 
     function place() {
       drawnFrameWidth = frame.clientWidth;
-      var columns = ruleColumns(drawnFrameWidth, modelRules.variables.length);
+      var columns = ruleColumns(drawnFrameWidth);
       drawing.classList.toggle('ru-narrow', columns.isNarrow); drawing.style.width = columns.drawingWidth + 'px';
-      setWidths(variableBoxes, columns.variables.width); setWidths(ruleBoxes, columns.rules.width); setWidths(coverBoxes, columns.covers.width);
-      var placed = placeModelRules(modelRules, columns, { variables: heightsOf(variableBoxes), rules: heightsOf(ruleBoxes), covers: heightsOf(coverBoxes) });
+      setWidths(ruleBoxes, columns.rules.width); setWidths(coverBoxes, columns.covers.width);
+      var placed = placeModelRules(modelRules, columns, { rules: heightsOf(ruleBoxes), covers: heightsOf(coverBoxes) });
       drawing.style.height = placed.height + 'px';
-      setPlaces(variableBoxes, placed.variableBoxes); setPlaces(ruleBoxes, placed.ruleBoxes); setPlaces(coverBoxes, placed.coverBoxes);
+      setPlaces(ruleBoxes, placed.ruleBoxes); setPlaces(coverBoxes, placed.coverBoxes);
       drawLines(placed, columns.drawingWidth);
     }
     function drawLines(placed, drawingWidth) {
-      svg.textContent = ''; linesOfVariables.clear();
+      svg.textContent = '';
       svg.setAttribute('width', drawingWidth); svg.setAttribute('height', placed.height);
       placed.ruleLines.forEach(function (ruleLine) { addLine(svg, 'ru-line', ruleLine.stretches); });
-      placed.variableLines.forEach(function (variableLine) { linesOfVariables.set(variableLine.variableId, addLine(svg, 'ru-line', variableLine.stretches)); });
     }
-    function markLines() { linesOfVariables.forEach(function (line, variableId) { line.classList.toggle('selected', variableId === selectedId); }); }
+    function markReadingRules(variableId) {
+      modelRules.rows.forEach(function (row) {
+        ruleBoxes.get(row.id).classList.toggle('ru-reads-selected', row.readVariables.some(function (variable) { return variable.id === variableId; }));
+      });
+    }
 
-    modelRules.variables.forEach(drawVariable);
     modelRules.rows.forEach(function (row) { drawRule(row); row.ruleCovers.forEach(drawCover); });
     return {
       /** Draws again when the width there is has changed. */
@@ -85,10 +106,9 @@
         place();
         // The height it now has may have brought a scroll bar, which takes some of the width.
         if (frame.clientWidth !== drawnFrameWidth) place();
-        markLines();
       },
-      /** Marks the lines of the variable selected; the boxes are marked with those of the other modes. */
-      showSelected: function (id) { selectedId = id; markLines(); },
+      /** Marks the rules that read the variable selected; what is selected is marked with that of the other modes. */
+      showSelected: function (id) { markReadingRules(id); },
     };
   };
 })();

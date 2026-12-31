@@ -30,23 +30,29 @@ function actorsOf(actors, element) {
 /**
  * The contract as it is drawn, or null for a graph without one:
  *   { actors: [{ id, name, kind, sentence, place }],
- *     rows: [{ id, route, resource, element, actorIds, sharedRouteText }], faults }
+ *     rows: [{ id, route, resource, element, actorIds, isAlsoDoneByProgram, sharedRouteText }], faults }
  * `route` and `resource` are null in the row of an action that only the program does, `sharedRouteText` is null unless
  * another element gives the same route. `element` is the node; its actors that are not declared are left out.
+ * `actorIds` are those a line leads from. Where a person or a service does an action, the program does not call its
+ * route: it has no line, and `isAlsoDoneByProgram` says that it does the action too.
  */
 function httpContractRows(graph) {
   var contract = graph.httpContract; if (!contract) return null;
   var nodesById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
   var actors = (graph.actors || []).map(function (actor) { return Object.assign({ id: 'actor:' + actor.name }, actor); });
   var sharedRouteWarnings = (contract.warnings || []).filter(function (warning) { return warning.kind === ContractWarningKind.SharedRoute; });
-  function actorIdsOf(element) { return actorsOf(actors, element).map(function (actor) { return actor.id; }); }
+  function whoIsDrawnDoing(element) {
+    var actorsOfElement = actorsOf(actors, element), callers = actorsOfElement.filter(function (actor) { return actor.kind !== ActorKind.Program; });
+    var isAlsoDoneByProgram = callers.length > 0 && callers.length < actorsOfElement.length;
+    return { actorIds: (isAlsoDoneByProgram ? callers : actorsOfElement).map(function (actor) { return actor.id; }), isAlsoDoneByProgram: isAlsoDoneByProgram };
+  }
   function rowOfRoute(route) {
     var element = nodesById.get(route.element), warning = sharedRouteWarnings.find(function (candidate) { return candidate.elements.indexOf(route.element) >= 0; });
-    return { id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, actorIds: actorIdsOf(element), sharedRouteText: warning ? warning.text : null };
+    return Object.assign({ id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, sharedRouteText: warning ? warning.text : null }, whoIsDrawnDoing(element));
   }
   function rowWithoutRoute(elementWithoutRoute) {
     var element = nodesById.get(elementWithoutRoute.element);
-    return { id: 'without route:' + element.id, route: null, resource: null, element: element, actorIds: actorIdsOf(element), sharedRouteText: null };
+    return Object.assign({ id: 'without route:' + element.id, route: null, resource: null, element: element, sharedRouteText: null }, whoIsDrawnDoing(element));
   }
   var doneByProgramOnly = (contract.elementsWithoutRoute || []).filter(function (elementWithoutRoute) { return elementWithoutRoute.reason === ReasonWithoutRoute.DoneByProgramOnly; });
   return { actors: actors, rows: routesByResource(contract.routes).map(rowOfRoute).concat(doneByProgramOnly.map(rowWithoutRoute)), faults: contract.faults || [] };

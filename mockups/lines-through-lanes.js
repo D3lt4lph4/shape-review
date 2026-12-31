@@ -1,6 +1,6 @@
 // The boxes on the left of a drawing and their lines to the boxes of the next column: the actors of the HTTP contract
-// (http-contract-layout.js) and the variables that the rules read (model-rules-layout.js). The lines of one box leave
-// it together, and go up and down in a lane of its own between the two columns.
+// (http-contract-layout.js). The lines of one box leave it together, and go up and down in a lane of its own between
+// the two columns.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
 //   lineEnds     [{ box, startIds }], from the top down: a box that lines lead to, and the ids of those they come from

@@ -436,6 +436,7 @@
   .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-reach { margin-top: 6px; } .mv-sheet .mv-reach li { padding: 3px 0; }
   .mv-sheet li button.mv-route { display: flex; align-items: center; gap: 9px; text-decoration: none; }
+  .mv-sheet .mv-back { display: block; min-height: 32px; margin: -4px 0 2px; padding: 0 12px 0 0; border: 0; background: none; color: var(--pale); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
   .vp { --arm: 32px; --arm-height: 30px; --stroke: 1.4px solid var(--pale); position: relative; padding-top: 2px; overflow-x: auto; }
   /* The lines between two fields run in the margin of the page and in what the boxes leave beside it. */
@@ -512,7 +513,9 @@
   .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
   .hc-faults p { margin: 0; font-weight: 600; color: var(--removed); } .hc-faults ul { margin: 0; padding: 0; list-style: none; } .hc-faults li { padding-top: 6px; overflow-wrap: anywhere; } .hc-faults small { font: 11.5px var(--mono); color: var(--muted); }
   .ru-count { margin: 0 0 10px; color: var(--muted); }
-  /* On a phone the drawing is wider than the page, and moves sideways in its frame. */
+  /* Orange says that nothing covers a rule; red, that a cover names a test or code that is not there. */
+  .mv { --missing-cover: #ff5a67; }
+  /* Where the two columns do not fit, the drawing moves sideways in its frame. */
   .ru-frame { overflow-x: auto; }
   .ru-drawing { position: relative; }
   .ru-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -520,17 +523,24 @@
   .ru-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; } .ru-box .vp-name { line-height: 18px; }
   .ru-kind { font: 400 11px/14px var(--mono); color: var(--muted); }
   .mv .ru-box.ru-not-covered { border-color: var(--removed); } .ru-not-covered-mark { font-size: 11px; line-height: 15px; color: var(--removed); }
+  .ru-reads { display: flex; flex-wrap: wrap; column-gap: 9px; padding: 0 9px 3px; }
+  .mv .ru-read { min-width: 0; min-height: 24px; padding: 0; border: 0; background: none; text-align: left; font: 11px/15px var(--mono); color: var(--pale); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .mv .ru-read.selected { color: var(--text); font-weight: 600; }
+  .mv .ru-box.ru-reads-selected { box-shadow: 0 0 0 2.5px var(--text); }
   .mv .ru-cover { position: absolute; min-height: 40px; padding: 4px 9px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); text-align: left; color: var(--text); }
   .mv .ru-cover.selected { box-shadow: inset 0 0 0 2px var(--text); }
   .ru-cover-label { display: block; font: 600 11px/15px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--pale); }
-  /* The whole of it is in the sheet: three lines tell one test from another. */
-  .ru-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font: 12px/16px var(--mono); overflow-wrap: anywhere; }
+  /* The whole of it is in the sheet: three lines tell one test from another. The name and the file are cut apart, so
+     that a long file never takes the lines of the name. */
+  .ru-cover-name, .ru-cover-file { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+  .ru-cover-name { font: 12px/16px var(--mono); }
+  .ru-cover-file { font: 10.5px/14px var(--mono); color: var(--muted); }
   /* A run that breaks the rule is no cover: it shows that the check can fail. */
   .mv .ru-cover.ru-can-be-broken { border-style: dashed; background: none; color: var(--muted); } .ru-can-be-broken .ru-cover-label { font-weight: 400; color: var(--muted); }
-  .mv .ru-cover.ru-missing { border-color: var(--removed); } .ru-missing .ru-cover-label { color: var(--removed); }
-  .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
+  .mv .ru-cover.ru-missing { border-color: var(--missing-cover); color: var(--missing-cover); } .ru-missing .ru-cover-label, .ru-missing .ru-cover-file { color: var(--missing-cover); }
+  .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .ru-reads { padding: 0 5px 3px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .mv .ru-narrow .ru-cover { padding: 4px 6px; } .ru-narrow .ru-cover-name { font-size: 11.5px; line-height: 15px; }
-  .ru-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .ru-line.selected { stroke: var(--text); stroke-width: 2.4; }
+  .ru-line { fill: none; stroke: var(--pale); stroke-width: 1.4; }
   #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
@@ -818,21 +828,22 @@ function elementsLinkedToVariable(graph, variableId, elementKind, linkKind) {
   var fromIds = new Set(graph.links.filter(function (link) { return link.kind === linkKind && link.to === variableId; }).map(function (link) { return link.from; }));
   return graph.nodes.filter(function (node) { return node.kind === elementKind && fromIds.has(node.id); });
 }
-// The findings shown while the Model tab draws the state alone (variables and parts): those of the model that are
-// about actions, state functions and invariants are left out here, in the page; the graph keeps them all.
-// What holds the guards of the actions is shown: the sheet of an action says it.
+// The findings that the page shows: those of the model that are about what the Model tab does not draw, its actions and
+// state functions, are left out here, in the page; the graph keeps them all. Shown are those of the state (variables
+// and parts), of the rules (invariants, and what must happen sooner or later), and of what holds the guards of the
+// actions, which the sheet of an action says.
 // The page has this code put in by build-review-app.py; node --test imports it.
 
-var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing', InvariantWithoutTest: 'invariantWithoutTest' });
+var ModelFindingKind = Object.freeze({ Unclassified: 'modelUnclassified', CodeMissing: 'modelCodeMissing' });
 var STATE_NODE_KINDS = Object.freeze(['variable', 'part']);
-/** What the reader could not classify that can only be an action, a state function or an invariant. */
-var FAULT_KINDS_OUTSIDE_STATE = Object.freeze(['undefinedInvariant', 'unfollowedNext', 'changeOutsideNext', 'constantWithoutKind']);
+/** What the reader could not classify that can only be an action, a state function or an invariant that is not there. */
+var FAULT_KINDS_NOT_DRAWN = Object.freeze(['undefinedInvariant', 'unfollowedNext', 'changeOutsideNext', 'constantWithoutKind']);
 
 function counted(count, one, several) { return count + ' ' + (count === 1 ? one : several); }
 
 function unclassifiedInState(finding, graph) {
   if (!graph.modelFaults) return finding;
-  var faults = graph.modelFaults.filter(function (fault) { return FAULT_KINDS_OUTSIDE_STATE.indexOf(fault.kind) < 0; });
+  var faults = graph.modelFaults.filter(function (fault) { return FAULT_KINDS_NOT_DRAWN.indexOf(fault.kind) < 0; });
   if (!faults.length) return null;
   return Object.assign({}, finding, {
     text: 'The TLA+ model holds ' + counted(faults.length, 'thing', 'things') + ' that could not be classified.',
@@ -847,6 +858,7 @@ function whatIsMissing(codeReference) {
 /** The code and the tests that a node names for what the tab tells of it. */
 function shownReferences(node) {
   if (STATE_NODE_KINDS.indexOf(node.kind) >= 0) return node.code || [];
+  if (Object.values(RuleKind).indexOf(node.kind) >= 0) return (node.code || []).concat(node.statedBy || []);
   if (node.kind === 'assumption') return (node.code || []).concat(node.testedBy || []);
   if (node.kind === 'action') return guardsOf(node).flatMap(function (guard) { return (guard.code || []).concat(guard.testedBy || []); });
   return [];
@@ -863,10 +875,9 @@ function codeMissingInState(finding, graph) {
   return Object.assign({}, finding, { text: 'The model names code that does not exist (' + counted(evidence.length, 'reference', 'references') + ').', element: evidence[0].element, evidence: evidence });
 }
 
-/** The findings of a graph without what they say of actions, state functions and invariants. */
+/** The findings of a graph without what they say of what the Model tab does not draw. */
 function findingsOfState(graph) {
   return graph.findings.map(function (finding) {
-    if (finding.kind === ModelFindingKind.InvariantWithoutTest) return null;
     if (finding.kind === ModelFindingKind.Unclassified) return unclassifiedInState(finding, graph);
     if (finding.kind === ModelFindingKind.CodeMissing) return codeMissingInState(finding, graph);
     return finding;
@@ -1792,8 +1803,8 @@ return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes
 })();
 var { widthOfLanes, placeStartBoxes, linesThroughLanes } = (function () {
 // The boxes on the left of a drawing and their lines to the boxes of the next column: the actors of the HTTP contract
-// (http-contract-layout.js) and the variables that the rules read (model-rules-layout.js). The lines of one box leave
-// it together, and go up and down in a lane of its own between the two columns.
+// (http-contract-layout.js). The lines of one box leave it together, and go up and down in a lane of its own between
+// the two columns.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
 //   lineEnds     [{ box, startIds }], from the top down: a box that lines lead to, and the ids of those they come from
@@ -1893,23 +1904,29 @@ function actorsOf(actors, element) {
 /**
  * The contract as it is drawn, or null for a graph without one:
  *   { actors: [{ id, name, kind, sentence, place }],
- *     rows: [{ id, route, resource, element, actorIds, sharedRouteText }], faults }
+ *     rows: [{ id, route, resource, element, actorIds, isAlsoDoneByProgram, sharedRouteText }], faults }
  * `route` and `resource` are null in the row of an action that only the program does, `sharedRouteText` is null unless
  * another element gives the same route. `element` is the node; its actors that are not declared are left out.
+ * `actorIds` are those a line leads from. Where a person or a service does an action, the program does not call its
+ * route: it has no line, and `isAlsoDoneByProgram` says that it does the action too.
  */
 function httpContractRows(graph) {
   var contract = graph.httpContract; if (!contract) return null;
   var nodesById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
   var actors = (graph.actors || []).map(function (actor) { return Object.assign({ id: 'actor:' + actor.name }, actor); });
   var sharedRouteWarnings = (contract.warnings || []).filter(function (warning) { return warning.kind === ContractWarningKind.SharedRoute; });
-  function actorIdsOf(element) { return actorsOf(actors, element).map(function (actor) { return actor.id; }); }
+  function whoIsDrawnDoing(element) {
+    var actorsOfElement = actorsOf(actors, element), callers = actorsOfElement.filter(function (actor) { return actor.kind !== ActorKind.Program; });
+    var isAlsoDoneByProgram = callers.length > 0 && callers.length < actorsOfElement.length;
+    return { actorIds: (isAlsoDoneByProgram ? callers : actorsOfElement).map(function (actor) { return actor.id; }), isAlsoDoneByProgram: isAlsoDoneByProgram };
+  }
   function rowOfRoute(route) {
     var element = nodesById.get(route.element), warning = sharedRouteWarnings.find(function (candidate) { return candidate.elements.indexOf(route.element) >= 0; });
-    return { id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, actorIds: actorIdsOf(element), sharedRouteText: warning ? warning.text : null };
+    return Object.assign({ id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, sharedRouteText: warning ? warning.text : null }, whoIsDrawnDoing(element));
   }
   function rowWithoutRoute(elementWithoutRoute) {
     var element = nodesById.get(elementWithoutRoute.element);
-    return { id: 'without route:' + element.id, route: null, resource: null, element: element, actorIds: actorIdsOf(element), sharedRouteText: null };
+    return Object.assign({ id: 'without route:' + element.id, route: null, resource: null, element: element, sharedRouteText: null }, whoIsDrawnDoing(element));
   }
   var doneByProgramOnly = (contract.elementsWithoutRoute || []).filter(function (elementWithoutRoute) { return elementWithoutRoute.reason === ReasonWithoutRoute.DoneByProgramOnly; });
   return { actors: actors, rows: routesByResource(contract.routes).map(rowOfRoute).concat(doneByProgramOnly.map(rowWithoutRoute)), faults: contract.faults || [] };
@@ -2000,17 +2017,23 @@ var RULE_COVER_LABELS = Object.freeze({
   [RuleCoverKind.Test]: 'test', [RuleCoverKind.Code]: 'code'
 });
 
-/** The file and the item in it, without the folders: what a small box has room for. */
-function withoutFolders(reference) { return reference.replace(/^[^:]*\//, ''); }
+/** A file without its folders: what a small box has room for. */
+function withoutFolders(path) { return path.replace(/^.*\//, ''); }
+
+/** A reference `file::name` as a box writes it: the name first, then the file; a reference to a whole file is its name. */
+function nameAndFileOf(reference) {
+  var pathAndNames = reference.split('::'), fileName = withoutFolders(pathAndNames[0]), nameInFile = pathAndNames.slice(1).join('::');
+  return nameInFile ? { name: nameInFile, fileName: fileName } : { name: fileName, fileName: null };
+}
 
 function ruleCoversOf(rule) {
-  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), runPath: runPath, codeReference: null, missingText: null }; }; }
+  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), fileName: null, runPath: runPath, codeReference: null, missingText: null }; }; }
   function coverOfReference(kind) {
-    return function (codeReference) { return { kind: kind, name: withoutFolders(codeReference.reference), runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }; };
+    return function (codeReference) { return Object.assign({ kind: kind, runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }, nameAndFileOf(codeReference.reference)); };
   }
   // The graph does not say which run checks an invariant; it names the runs of what must happen sooner or later.
   var isCheckedInEveryState = rule.kind === RuleKind.Invariant && rule.cover === Cover.Checked;
-  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', runPath: null, codeReference: null, missingText: null }] : [];
+  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', fileName: null, runPath: null, codeReference: null, missingText: null }] : [];
   return stateChecks.concat(
     (rule.keptByRuns || []).map(coverOfRun(RuleCoverKind.KeptByRun)), (rule.brokenByRuns || []).map(coverOfRun(RuleCoverKind.BrokenByRun)),
     (rule.statedBy || []).map(coverOfReference(RuleCoverKind.Test)), (rule.code || []).map(coverOfReference(RuleCoverKind.Code))
@@ -2021,54 +2044,52 @@ function doesCover(ruleCover) { return ruleCover.kind !== RuleCoverKind.BrokenBy
 
 /**
  * The rules of a model as they are drawn, the invariants first, or null for a model without a rule:
- *   { variables, rows: [{ id, rule, variableIds, ruleCovers, isNotCovered }] }
- * `ruleCovers` is [{ id, kind, rule, name, runPath, codeReference, missingText }]: `runPath` is null but for a run,
- * `codeReference` but for a test or code. A rule that several models share is one of each. A removed rule needs no cover.
+ *   { rows: [{ id, rule, readVariables, ruleCovers, isNotCovered }] }
+ * `readVariables` are the nodes of the variables the rule reads, in the order of the graph. `ruleCovers` is
+ * [{ id, kind, rule, name, fileName, runPath, codeReference, missingText }]: `runPath` is null but for a run,
+ * `codeReference` but for a test or code, and `fileName` but where `name` is what a file holds. A rule that several
+ * models share is one of each. A removed rule needs no cover.
  */
 function modelRulesRows(graph, model) {
   function rowOf(rule) {
     var isRemoved = rule.status === RuleStatus.Removed, ruleCovers = ruleCoversOf(rule);
     var readLinks = graph.links.filter(function (link) { return link.kind === ModelLinkKind.Reads && link.from === rule.id && (isRemoved || link.status !== RuleStatus.Removed); });
-    return { id: rule.id, rule: rule, variableIds: readLinks.map(function (link) { return link.to; }), ruleCovers: ruleCovers, isNotCovered: !isRemoved && !ruleCovers.some(doesCover) };
+    var readVariableIds = new Set(readLinks.map(function (link) { return link.to; }));
+    var readVariables = graph.nodes.filter(function (node) { return readVariableIds.has(node.id); });
+    return { id: rule.id, rule: rule, readVariables: readVariables, ruleCovers: ruleCovers, isNotCovered: !isRemoved && !ruleCovers.some(doesCover) };
   }
   var rows = Object.values(RuleKind).flatMap(function (ruleKind) {
     return graph.nodes.filter(function (node) { return node.kind === ruleKind && node.models.indexOf(model.id) >= 0; }).map(rowOf);
   });
-  if (!rows.length) return null;
-  var readVariableIds = new Set(rows.flatMap(function (row) { return row.variableIds; }));
-  return { variables: graph.nodes.filter(function (node) { return readVariableIds.has(node.id); }), rows: rows };
+  return rows.length ? { rows: rows } : null;
 }
 var { ruleColumns, placeModelRules } = (function () {
-// Where everything stands in the drawing of the rules of a model: the variables they read on the left, the rules in
-// the middle, and what covers each rule on the right, one under the other beside it. What the rows are:
-// model-rules-rows.js. The lines from the variables: lines-through-lanes.js.
+// Where everything stands in the drawing of the rules of a model: the rules on the left, and what covers each rule on
+// the right, one under the other beside it. What the rows are: model-rules-rows.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
-//   ruleColumns(frameWidth, variableCount) -> { variables, rules, covers: { x, width }, drawingWidth, isNarrow }   before the boxes are measured
-//     drawingWidth    more than the frame on a phone, where the frame then moves sideways over the drawing
-//   placeModelRules(modelRules, columns, heights) -> { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines }
-//     heights         { variables, rules, covers }: Map(id -> height of its box)
+//   ruleColumns(frameWidth) -> { rules, covers: { x, width }, drawingWidth, isNarrow }   before the boxes are measured
+//     drawingWidth    more than the frame only where both columns at their smallest do not fit in it: the frame then
+//                     moves sideways over the drawing
+//   placeModelRules(modelRules, columns, heights) -> { height, ruleBoxes, coverBoxes, ruleLines }
+//     heights         { rules, covers }: Map(id -> height of its box)
 //     the boxes       Map(the same id -> { x, y, width, height })
-//     variableLines   [{ variableId, stretches: [[from, to]] }], a point is [x, y]; no two stretches lie on each other
-//     ruleLines       [{ ruleId, stretches }], for each rule with something beside it
-
+//     ruleLines       [{ ruleId, stretches: [[from, to]] }], a point is [x, y]; for each rule with something beside it
 const NARROW_WIDTH = 620, SPACE_BEFORE_COVERS = { narrow: 18, wide: 44 };
 // The smallest hold a long word, such as `Configuration`, on one line.
-const SMALLEST_WIDTHS = { variables: 104, rules: 112, covers: 124 }, LARGEST_WIDTHS = { variables: 190, rules: 300, covers: 420 };
-const SHARES_OF_ROOM_LEFT = { variables: 0.2, rules: 0.35, covers: 0.45 };
+const SMALLEST_WIDTHS = { rules: 112, covers: 124 }, LARGEST_WIDTHS = { rules: 300, covers: 420 };
+const SHARES_OF_ROOM_LEFT = { rules: 0.45, covers: 0.55 };
 const FIRST_Y = 2, COVER_GAP = 6, ROW_GAP = 16, RULE_KIND_GAP = 34;
 
 const middleOf = (box) => box.y + box.height / 2;
 
-function ruleColumns(frameWidth, variableCount) {
-  const isNarrow = frameWidth < NARROW_WIDTH, beforeCovers = isNarrow ? SPACE_BEFORE_COVERS.narrow : SPACE_BEFORE_COVERS.wide, beforeRules = widthOfLanes(variableCount);
-  const smallestVariables = variableCount ? SMALLEST_WIDTHS.variables : 0;
-  const roomLeft = Math.max(0, frameWidth - beforeRules - beforeCovers - smallestVariables - SMALLEST_WIDTHS.rules - SMALLEST_WIDTHS.covers);
+function ruleColumns(frameWidth) {
+  const isNarrow = frameWidth < NARROW_WIDTH, beforeCovers = isNarrow ? SPACE_BEFORE_COVERS.narrow : SPACE_BEFORE_COVERS.wide;
+  const roomLeft = Math.max(0, frameWidth - beforeCovers - SMALLEST_WIDTHS.rules - SMALLEST_WIDTHS.covers);
   const widthOf = (column) => Math.floor(Math.min(SMALLEST_WIDTHS[column] + roomLeft * SHARES_OF_ROOM_LEFT[column], LARGEST_WIDTHS[column]));
-  const variables = { x: 0, width: variableCount ? widthOf('variables') : 0 };
-  const rules = { x: variables.width + beforeRules, width: widthOf('rules') };
-  const covers = { x: rules.x + rules.width + beforeCovers, width: widthOf('covers') };
-  return { variables, rules, covers, drawingWidth: covers.x + covers.width, isNarrow };
+  const rules = { x: 0, width: widthOf('rules') };
+  const covers = { x: rules.width + beforeCovers, width: widthOf('covers') };
+  return { rules, covers, drawingWidth: covers.x + covers.width, isNarrow };
 }
 
 /** Each rule level with the middle of what covers it, from the top down. */
@@ -2098,14 +2119,10 @@ function lineToCovers(row, ruleBox, coverBoxes) {
   return { ruleId: row.id, stretches: [[[ruleRight, leavingY], [partingX, leavingY]], ...upright, ...arrivals.map((arrival) => [[partingX, arrival[1]], arrival])] };
 }
 
-function placeModelRules({ variables, rows }, columns, heights) {
-  const { ruleBoxes, coverBoxes, height: heightOfRows } = placeRows(rows, columns, heights);
-  const lineEnds = rows.map((row) => ({ box: ruleBoxes.get(row.id), startIds: row.variableIds }));
-  const variableBoxes = placeStartBoxes(variables.map(({ id }) => id), lineEnds, columns.variables, heights.variables, FIRST_Y);
-  const variableLines = linesThroughLanes(variableBoxes, lineEnds, columns.variables).map(({ startId, stretches }) => ({ variableId: startId, stretches }));
+function placeModelRules({ rows }, columns, heights) {
+  const { ruleBoxes, coverBoxes, height } = placeRows(rows, columns, heights);
   const ruleLines = rows.filter((row) => row.ruleCovers.length).map((row) => lineToCovers(row, ruleBoxes.get(row.id), coverBoxes));
-  const height = Math.max(heightOfRows, ...[...variableBoxes.values()].map((box) => box.y + box.height + FIRST_Y));
-  return { height, variableBoxes, ruleBoxes, coverBoxes, variableLines, ruleLines };
+  return { height, ruleBoxes, coverBoxes, ruleLines };
 }
 return { ruleColumns, placeModelRules };
 })();
@@ -2130,10 +2147,9 @@ return { ruleColumns, placeModelRules };
   // How much of its root part a variable is, said on its box.
   var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  var SENTENCE_OF_DONE_BY_PROGRAM_ONLY = 'done by the program only';
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId,scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -2160,7 +2176,7 @@ return { ruleColumns, placeModelRules };
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
     var isFull = modelMode === ModelMode.Full;
     drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
-    variableHost.hidden = true; variableHost.textContent = '';
+    variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
     if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
   function drawBar() {
@@ -2225,7 +2241,7 @@ return { ruleColumns, placeModelRules };
 
   // ---- a variable opened into its parts ------------------------------------------------------
   function openVariable(variable) {
-    clearSelection(); scrollBeforeVariable = window.scrollY;
+    clearSelection(); scrollBeforeVariable = window.scrollY; openedVariable = variable;
     bar.hidden = true; variablesHost.hidden = true; variableHost.hidden = false;
     RV.drawVariableParts(variableHost, variable, nodesById, graph.matches || [], { close: closeVariable, select: toggleSelection });
     window.scrollTo(0, 0);
@@ -2244,12 +2260,17 @@ return { ruleColumns, placeModelRules };
   function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   // One state function may make several matches: the one tapped is told by its own id.
   function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
-  function select(id, matchId) { selectedId = id; selectedMatchId = matchId; describeSelected(); markSelected(); }
-  /** Shows a variable, or a part in the diagram of the variable that holds it: where a finding leads. */
+  // `viewLeft` is what the reader was looking at before a tap in the sheet took them elsewhere; its sheet leads back.
+  function select(id, matchId, viewLeft) { selectedId = id; selectedMatchId = matchId; describeSelected(viewLeft); markSelected(); }
+  /** Shows a variable, a part in the diagram of the variable that holds it, or a rule among the rules: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;
     var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
     if (variable) { shownModel = nodesById[variable.models[0]]; modelMode = ModelMode.ByVariable; show(); }
+    if (Object.values(RuleKind).indexOf(element.kind) >= 0) {
+      if (element.models.indexOf(shownModel.id) < 0) shownModel = nodesById[element.models[0]];
+      modelMode = ModelMode.Rules; show();
+    }
     if (element.kind === NodeKind.Part && variable) openVariable(variable);
     select(id);
     scrollToSelected();
@@ -2257,15 +2278,26 @@ return { ruleColumns, placeModelRules };
   function scrollToSelected() { var box = pane.querySelector('.selected'); if (box) box.scrollIntoView({ block: 'center' }); }
   /** Shows an actor or a route where it stands in the HTTP contract. */
   function selectInContract(id) {
-    if (modelMode !== ModelMode.Contract) { modelMode = ModelMode.Contract; window.scrollTo(0, 0); show(); }
-    select(id);
+    var viewLeft = null;
+    if (modelMode !== ModelMode.Contract) {
+      viewLeft = { mode: modelMode, elementId: selectedId, matchId: selectedMatchId, openedVariable: openedVariable, scrollY: window.scrollY, scrollBeforeVariable: scrollBeforeVariable };
+      modelMode = ModelMode.Contract; window.scrollTo(0, 0); show();
+    }
+    select(id, undefined, viewLeft);
     scrollToSelected();
+  }
+  function goBackTo(viewLeft) {
+    modelMode = viewLeft.mode; show();
+    if (viewLeft.openedVariable) { openVariable(viewLeft.openedVariable); scrollBeforeVariable = viewLeft.scrollBeforeVariable; }
+    select(viewLeft.elementId, viewLeft.matchId);
+    window.scrollTo(0, viewLeft.scrollY);
   }
 
   // ---- what is said of the element selected -------------------------------------------------
-  function describeSelected() {
+  function describeSelected(viewLeft) {
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
+    if (viewLeft) addElement(sheet, 'button', 'mv-back', 'back').onclick = function () { goBackTo(viewLeft); };
     var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), row = contract && contract.rows.find(function (candidate) { return candidate.id === selectedId; });
     var ruleCover = modelRules && modelRules.rows.flatMap(function (ruleRow) { return ruleRow.ruleCovers; }).find(function (candidate) { return candidate.id === selectedId; });
     if (actor) describeActor(actor); else if (row) describeRoute(row); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
@@ -2317,11 +2349,11 @@ return { ruleColumns, placeModelRules };
     describeTlaPlace(element);
   }
   /**
-   * Who does an action, and the routes an element is reached by, or that only the program does it. What is not served
-   * says nothing: most elements are not.
+   * Who does an action, and the routes an element is reached by. What is not served says nothing: most elements are
+   * not; and that only the program does an action is what its actors already say.
    */
   function describeWhoAndOverHttp(element) {
-    var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.element.id === element.id; });
+    var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.route && candidate.element.id === element.id; });
     if (!actors.length && !rows.length) return;
     var list = addElement(sheet, 'ul', 'mv-reach');
     actors.forEach(function (actor) {
@@ -2331,7 +2363,6 @@ return { ruleColumns, placeModelRules };
       if (actor.name !== actor.kind) addElement(line, 'small', '', ', ' + actor.kind);
     });
     rows.forEach(function (row) {
-      if (!row.route) { addElement(list, 'li', '', SENTENCE_OF_DONE_BY_PROGRAM_ONLY); return; }
       var line = addElement(list, 'li'), button = addElement(line, 'button', 'mv-route');
       addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.id); };
       if (row.sharedRouteText) addElement(line, 'div', 'mv-missing', row.sharedRouteText);
@@ -2695,7 +2726,9 @@ return { ruleColumns, placeModelRules };
 })();
 // The HTTP contract of the model in one drawing: who acts, the routes, and the element each route comes from. What is
 // drawn is worked out by http-contract-rows.js, where it stands by http-contract-layout.js for the width there is. A
-// line of the program is dashed: it does the action itself, without a route. A tap on a box selects what it is about.
+// line of the program is dashed: it does the action itself, without a route. Where a person or a service calls the
+// route of an action that the program does too, the box of the action says so in place of that line. A tap on a box
+// selects what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
@@ -2727,7 +2760,9 @@ return { ruleColumns, placeModelRules };
     }
     function drawElement(row) {
       var box = addPartBox(drawing, Object.assign({}, row.element, { cover: null }), 'hc-box' + (row.element.kind === ContractElementKind.Variable ? ' vp-variable' : ''), actions.select);
-      addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      var heading = box.querySelector('.vp-heading');
+      addElement(heading, 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      if (row.isAlsoDoneByProgram) addElement(heading, 'span', 'hc-kind hc-also-program', 'also ' + ActorKind.Program);
       elementBoxes.set(row.id, box);
     }
 
@@ -2776,9 +2811,9 @@ return { ruleColumns, placeModelRules };
     };
   };
 })();
-// The rules of one model in one drawing: the variables each rule reads, the rule, and what covers it. What is drawn is
-// worked out by model-rules-rows.js, where it stands by model-rules-layout.js for the width there is. A tap on a box
-// selects what it is about; the lines of a variable selected stand out.
+// The rules of one model in one drawing: each rule with the variables it reads, and what covers it. What is drawn is
+// worked out by model-rules-rows.js, where it stands by model-rules-layout.js for the width there is. A tap on a box or
+// on the name of a variable selects what it is about; the rules that read the variable selected stand out.
 // RV.drawModelRules(host, modelRules, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [RuleKind.Invariant]: 'invariant', [RuleKind.Eventually]: 'sooner or later' };
@@ -2793,14 +2828,23 @@ return { ruleColumns, placeModelRules };
   window.RV.drawModelRules = function (host, modelRules, actions) {
     addCount(host, modelRules.rows);
     var frame = addElement(host, 'div', 'ru-frame'), drawing = addElement(frame, 'div', 'ru-drawing'), svg = addSvgElement(drawing, 'svg');
-    var variableBoxes = new Map(), ruleBoxes = new Map(), coverBoxes = new Map(), linesOfVariables = new Map(), drawnFrameWidth = 0, selectedId = null;
+    var ruleBoxes = new Map(), coverBoxes = new Map(), drawnFrameWidth = 0;
 
-    function drawVariable(variable) { variableBoxes.set(variable.id, addPartBox(drawing, Object.assign({}, variable, { cover: null }), 'ru-box vp-variable', actions.select)); }
+    function drawReadVariables(box, readVariables) {
+      if (!readVariables.length) return;
+      var names = addElement(box, 'div', 'ru-reads');
+      readVariables.forEach(function (variable) {
+        var name = addElement(names, 'button', 'ru-read'); name.dataset.element = variable.id; addName(name, variable.name);
+        // The box around it selects its rule.
+        name.onclick = function (event) { event.stopPropagation(); actions.select(variable.id); };
+      });
+    }
     function drawRule(row) {
       // How far it is verified is what the boxes beside it say.
       var box = addPartBox(drawing, Object.assign({}, row.rule, { cover: null }), 'ru-box' + (row.isNotCovered ? ' ru-not-covered' : ''), actions.select), heading = box.querySelector('.vp-heading');
       addElement(heading, 'span', 'ru-kind', KIND_ON_BOX[row.rule.kind]);
       if (row.isNotCovered) addElement(heading, 'span', 'ru-not-covered-mark', 'not covered');
+      drawReadVariables(box, row.readVariables);
       ruleBoxes.set(row.id, box);
     }
     function drawCover(ruleCover) {
@@ -2809,28 +2853,31 @@ return { ruleColumns, placeModelRules };
       if (ruleCover.missingText) box.classList.add('ru-missing');
       addElement(box, 'span', 'ru-cover-label', [RULE_COVER_LABELS[ruleCover.kind], ruleCover.missingText].filter(Boolean).join(' · '));
       addWordsThatWrap(addElement(box, 'span', 'ru-cover-name'), ruleCover.name.split(/(?<=_|::)/));
+      if (ruleCover.fileName) addWordsThatWrap(addElement(box, 'span', 'ru-cover-file'), ruleCover.fileName.split(/(?<=_)/));
       coverBoxes.set(ruleCover.id, box);
     }
 
     function place() {
       drawnFrameWidth = frame.clientWidth;
-      var columns = ruleColumns(drawnFrameWidth, modelRules.variables.length);
+      var columns = ruleColumns(drawnFrameWidth);
       drawing.classList.toggle('ru-narrow', columns.isNarrow); drawing.style.width = columns.drawingWidth + 'px';
-      setWidths(variableBoxes, columns.variables.width); setWidths(ruleBoxes, columns.rules.width); setWidths(coverBoxes, columns.covers.width);
-      var placed = placeModelRules(modelRules, columns, { variables: heightsOf(variableBoxes), rules: heightsOf(ruleBoxes), covers: heightsOf(coverBoxes) });
+      setWidths(ruleBoxes, columns.rules.width); setWidths(coverBoxes, columns.covers.width);
+      var placed = placeModelRules(modelRules, columns, { rules: heightsOf(ruleBoxes), covers: heightsOf(coverBoxes) });
       drawing.style.height = placed.height + 'px';
-      setPlaces(variableBoxes, placed.variableBoxes); setPlaces(ruleBoxes, placed.ruleBoxes); setPlaces(coverBoxes, placed.coverBoxes);
+      setPlaces(ruleBoxes, placed.ruleBoxes); setPlaces(coverBoxes, placed.coverBoxes);
       drawLines(placed, columns.drawingWidth);
     }
     function drawLines(placed, drawingWidth) {
-      svg.textContent = ''; linesOfVariables.clear();
+      svg.textContent = '';
       svg.setAttribute('width', drawingWidth); svg.setAttribute('height', placed.height);
       placed.ruleLines.forEach(function (ruleLine) { addLine(svg, 'ru-line', ruleLine.stretches); });
-      placed.variableLines.forEach(function (variableLine) { linesOfVariables.set(variableLine.variableId, addLine(svg, 'ru-line', variableLine.stretches)); });
     }
-    function markLines() { linesOfVariables.forEach(function (line, variableId) { line.classList.toggle('selected', variableId === selectedId); }); }
+    function markReadingRules(variableId) {
+      modelRules.rows.forEach(function (row) {
+        ruleBoxes.get(row.id).classList.toggle('ru-reads-selected', row.readVariables.some(function (variable) { return variable.id === variableId; }));
+      });
+    }
 
-    modelRules.variables.forEach(drawVariable);
     modelRules.rows.forEach(function (row) { drawRule(row); row.ruleCovers.forEach(drawCover); });
     return {
       /** Draws again when the width there is has changed. */
@@ -2839,10 +2886,9 @@ return { ruleColumns, placeModelRules };
         place();
         // The height it now has may have brought a scroll bar, which takes some of the width.
         if (frame.clientWidth !== drawnFrameWidth) place();
-        markLines();
       },
-      /** Marks the lines of the variable selected; the boxes are marked with those of the other modes. */
-      showSelected: function (id) { selectedId = id; markLines(); },
+      /** Marks the rules that read the variable selected; what is selected is marked with that of the other modes. */
+      showSelected: function (id) { markReadingRules(id); },
     };
   };
 })();
