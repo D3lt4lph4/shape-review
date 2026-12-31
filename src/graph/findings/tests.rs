@@ -98,6 +98,7 @@ fn graph(nodes: Vec<Node>, links: Vec<Link>) -> Graph {
         projects: vec![],
         model_refusal: None,
         actors: vec![],
+        http_contract: None,
         model_faults: vec![],
         matches: vec![],
         unfollowed_comparisons: vec![],

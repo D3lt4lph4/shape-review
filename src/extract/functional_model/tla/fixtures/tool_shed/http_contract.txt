@@ -1,0 +1,17 @@
+GET  /api/shed-rule        variable shedRule
+PUT  /api/shed-rule        action ChangeLongestLoan
+PUT  /api/shed-rule        action CloseShed
+GET  /api/tool-count       variable toolCount
+GET  /api/tool-count       computed ToolCount
+POST /api/tool-loans       action LendTool
+POST /api/tool-loans       action RenewLoan
+POST /api/tool-loans       action TakeToolBack
+GET  /api/tool-loans/{id}  variable toolLoans
+
+no route
+  action ForgetWornTool: of the program only
+
+warnings
+  PUT /api/shed-rule: action ChangeLongestLoan and action CloseShed give the same route; the convention cannot tell them apart yet
+  GET /api/tool-count: variable toolCount and computed ToolCount give the same route; the convention cannot tell them apart yet
+  POST /api/tool-loans: action LendTool, action RenewLoan and action TakeToolBack give the same route; the convention cannot tell them apart yet

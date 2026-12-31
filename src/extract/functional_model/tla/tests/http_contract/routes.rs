@@ -3,22 +3,11 @@
 use super::{
     actors_of_reading_room, http_contract_of, http_contract_with, reading_room, routes_from,
 };
-use crate::extract::functional_model::element_kind::ElementKind;
-use crate::extract::functional_model::tla::http_contract::{
-    ContractElement, ElementWithoutRoute, HttpContract, HttpMethod, HttpRoute, ReasonWithoutRoute,
-};
 use crate::extract::functional_model::tla::tests::{model_of, UNEXTENDED};
+use crate::model::{ElementWithoutRoute, HttpContract, HttpMethod, HttpRoute, ReasonWithoutRoute};
 
 fn room() -> HttpContract {
     http_contract_of(&reading_room(), &actors_of_reading_room())
-}
-
-fn element(id: &str, name: &str, kind: ElementKind) -> ContractElement {
-    ContractElement {
-        id: id.to_string(),
-        name: name.to_string(),
-        kind,
-    }
 }
 
 #[test]
@@ -53,11 +42,7 @@ fn a_served_variable_of_one_aggregate_is_read_at_its_name() {
     let expected: HttpRoute = HttpRoute {
         method: HttpMethod::Get,
         address: "/api/opening-hours".to_string(),
-        element: element(
-            "variable:ReadingRoom/openingHours",
-            "openingHours",
-            ElementKind::Variable,
-        ),
+        element_id: "variable:ReadingRoom/openingHours".to_string(),
     };
     assert!(http_contract.routes.contains(&expected));
 }
@@ -139,19 +124,11 @@ fn what_nobody_asks_for_has_no_route_and_says_why() {
         room().elements_without_route,
         [
             ElementWithoutRoute {
-                element: element(
-                    "stateFunction:ReadingRoom/HasHours",
-                    "HasHours",
-                    ElementKind::StateFunction,
-                ),
+                element_id: "stateFunction:ReadingRoom/HasHours".to_string(),
                 reason: ReasonWithoutRoute::NotServed,
             },
             ElementWithoutRoute {
-                element: element(
-                    "action:ReadingRoom/ForgetLateLoans",
-                    "ForgetLateLoans",
-                    ElementKind::Action,
-                ),
+                element_id: "action:ReadingRoom/ForgetLateLoans".to_string(),
                 reason: ReasonWithoutRoute::DoneByProgramOnly,
             },
         ]
@@ -166,7 +143,7 @@ fn a_variable_that_is_not_served_is_not_read_and_not_told() {
     assert!(http_contract
         .elements_without_route
         .iter()
-        .all(|without_route: &ElementWithoutRoute| without_route.element.id != id));
+        .all(|without_route: &ElementWithoutRoute| without_route.element_id != id));
 }
 
 #[test]

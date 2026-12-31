@@ -5,9 +5,7 @@ use super::{
     actors_of_reading_room, http_contract_of, http_contract_with, reading_room, routes_from,
     written_faults,
 };
-use crate::extract::functional_model::tla::http_contract::{
-    HttpContract, HttpContractFaultKind, HttpMethod,
-};
+use crate::model::{HttpContract, HttpContractFaultKind, HttpMethod};
 
 const SHAPE_OF_BOOK_LOANS: &str = "bookLoans \\subseteq BookLoan\n";
 /// The line of the variable `bookLoans`.

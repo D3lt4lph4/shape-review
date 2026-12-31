@@ -1,10 +1,9 @@
 //! The marks that say who does an action or what is served, in the modules that belong to no model:
 //! nothing follows from them. Those in the modules of steps are faults of the model already.
 
-use super::http_contract_fault::{HttpContractFault, HttpContractFaultKind};
 use crate::extract::functional_model::tla::mark::{Mark, MarkKind};
 use crate::extract::functional_model::tla::module_set::{Heading, ModuleSet, StatementId};
-use crate::model::TlaPlace;
+use crate::model::{HttpContractFault, HttpContractFaultKind, TlaPlace};
 
 pub fn marks_outside_models(module_set: &ModuleSet) -> Vec<HttpContractFault> {
     module_set

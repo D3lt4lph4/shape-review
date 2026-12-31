@@ -1,11 +1,12 @@
 //! The faults of the models that leave open who does an action or what is served: no HTTP contract
 //! follows from a model that has one. The others say nothing of the routes.
 
-use super::http_contract_fault::{HttpContractFault, HttpContractFaultKind};
 use crate::extract::functional_model::tla::mark::MarkKind;
 use crate::extract::functional_model::tla::module::Module;
 use crate::extract::functional_model::tla::module_set::ModuleSet;
-use crate::model::{ModelFault, ModelFaultKind, TlaPlace};
+use crate::model::{
+    HttpContractFault, HttpContractFaultKind, ModelFault, ModelFaultKind, TlaPlace,
+};
 
 pub fn faults_of_model(
     module_set: &ModuleSet,

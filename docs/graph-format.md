@@ -1,4 +1,4 @@
-# Graph file format (version 14)
+# Graph file format (version 15)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 14,
+  "version": 15,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -45,6 +45,8 @@ Version 12 adds the kind of node `eventually`, which version 11 wrote as an `inv
 Version 13 adds `actors` on actions and `served` on variables and state functions, and the kind `actionWithoutActor` of `modelFaults`.
 
 Version 14 adds `actors` on the graph: the actors, which the model now declares itself. The `actors` of an action are the names of declared actors, no longer `owner` and `program`. It also adds the kinds `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence` and `noActorsModule` of `modelFaults`.
+
+Version 15 adds `httpContract` on the graph: the routes that follow from the TLA+ model (see "The HTTP contract"). Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -408,6 +410,51 @@ An action looks at the state and changes it in one instant; a program looks, and
 - `oneStepReason` is why the action needs no steps (`@one_step`).
 
 An action with neither `inSteps` nor `oneStepReason` is not reported: whether its condition reads a variable, and so needs one of them, is for the check script of the conventions.
+
+### The HTTP contract
+
+```json
+"httpContract": {
+  "routes": [
+    { "method": "GET", "address": "/api/shed-rule", "element": "variable:ToolShed/shedRule" },
+    { "method": "PUT", "address": "/api/shed-rule", "element": "action:ToolShed/ChangeLongestLoan" },
+    { "method": "PUT", "address": "/api/shed-rule", "element": "action:ToolShed/CloseShed" } ],
+  "elementsWithoutRoute": [ { "element": "action:ToolShed/ForgetWornTool", "reason": "doneByProgramOnly" } ],
+  "faults": [ { "kind": "actionWithoutActor", "text": "LendTool has no @actor saying who does it", "place": { "file": "model/tla/ToolShed.tla", "line": 46 } } ],
+  "warnings": [ { "kind": "sharedRoute", "text": "PUT /api/shed-rule: action ChangeLongestLoan and action CloseShed give the same route; the convention cannot tell them apart yet", "elements": [ "action:ToolShed/ChangeLongestLoan", "action:ToolShed/CloseShed" ] } ] }
+```
+
+`httpContract` stands on the graph, beside `nodes`, and is absent without a TLA+ model. No route is written in a model: each follows from what the model serves (`@served`) and from who does its actions (`@actor`). An `element` is the id of a node, which has the name and the rest; the node does not repeat its routes. In a comparison of two commits the contract is that of the head, and its routes have no status.
+
+`routes` are in the order of their addresses, then of their methods. In an address, a name is in lower case with a hyphen between its words, and `{id}` stands for the id of one member of a collection:
+
+| `method` | `address` | the element |
+|---|---|---|
+| `GET` | `/api/<name>` | a served variable that is one aggregate, or a served state function |
+| `GET` | `/api/<name>/{id}` | a served variable that is a collection |
+| `POST` | `/api/<variable>` | an action of a person or a service on a collection |
+| `PUT` | `/api/<variable>` | an action of a person or a service on a variable that is one aggregate |
+
+`elementsWithoutRoute` are the actions and the state functions that nobody reaches over HTTP, in the order of the files. A variable that is not served is not told. The `reason` is `notServed` (a state function without `@served`) or `doneByProgramOnly` (an action whose actors are all of the kind `program`).
+
+`faults` prevent the contract: with one, the routes are only those that could still be told. They are in the order of their places.
+
+| `kind` | what it reports |
+|---|---|
+| `actionWithoutActor` | an action without `@actor`, even where the model names no actor at all |
+| `markOutsideModels` | `@served` or `@actor` on something that is in no model |
+| `variableWithoutAggregate` | a variable that is neither one aggregate nor a collection of aggregates of one kind |
+| `actionNotOnOneVariable` | an action of a person or a service that changes no variable, or several |
+| `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence`, `noActorsModule` | the same fault of `modelFaults` |
+| `unknownMark`, `misplacedMark` | the same fault of `modelFaults`, when the mark is `@served`, `@actor`, `@person`, `@service` or `@program` |
+
+`warnings` do not prevent it. They are in the order of the routes, and `elements` are the ids of the elements each is about.
+
+| `kind` | what it reports |
+|---|---|
+| `sharedRoute` | two elements or more that give one method at one address |
+
+`elementsWithoutRoute`, `faults` and `warnings` are each absent when there is none.
 
 On an `eventually`, `keptByRuns` are the `.cfg` files that list it and are expected to pass, and `brokenByRuns` those marked `@expected_to_fail`, which show that it can be broken. An `assumption` with a `code` is enforced by it; the others are taken on trust.
 

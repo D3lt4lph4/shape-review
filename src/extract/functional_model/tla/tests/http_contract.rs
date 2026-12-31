@@ -1,15 +1,15 @@
-//! The HTTP contract that follows from a model, on a reading room (`fixtures/reading_room/`) and on
-//! the lending library that the Python tool reads too (`fixtures/lending_library/`).
+//! The HTTP contract that follows from a model, on a reading room (`fixtures/reading_room/`), on the
+//! lending library that the Python tool reads too (`fixtures/lending_library/`) and on a tool shed
+//! whose elements share routes (`fixtures/tool_shed/`).
 
 mod aggregates;
 mod agreement_with_python_tool;
 mod faults;
 mod routes;
+mod warnings;
 
 use super::model_of;
-use crate::extract::functional_model::tla::http_contract::{
-    HttpContract, HttpContractFault, HttpMethod, HttpRoute,
-};
+use crate::model::{HttpContract, HttpContractFault, HttpMethod, HttpRoute};
 
 /// The room, with the line endings the tests write, however git checked it out.
 fn reading_room() -> String {
@@ -55,7 +55,7 @@ fn routes_from<'c>(
     http_contract
         .routes
         .iter()
-        .filter(|route: &&HttpRoute| route.element.id == element_id)
+        .filter(|route: &&HttpRoute| route.element_id == element_id)
         .map(|route: &HttpRoute| (route.method, route.address.as_str()))
         .collect()
 }

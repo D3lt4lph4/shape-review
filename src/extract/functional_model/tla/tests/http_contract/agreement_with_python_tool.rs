@@ -1,13 +1,13 @@
 //! The contract is the one that `tools/model-file/http_contract.py` of the project code-maintainability
 //! prints. `fixtures/lending_library/` is the model of the starter of that project, and its
-//! `http_contract.txt` what the tool printed for it.
+//! `http_contract.txt` what the tool printed for it. `fixtures/tool_shed/` has the warnings; its
+//! `http_contract.txt` is written by hand, in the form both must have.
 
-use crate::extract::functional_model::element_kind::ElementKind;
-use crate::extract::functional_model::tla::http_contract::{
-    ElementWithoutRoute, HttpContract, HttpMethod, HttpRoute, ReasonWithoutRoute,
-};
-use crate::extract::functional_model::tla::tests::model_of;
+use crate::extract::functional_model::tla::tests::{model_of, node};
 use crate::extract::functional_model::FunctionalModel;
+use crate::model::{
+    ElementWithoutRoute, HttpContract, HttpContractWarning, HttpRoute, Node, ReasonWithoutRoute,
+};
 
 /// The modules of the lending library, in the order git gives them.
 const LENDING_LIBRARY_FILES: [(&str, &str); 13] = [
@@ -78,25 +78,28 @@ const LENDING_LIBRARY_RUNS: [(&str, &str); 3] = [
         include_str!("../../fixtures/lending_library/runs/LendingLibrary_every_action.cfg"),
     ),
 ];
-const PRINTED_BY_PYTHON_TOOL: &str =
+const CONTRACT_OF_LENDING_LIBRARY: &str =
     include_str!("../../fixtures/lending_library/http_contract.txt");
 
-fn printed_method(method: HttpMethod) -> &'static str {
-    match method {
-        HttpMethod::Get => "GET",
-        HttpMethod::Post => "POST",
-        HttpMethod::Put => "PUT",
-    }
-}
+const TOOL_SHED_FILES: [(&str, &str); 2] = [
+    (
+        "ToolShed.tla",
+        include_str!("../../fixtures/tool_shed/ToolShed.tla"),
+    ),
+    (
+        "actors/Actors.tla",
+        include_str!("../../fixtures/tool_shed/actors/Actors.tla"),
+    ),
+];
+const CONTRACT_OF_TOOL_SHED: &str = include_str!("../../fixtures/tool_shed/http_contract.txt");
 
-fn printed_kind(kind: ElementKind) -> &'static str {
-    match kind {
-        ElementKind::Variable => "variable",
-        ElementKind::Action => "action",
-        ElementKind::StateFunction => "computed",
-        ElementKind::Part | ElementKind::Invariant | ElementKind::Eventually => {
-            panic!("the contract names no element of the kind {kind:?}")
-        }
+/// The kind and the name of an element, which its node has.
+fn printed_element(model: &FunctionalModel, element_id: &str) -> String {
+    match node(model, element_id) {
+        Node::Variable(variable) => format!("variable {}", variable.element.name),
+        Node::Action(action) => format!("action {}", action.element.name),
+        Node::StateFunction(state_function) => format!("computed {}", state_function.element.name),
+        _ => panic!("the contract names no element of the kind of {element_id}"),
     }
 }
 
@@ -107,8 +110,10 @@ fn printed_reason(reason: ReasonWithoutRoute) -> &'static str {
     }
 }
 
-/// The contract in the form in which the Python tool prints it.
-fn printed_contract(http_contract: &HttpContract) -> String {
+/// The contract of a model without fault, in the form in which the Python tool prints it.
+fn printed_contract(model: &FunctionalModel) -> String {
+    let http_contract: &HttpContract = model.http_contract.as_ref().expect("there is a model");
+    assert_eq!(http_contract.faults, []);
     let address_width: usize = http_contract
         .routes
         .iter()
@@ -120,11 +125,10 @@ fn printed_contract(http_contract: &HttpContract) -> String {
         .iter()
         .map(|route: &HttpRoute| {
             format!(
-                "{:<4} {:<address_width$}  {} {}",
-                printed_method(route.method),
+                "{:<4} {:<address_width$}  {}",
+                route.method.written(),
                 route.address,
-                printed_kind(route.element.kind),
-                route.element.name
+                printed_element(model, &route.element_id)
             )
         })
         .collect();
@@ -133,23 +137,40 @@ fn printed_contract(http_contract: &HttpContract) -> String {
     lines.extend(http_contract.elements_without_route.iter().map(
         |without_route: &ElementWithoutRoute| {
             format!(
-                "  {} {}: {}",
-                printed_kind(without_route.element.kind),
-                without_route.element.name,
+                "  {}: {}",
+                printed_element(model, &without_route.element_id),
                 printed_reason(without_route.reason)
             )
         },
     ));
+    if !http_contract.warnings.is_empty() {
+        lines.push(String::new());
+        lines.push("warnings".to_string());
+        lines.extend(
+            http_contract
+                .warnings
+                .iter()
+                .map(|warning: &HttpContractWarning| format!("  {}", warning.text)),
+        );
+    }
     lines.join("\n") + "\n"
 }
 
 #[test]
 fn the_contract_of_the_lending_library_is_the_one_the_python_tool_prints() {
     let model: FunctionalModel = model_of(&LENDING_LIBRARY_FILES, &LENDING_LIBRARY_RUNS);
-    let http_contract: HttpContract = model.http_contract.expect("the library is a model");
-    assert_eq!(http_contract.faults, []);
     assert_eq!(
-        printed_contract(&http_contract),
-        PRINTED_BY_PYTHON_TOOL.replace("\r\n", "\n")
+        printed_contract(&model),
+        CONTRACT_OF_LENDING_LIBRARY.replace("\r\n", "\n")
+    );
+}
+
+#[test]
+fn the_warnings_are_printed_after_the_elements_without_route() {
+    let model: FunctionalModel = model_of(&TOOL_SHED_FILES, &[]);
+    assert_eq!(model.faults, []);
+    assert_eq!(
+        printed_contract(&model),
+        CONTRACT_OF_TOOL_SHED.replace("\r\n", "\n")
     );
 }

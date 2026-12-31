@@ -13,10 +13,9 @@ mod sql_declaration;
 pub mod tla;
 
 use self::code_reference::CodeAtCommit;
-use self::tla::http_contract::HttpContract;
 use crate::extract::Snapshot;
 use crate::hosting::git::TreeEntry;
-use crate::model::{Actor, Link, ModelFault, Node, PartMatch, UnfollowedComparison};
+use crate::model::{Actor, HttpContract, Link, ModelFault, Node, PartMatch, UnfollowedComparison};
 use anyhow::Result;
 use std::path::Path;
 
@@ -28,7 +27,7 @@ pub enum StatedModel {
     Absent,
     /// The model file breaks these rules of its format.
     Refused(Vec<String>),
-    Accepted(FunctionalModel),
+    Accepted(Box<FunctionalModel>),
 }
 
 /// The elements of the models of one commit and the links between them and to the classes that
@@ -45,7 +44,7 @@ pub struct FunctionalModel {
     pub matches: Vec<PartMatch>,
     /// What may hold more of them and could not be followed.
     pub unfollowed_comparisons: Vec<UnfollowedComparison>,
-    /// The routes that follow from it; `None` when no model is written in TLA+. It is not in the graph.
+    /// The routes that follow from it; `None` when no model is written in TLA+.
     pub http_contract: Option<HttpContract>,
 }
 
@@ -53,7 +52,7 @@ pub struct FunctionalModel {
 pub fn read(repo: &Path, files: &[TreeEntry], snapshot: &Snapshot) -> Result<StatedModel> {
     let code: CodeAtCommit = CodeAtCommit::new(repo, files, snapshot);
     match tla::read(repo, files, &code)? {
-        Some(functional_model) => Ok(StatedModel::Accepted(functional_model)),
+        Some(functional_model) => Ok(StatedModel::Accepted(Box::new(functional_model))),
         None => model_file::read(repo, files, &code),
     }
 }

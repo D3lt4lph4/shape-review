@@ -4,12 +4,9 @@ use super::{
     actors_of_reading_room, http_contract_of, http_contract_with, reading_room, replaced,
     routes_from, written_faults,
 };
-use crate::extract::functional_model::tla::http_contract::{
-    ElementWithoutRoute, HttpContract, HttpContractFaultKind,
-};
 use crate::extract::functional_model::tla::tests::model_of;
 use crate::extract::functional_model::FunctionalModel;
-use crate::model::ModelFaultKind;
+use crate::model::{ElementWithoutRoute, HttpContract, HttpContractFaultKind, ModelFaultKind};
 
 /// Checks that the contract has one fault, this one.
 fn assert_only_fault(http_contract: &HttpContract, kind: HttpContractFaultKind, written: &str) {
@@ -120,7 +117,9 @@ fn an_actor_that_is_not_declared_is_a_fault_of_the_contract() {
         "ReadingRoom.tla:51 @actor cleaner names no declared actor: the declared actors are librarian, gate, clock",
     );
     assert!(http_contract.elements_without_route.iter().all(
-        |without_route: &ElementWithoutRoute| without_route.element.name != "ForgetLateLoans"
+        |without_route: &ElementWithoutRoute| {
+            without_route.element_id != "action:ReadingRoom/ForgetLateLoans"
+        }
     ));
 }
 

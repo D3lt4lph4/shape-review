@@ -34,7 +34,10 @@ pub(super) fn read(repo: &Path, files: &[TreeEntry], code: &CodeAtCommit) -> Res
     };
     let text: String = git::read_blob(repo, &file.blob)?;
     match parse(&text) {
-        Ok(declaration) => Ok(StatedModel::Accepted(functional_model(&declaration, code)?)),
+        Ok(declaration) => {
+            let functional_model: FunctionalModel = functional_model(&declaration, code)?;
+            Ok(StatedModel::Accepted(Box::new(functional_model)))
+        }
         Err(reasons) => Ok(StatedModel::Refused(reasons)),
     }
 }

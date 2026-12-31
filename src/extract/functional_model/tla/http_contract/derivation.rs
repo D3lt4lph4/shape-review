@@ -1,12 +1,8 @@
 //! Works the HTTP contract out from the models, once they are read.
 
-use super::contract_element::ContractElement;
-use super::elements_without_route::{ElementWithoutRoute, ReasonWithoutRoute};
-use super::faults::{
-    faults_of_model, marks_outside_models, HttpContractFault, HttpContractFaultKind,
-};
-use super::routes::{address_of, reading_address_of_variable, HttpMethod, HttpRoute};
-use super::HttpContract;
+use super::address::{address_of, reading_address_of_variable};
+use super::faults::{faults_of_model, marks_outside_models};
+use super::shared_routes::warnings_of_shared_routes;
 use crate::extract::functional_model::element_kind::{element_id, ElementKind};
 use crate::extract::functional_model::tla::actors::{actors_of, DeclaredActors};
 use crate::extract::functional_model::tla::aggregates::{
@@ -16,7 +12,10 @@ use crate::extract::functional_model::tla::classification::ClassifiedStatements;
 use crate::extract::functional_model::tla::mark::MarkKind;
 use crate::extract::functional_model::tla::module_set::{Heading, ModuleSet, StatementId};
 use crate::extract::functional_model::tla::named_statements::NamedStatements;
-use crate::model::{Actor, ActorKind, ModelFault, TlaPlace};
+use crate::model::{
+    Actor, ActorKind, ElementWithoutRoute, HttpContract, HttpContractFault, HttpContractFaultKind,
+    HttpMethod, HttpRoute, ModelFault, ReasonWithoutRoute, TlaPlace,
+};
 use std::collections::BTreeMap;
 
 /// What the HTTP contract follows from.
@@ -67,7 +66,28 @@ impl HttpContractDerivation<'_, '_> {
             .sort_by(|one: &HttpContractFault, other: &HttpContractFault| {
                 (&one.place.file, one.place.line).cmp(&(&other.place.file, other.place.line))
             });
+        http_contract.warnings =
+            warnings_of_shared_routes(&http_contract.routes, &self.written_element_by_id());
         Some(http_contract)
+    }
+
+    /// The elements that may have a route, as the text of the contract writes them: `action LendBook`.
+    fn written_element_by_id(&self) -> BTreeMap<String, String> {
+        let kinds_as_written: [(ElementKind, &str); 3] = [
+            (ElementKind::Variable, "variable"),
+            (ElementKind::Action, "action"),
+            (ElementKind::StateFunction, "computed"),
+        ];
+        let mut written_element_by_id: BTreeMap<String, String> = BTreeMap::new();
+        for (kind, written_kind) in kinds_as_written {
+            for id in self.classified_statements.elements_of(kind) {
+                written_element_by_id.insert(
+                    self.element_id(id, kind),
+                    format!("{written_kind} {}", self.name(id)),
+                );
+            }
+        }
+        written_element_by_id
     }
 
     fn elements_in_order_of_files(&self) -> Vec<StatementId> {
@@ -120,24 +140,24 @@ impl HttpContractDerivation<'_, '_> {
             http_contract.routes.push(HttpRoute {
                 method: HttpMethod::Get,
                 address: reading_address_of_variable(self.name(id), *held_aggregates),
-                element: self.contract_element(id, ElementKind::Variable),
+                element_id: self.element_id(id, ElementKind::Variable),
             });
         }
     }
 
     fn add_state_function(&self, http_contract: &mut HttpContract, id: StatementId) {
-        let element: ContractElement = self.contract_element(id, ElementKind::StateFunction);
+        let element_id: String = self.element_id(id, ElementKind::StateFunction);
         if self.is_served(id) {
             http_contract.routes.push(HttpRoute {
                 method: HttpMethod::Get,
                 address: address_of(self.name(id)),
-                element,
+                element_id,
             });
         } else {
             http_contract
                 .elements_without_route
                 .push(ElementWithoutRoute {
-                    element,
+                    element_id,
                     reason: ReasonWithoutRoute::NotServed,
                 });
         }
@@ -168,7 +188,7 @@ impl HttpContractDerivation<'_, '_> {
             // None of the actors it names is declared, which is reported already.
             return;
         }
-        let element: ContractElement = self.contract_element(id, ElementKind::Action);
+        let element_id: String = self.element_id(id, ElementKind::Action);
         if actor_kinds
             .iter()
             .all(|actor_kind: &ActorKind| *actor_kind == ActorKind::Program)
@@ -176,7 +196,7 @@ impl HttpContractDerivation<'_, '_> {
             http_contract
                 .elements_without_route
                 .push(ElementWithoutRoute {
-                    element,
+                    element_id,
                     reason: ReasonWithoutRoute::DoneByProgramOnly,
                 });
             return;
@@ -201,7 +221,7 @@ impl HttpContractDerivation<'_, '_> {
                     HeldAggregates::Collection => HttpMethod::Post,
                 },
                 address: address_of(self.name(variable_id)),
-                element,
+                element_id,
             });
         }
     }
@@ -245,13 +265,9 @@ impl HttpContractDerivation<'_, '_> {
             .has_mark(MarkKind::Served)
     }
 
-    fn contract_element(&self, id: StatementId, kind: ElementKind) -> ContractElement {
-        let name: &str = self.name(id);
-        ContractElement {
-            id: element_id(kind, self.module_set.module_of(id).name, name),
-            name: name.to_string(),
-            kind,
-        }
+    /// The id of its node in the graph.
+    fn element_id(&self, id: StatementId, kind: ElementKind) -> String {
+        element_id(kind, self.module_set.module_of(id).name, self.name(id))
     }
 
     /// A fault where an element stands; `what_is_wrong` goes on after its name.
