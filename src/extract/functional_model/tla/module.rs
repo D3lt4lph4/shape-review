@@ -65,6 +65,9 @@ pub(super) struct Module<'a> {
     pub assumptions: Vec<AssumptionComment>,
     /// In the order of the lines, whatever the module: only one is to hold some.
     pub actor_declarations: Vec<ActorDeclaration>,
+    /// Every mark that exists, wherever it stands and even if it is written wrong: a fault about a
+    /// mark is told by its line.
+    pub mark_kind_by_line: BTreeMap<usize, MarkKind>,
     pub faults: Vec<ModuleFault>,
 }
 
@@ -172,6 +175,14 @@ pub(super) fn read_module<'a>(path: &'a str, text: &'a str) -> Result<Module<'a>
         .comment_lines
         .into_iter()
         .filter(|comment_line: &CommentLine| (name.line..=last_line).contains(&comment_line.line))
+        .collect();
+    module.mark_kind_by_line = comment_lines
+        .iter()
+        .filter(|comment_line: &&CommentLine| comment_line.text.starts_with('@'))
+        .filter_map(|comment_line: &CommentLine| {
+            let mark: Mark = Mark::read(comment_line.text, comment_line.line).ok()?;
+            Some((mark.line, mark.kind))
+        })
         .collect();
     let mut module_reader: ModuleReader = ModuleReader {
         comments: ModuleComments::new(&comment_lines, &tokens, &mut module),

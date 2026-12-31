@@ -1,0 +1,10 @@
+GET  /api/lending-rule   variable lendingRule
+PUT  /api/lending-rule   action ChangeLendingRule
+GET  /api/loan-due-days  computed LoanDueDays
+POST /api/loans          action LendBook
+GET  /api/loans/{id}     variable loans
+
+no route
+  action EndOldLoans: of the program only
+  computed DueDayOfLoan: not served
+  computed OldLoans: not served

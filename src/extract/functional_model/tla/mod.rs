@@ -9,6 +9,7 @@
 
 mod actions_in_steps;
 mod actors;
+mod aggregates;
 mod body_names;
 mod check_reach;
 mod classification;
@@ -20,6 +21,7 @@ mod expression;
 mod expression_reader;
 mod held_names;
 mod held_parts;
+pub mod http_contract;
 mod mark;
 mod match_between_parts;
 mod model_elements;
@@ -51,6 +53,7 @@ use self::configuration::Configuration;
 use self::configured_check::ConfiguredCheck;
 use self::cover::CoveredStatements;
 use self::held_parts::HeldParts;
+use self::http_contract::{HttpContract, HttpContractDerivation};
 use self::match_between_parts::{matches_between_parts, MatchesBetweenParts};
 use self::model_elements::ModelElements;
 use self::model_folder::is_in_model_folder;
@@ -164,6 +167,14 @@ fn functional_model(
     faults.sort_by(|one: &ModelFault, other: &ModelFault| {
         (&one.place.file, one.place.line).cmp(&(&other.place.file, other.place.line))
     });
+    let http_contract: Option<HttpContract> = HttpContractDerivation {
+        module_set: &module_set,
+        named_statements: &named_statements,
+        classified_statements: &classified_statements,
+        declared_actors: &declared_actors,
+        model_faults: &faults,
+    }
+    .http_contract();
     Ok(FunctionalModel {
         nodes,
         links: links.into_links(),
@@ -171,6 +182,7 @@ fn functional_model(
         matches: model_elements.part_matches(),
         unfollowed_comparisons: model_elements.unfollowed_comparisons(),
         actors: declared_actors.actors,
+        http_contract,
     })
 }
 

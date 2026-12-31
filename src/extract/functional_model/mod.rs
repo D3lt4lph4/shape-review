@@ -13,6 +13,7 @@ mod sql_declaration;
 pub mod tla;
 
 use self::code_reference::CodeAtCommit;
+use self::tla::http_contract::HttpContract;
 use crate::extract::Snapshot;
 use crate::hosting::git::TreeEntry;
 use crate::model::{Actor, Link, ModelFault, Node, PartMatch, UnfollowedComparison};
@@ -44,6 +45,8 @@ pub struct FunctionalModel {
     pub matches: Vec<PartMatch>,
     /// What may hold more of them and could not be followed.
     pub unfollowed_comparisons: Vec<UnfollowedComparison>,
+    /// The routes that follow from it; `None` when no model is written in TLA+. It is not in the graph.
+    pub http_contract: Option<HttpContract>,
 }
 
 /// Reads the model among `files`, the files of the commit whose code is `snapshot`.

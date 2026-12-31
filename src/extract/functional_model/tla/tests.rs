@@ -3,6 +3,7 @@
 mod actions_in_steps;
 mod actors;
 mod cover;
+mod http_contract;
 mod matches_between_parts;
 mod models_in_folders;
 mod references_between_parts;

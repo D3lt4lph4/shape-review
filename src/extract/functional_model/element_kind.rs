@@ -2,7 +2,7 @@
 
 /// The kinds of element that have a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ElementKind {
+pub enum ElementKind {
     Variable,
     Part,
     Action,

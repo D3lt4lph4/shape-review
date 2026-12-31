@@ -103,6 +103,7 @@ fn functional_model(
         faults: vec![],
         matches: vec![],
         unfollowed_comparisons: vec![],
+        http_contract: None,
     })
 }
 
