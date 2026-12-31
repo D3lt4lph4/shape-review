@@ -169,7 +169,7 @@
   RV.openClass = function (id) {
     var wanted = raw.g.nodes.filter(function (n) { return n.id === id; })[0]; if (!wanted) return;
     if (projectsOf(raw.g).length && wanted.project !== subId) { subId = wanted.project; remember('shape-sub:' + (cur ? cur.name : raw.g.repo), subId); draw(); }
-    RV.tab('om'); RV.mapFocus(id);
+    RV.tab(ReviewTab.Map); RV.mapFocus(id);
   };
 
   // ---------- start: one graph inlined, or repositories and their merge requests ----------
@@ -520,7 +520,7 @@
     else if (l && l.projects) l = l.projects[Object.keys(l.projects)[0]] || null;
     showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
     subs();
-    var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
+    var first = document.querySelector('.rv-tabs [data-tab="' + ReviewTab.Findings + '"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : REVIEW_TAB_NAMES[ReviewTab.Findings];
     RV.show(showing.gtext, showing.ltext, raw.g);
     if (mode === 'project') overview(g);
   }
@@ -559,7 +559,7 @@
     var more = el('div', 'ov');
     function line(code, small, go) { var b = el('button', 'ov-line'); b.appendChild(el('code', '', code)); b.appendChild(el('small', '', small)); if (go) b.onclick = go; else b.disabled = true; more.appendChild(b); }
     if (s.methods.length) more.appendChild(el('h3', '', 'Heaviest methods'));
-    s.methods.slice(0, 5).forEach(function (x) { line(x.c.name + SEP + x.m.name, x.m.complexity.branches + ' branches', function () { RV.tab('om'); RV.mapFocus(x.c.id); }); });
+    s.methods.slice(0, 5).forEach(function (x) { line(x.c.name + SEP + x.m.name, x.m.complexity.branches + ' branches', RV.hasTab(ReviewTab.Map) && function () { RV.tab(ReviewTab.Map); RV.mapFocus(x.c.id); }); });
     if (s.modules.length > 1) more.appendChild(el('h3', '', 'Largest modules'));
     if (s.modules.length > 1) s.modules.slice(0, 5).forEach(function (m) { line(m.name, count(m.n, 'class', 'classes')); });
     if (g.overlaps && g.overlaps.length) {

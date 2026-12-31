@@ -1,5 +1,5 @@
 // Moving over a drawing larger than the screen, with one finger or the mouse, two fingers or the wheel:
-// the Map tab and the whole state of the Model tab. The drawing itself is moved by `moved`.
+// the map and the whole state of a model. The drawing itself is moved by `moved`.
 //
 //   panAndZoom(view, { drawnSize, isControl, moved, tapped }) -> { position, moveTo, zoomAt }
 //   view       the element that shows a part of the drawing

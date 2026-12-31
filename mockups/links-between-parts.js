@@ -1,6 +1,6 @@
 // The links between parts that are neither of them held by the other (graph format, "The model"): a reference, from
 // a field to the part whose key it holds, which must exist; and a match, two fields that a state function compares
-// and that may find nothing in each other. Both modes of the Model tab draw them, each kind in its own line.
+// and that may find nothing in each other. Both drawings of the state have them, each kind in its own line.
 // The page has this code put in by build-review-app.py; node --test imports it.
 var LinkKind = Object.freeze({ Reference: 'reference', Match: 'match' });
 

@@ -23,8 +23,7 @@
   .ru-cover-name, .ru-cover-file { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
   .ru-cover-name { font: 12px/16px var(--mono); }
   .ru-cover-file { font: 10.5px/14px var(--mono); color: var(--muted); }
-  /* A run that breaks the rule is no cover: it shows that the check can fail. */
-  .mv .ru-cover.ru-can-be-broken { border-style: dashed; background: none; color: var(--muted); } .ru-can-be-broken .ru-cover-label { font-weight: 400; color: var(--muted); }
+  .ru-control-run { display: block; margin-top: 3px; font: 11px/14px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
   .mv .ru-cover.ru-missing { border-color: var(--missing-cover); color: var(--missing-cover); } .ru-missing .ru-cover-label, .ru-missing .ru-cover-file { color: var(--missing-cover); }
   .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .ru-reads { padding: 0 5px 3px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .mv .ru-narrow .ru-cover { padding: 4px 6px; } .ru-narrow .ru-cover-name { font-size: 11.5px; line-height: 15px; }
@@ -69,11 +68,11 @@
     }
     function drawCover(ruleCover) {
       var box = addElement(drawing, 'button', 'ru-cover'); box.dataset.element = ruleCover.id; box.onclick = function () { actions.select(ruleCover.id); };
-      if (ruleCover.kind === RuleCoverKind.BrokenByRun) box.classList.add('ru-can-be-broken');
       if (ruleCover.missingText) box.classList.add('ru-missing');
       addElement(box, 'span', 'ru-cover-label', [RULE_COVER_LABELS[ruleCover.kind], ruleCover.missingText].filter(Boolean).join(' · '));
       addWordsThatWrap(addElement(box, 'span', 'ru-cover-name'), ruleCover.name.split(/(?<=_|::)/));
       if (ruleCover.fileName) addWordsThatWrap(addElement(box, 'span', 'ru-cover-file'), ruleCover.fileName.split(/(?<=_)/));
+      if (ruleCover.controlRunPaths.length) addElement(box, 'span', 'ru-control-run', 'control run breaks it, as expected');
       coverBoxes.set(ruleCover.id, box);
     }
 
@@ -107,7 +106,7 @@
         // The height it now has may have brought a scroll bar, which takes some of the width.
         if (frame.clientWidth !== drawnFrameWidth) place();
       },
-      /** Marks the rules that read the variable selected; what is selected is marked with that of the other modes. */
+      /** Marks the rules that read the variable selected; what is selected is marked with that of the other drawings. */
       showSelected: function (id) { markReadingRules(id); },
     };
   };

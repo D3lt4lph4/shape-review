@@ -1,4 +1,4 @@
-// The drawing of everything one model keeps (mode Full of the Model tab): where each box, line, arrow and
+// The drawing of everything one model keeps: where each box, line, arrow and
 // name stands. Two steps, since the page can only tell the height of a box once it knows its width:
 //   const arrangement = arrangeFullState(variableTrees, availableWidth, openedIds)   // the cells, and the width of a box
 //   const drawing = placeFullState(arrangement, boxHeights, links)                   // openedIds: a Set, boxHeights: a Map

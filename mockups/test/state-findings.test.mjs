@@ -1,4 +1,4 @@
-// Which findings the page shows, leaving out those about what the Model tab does not draw: node --test mockups/test/
+// Which findings the page shows, leaving out those about what has no drawing to show it: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findingsOfState } from '../state-findings.js';

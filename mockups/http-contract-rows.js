@@ -1,4 +1,4 @@
-// What the Contract mode of the Model tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
+// What the Contract tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
 // the actors, and one row for each route with the element it comes from, then one for each action that only the
 // program does, which has no route. What is not served is not drawn. Where a row stands: http-contract-layout.js.
 // The page has this code put in by build-review-app.py; node --test imports it.

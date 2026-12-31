@@ -26,9 +26,10 @@
   function goes(to, spot) {
     var b;
     if (spot.path && spot.path.length) { b = el(to, 'button', '', 'stack'); b.onclick = function () { RV.openPath(spot.path); }; }
-    if (spot['class']) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab('om'); RV.mapFocus(spot['class']); }; }
-    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab('md'); RV.modelFocus(spot.element); }; }
-    return to;
+    if (spot['class'] && RV.hasTab(ReviewTab.Map)) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab(ReviewTab.Map); RV.mapFocus(spot['class']); }; }
+    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab(ReviewTab.Model); RV.modelFocus(spot.element); }; }
+    // A class leads nowhere without a map.
+    if (!to.firstChild) to.remove();
   }
   function start(g) {
     host.textContent = '';

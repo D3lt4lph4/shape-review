@@ -1,4 +1,4 @@
-// The Contract mode of the Model tab: which rows it has, where they stand, and what the built page draws and says of
+// The Contract tab: which rows it has, where they stand, and what the built page draws and says of
 // them: node --test mockups/test/
 // The graphs are those that `shape snapshot` writes for the models of src/extract/functional_model/tla/fixtures/
 // (tool_shed, reading_room and loan_desk), each committed under model/tla/ in a repository of its own.
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { httpContractRows } from '../http-contract-rows.js';
 import { contractColumns, placeHttpContract } from '../http-contract-layout.js';
-import { startModelTab } from './model-tab.mjs';
+import { startReviewPage } from './review-page.mjs';
 
 const PHONE_WIDTH = 362, COMPUTER_WIDTH = 932, WIDTHS = [PHONE_WIDTH, COMPUTER_WIDTH], BOX_HEIGHT = 44, TALL_BOX_HEIGHT = 78;
 const readGraph = (name) => JSON.parse(fs.readFileSync(new URL('fixtures/' + name, import.meta.url), 'utf8'));
@@ -133,13 +133,15 @@ test('without an actor the routes start at the left', () => {
 
 // ---- the page ----
 
-const press = (parent, text) => parent.all('button').find((button) => button.textContent === text).onclick();
-function openContract(graph) { const tab = startModelTab(graph, { width: PHONE_WIDTH, height: BOX_HEIGHT }); press(tab.bar, 'Contract'); return tab; }
+function openContract(graph) { const tab = startReviewPage(graph, { width: PHONE_WIDTH, height: BOX_HEIGHT }); tab.openTab('Contract'); return tab; }
 const boxOf = (tab, id) => tab.contract.querySelectorAll('[data-element]').find((box) => box.dataset.element === id);
 
-test('the mode is offered only where the graph has a contract', () => {
-  const modesOf = (graph) => startModelTab(graph).bar.all('button').map((button) => button.textContent);
-  assert.deepEqual(modesOf(toolShed), ['By variable', 'Full', 'Contract', 'Rules']); assert.deepEqual(modesOf(withoutContract), ['By variable', 'Full', 'Rules']);
+test('the tab has no bar over the drawing: there is nothing to choose', () => { assert.equal(openContract(toolShed).bar.hidden, true); });
+
+test('the element of a route has the name of the variable, and its sheet that of the part it keeps as well', () => {
+  const tab = openContract(toolShed), box = boxOf(tab, 'variable:ToolShed/toolLoans');
+  assert.equal(box.textContent, 'toolLoansvariable');
+  box.onclick(); assert.match(tab.sheet.textContent, /^×ToolLoankept as toolLoans, many/); assert.ok(box.classNames.includes('selected'));
 });
 
 test('only the lines of the program are dashed', () => {

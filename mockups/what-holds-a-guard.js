@@ -1,4 +1,4 @@
-// What the sheet of the Model tab says of an action that looks before it acts: the guards of its steps and what
+// What the sheet of a model element says of an action that looks before it acts: the guards of its steps and what
 // holds each one, and whether an assumption is enforced by the code or taken on trust.
 // The page has this code put in by build-review-app.py; node --test imports it.
 var GuardRealisation = Object.freeze({ OwnMechanism: 'ownMechanism', CoveredByAssumption: 'coveredByAssumption', Nothing: 'nothing' });

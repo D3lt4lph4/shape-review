@@ -41,10 +41,10 @@
   .mv-sheet[hidden] { display: none; }
   .mv-sheet h2 { margin: 0 0 4px; padding-right: 40px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
   .mv-sheet h2 small { margin-left: 6px; font: 400 12px var(--mono); color: var(--status, var(--pale)); }
-  .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
+  .mv-sheet p { margin: 0; overflow-wrap: anywhere; } .mv-sheet .mv-of-part { margin-top: 6px; }
   .mv-sheet .mv-cover { margin-bottom: 6px; font: 12px var(--mono); color: var(--muted); }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
-  .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
+  .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); } .mv-sheet .mv-class { color: var(--status, var(--text)); }
   .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-reach { margin-top: 6px; } .mv-sheet .mv-reach li { padding: 3px 0; }
   .mv-sheet li button.mv-route { display: flex; align-items: center; gap: 9px; text-decoration: none; }
@@ -53,30 +53,28 @@
 </style>
 <div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
 <script>
-// What the functional models of one graph keep (graph format, "The model"): the variables of one model, each
-// opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
-// picture (full-state.html); what is reached of the models over HTTP (http-contract.html), where the graph has a
-// contract; and what covers each rule of the model (model-rules.html), where it has one. For what is selected,
-// its sentence and the code or the test behind it. The actions, the state functions and the invariants are not drawn
-// with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
+// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract and Rules
+// share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
+// It draws what the models keep: the variables of one model, each opening into the class diagram of its parts
+// (variable-parts.html), or all of them with their parts in one picture (full-state.html), a variable that keeps one
+// part being drawn as that part (kept-part.js); what is reached of the models over HTTP (http-contract.html), where the
+// graph has a contract; and what covers each rule of the model (model-rules.html), where it has one. For what is
+// selected, its sentence and the code or the test behind it. The actions, the state functions and the invariants are
+// not drawn with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
 // what compares two fields that match. What a variable says of itself names the actions that change it and what must
 // happen to it sooner or later: each opens in its place, an action with its guards and what holds them (what-holds-a-guard.js). Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', Eventually: 'eventually', Assumption: 'assumption' });
-  var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Rules: 'rules' });
-  var MODE_NAMES = { byVariable: 'By variable', full: 'Full', contract: 'Contract', rules: 'Rules' };
   var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant', eventually: 'sooner or later', assumption: 'assumption' };
   var COVER_SENTENCES = {
     [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
   };
-  // How much of its root part a variable is, said on its box.
-  var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -89,7 +87,7 @@
   function start(newGraph) {
     // Another project of the same graph was picked: the models are the same.
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
-    graph = newGraph; nodesById = {}; modelMode = ModelMode.ByVariable; movedPlacesModelId = null; contract = httpContractRows(graph);
+    graph = newGraph; nodesById = {}; isModelInTla = statesModelInTla(graph); modelMode = ModelMode.ByVariable; lastModeByTab = {}; movedPlacesModelId = null; contract = httpContractRows(graph);
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
     models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
     shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
@@ -97,12 +95,13 @@
   }
   function show() {
     clearSelection(); fullState = null; contractDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
-    bar.hidden = !shownModel; if (!shownModel) return;
+    bar.hidden = true; if (!shownModel) return;
     modelRules = modelRulesRows(graph, shownModel);
     // The model picked while the rules of another were shown may have none.
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
+    lastModeByTab[tabOfMode(modelMode, isModelInTla)] = modelMode;
     var isFull = modelMode === ModelMode.Full;
-    drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
+    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
     variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
     if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
@@ -111,18 +110,34 @@
     if (models.length > 1 && modelMode !== ModelMode.Contract) {
       var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
       models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
-      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); };
+      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); RV.modelChanged(); };
     }
-    var modes = addElement(bar, 'div', 'mv-modes');
-    Object.values(ModelMode).forEach(function (mode) {
-      if ((mode === ModelMode.Contract && !contract) || (mode === ModelMode.Rules && !modelRules)) return;
-      var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === modelMode));
-      button.onclick = function () { if (mode === modelMode) return; modelMode = mode; window.scrollTo(0, 0); show(); };
-    });
+    drawModeSwitch(tabOfMode(modelMode, isModelInTla));
     if (modelMode !== ModelMode.Full) return;
     drawLinkKindSwitches();
     addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
   }
+  function drawModeSwitch(tab) {
+    var modes = modesOfTab(tab).filter(function (mode) { return mode !== ModelMode.Rules || modelRules; }); if (modes.length < 2) return;
+    var modeSwitch = addElement(bar, 'div', 'mv-modes');
+    modes.forEach(function (mode) {
+      var button = addElement(modeSwitch, 'button', '', MODE_NAMES_BY_TAB[tab][mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === modelMode));
+      button.onclick = function () { if (mode === modelMode) return; modelMode = mode; window.scrollTo(0, 0); show(); };
+    });
+  }
+  /** The tabs that have something to draw for the model shown. */
+  function modelTabs() {
+    if (!shownModel) return [];
+    if (!isModelInTla) return [ReviewTab.Model];
+    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], modelRules ? ReviewTab.Rules : []);
+  }
+  /** One of the tabs of the model was opened: it shows what it showed last, unless its drawing is there already. */
+  function tabShown(tab) {
+    if (tabOfMode(modelMode, isModelInTla) !== tab) { modelMode = lastModeByTab[tab] || modesOfTab(tab)[0]; show(); }
+    shown();
+  }
+  /** Shows a drawing of a model, in the tab it belongs to. */
+  function showModelIn(model, mode) { shownModel = model; modelMode = mode; show(); RV.modelChanged(); RV.tab(tabOfMode(mode, isModelInTla)); }
   /** One switch per kind of link, which also says how its line looks. */
   function drawLinkKindSwitches() {
     var switches = addElement(bar, 'div', 'mv-kinds');
@@ -141,11 +156,10 @@
     fullState.showLinkKinds(shownLinkKinds); shown();
   }
   function drawVariable(variable) {
-    var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
-    addName(box, variable.name);
-    heldParts.forEach(function (held) {
-      addElement(addElement(box, 'small', '', nodesById[held.part].name), 'i', '', ROOT_PART_COUNT_NAMES[held.multiplicity]);
-    });
+    var heldParts = variable.heldParts || [], keptPartBox = boxOfKeptPart(variable, nodesById), box = addElement(variablesHost, 'button', 'mv-variable ' + (keptPartBox || variable).status);
+    addName(box, (keptPartBox || variable).name);
+    if (keptPartBox) addName(addElement(box, 'small'), keptPartBox.keptAs);
+    else heldParts.forEach(function (held) { addElement(addElement(box, 'small', '', nodesById[held.part].name), 'i', '', PART_COUNT_NAMES[held.multiplicity]); });
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }
   function drawFull() {
@@ -176,28 +190,32 @@
   function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
 
   // ---- selection --------------------------------------------------------------------------
+  /** A part and the variable that keeps it are one: what is said of either is marked wherever one of them is. */
+  function idsOfSelected() {
+    var element = nodesById[selectedId], keptPart = element && keptPartOf(element, nodesById);
+    if (keptPart) return [keptPart.variable.id, keptPart.part.id];
+    return selectedId ? [selectedId] : [];
+  }
   function markSelected() {
+    var selectedIds = idsOfSelected();
     [variablesHost, variableHost, contractHost, rulesHost].forEach(function (host) {
-      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId && element.dataset.match === selectedMatchId); });
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', selectedIds.indexOf(element.dataset.element) >= 0 && element.dataset.match === selectedMatchId); });
     });
-    if (fullState) fullState.showSelected(selectedId, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
+    if (fullState) fullState.showSelected(selectedIds, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
     if (contractDrawing) contractDrawing.showSelected(selectedId);
     if (rulesDrawing) rulesDrawing.showSelected(selectedId);
   }
   function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   // One state function may make several matches: the one tapped is told by its own id.
-  function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
+  function toggleSelection(id, matchId) { if (idsOfSelected().indexOf(id) >= 0 && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
   // `viewLeft` is what the reader was looking at before a tap in the sheet took them elsewhere; its sheet leads back.
   function select(id, matchId, viewLeft) { selectedId = id; selectedMatchId = matchId; describeSelected(viewLeft); markSelected(); }
   /** Shows a variable, a part in the diagram of the variable that holds it, or a rule among the rules: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;
     var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
-    if (variable) { shownModel = nodesById[variable.models[0]]; modelMode = ModelMode.ByVariable; show(); }
-    if (Object.values(RuleKind).indexOf(element.kind) >= 0) {
-      if (element.models.indexOf(shownModel.id) < 0) shownModel = nodesById[element.models[0]];
-      modelMode = ModelMode.Rules; show();
-    }
+    if (variable) showModelIn(nodesById[variable.models[0]], ModelMode.ByVariable);
+    if (Object.values(RuleKind).indexOf(element.kind) >= 0) showModelIn(element.models.indexOf(shownModel.id) < 0 ? nodesById[element.models[0]] : shownModel, ModelMode.Rules);
     if (element.kind === NodeKind.Part && variable) openVariable(variable);
     select(id);
     scrollToSelected();
@@ -208,13 +226,13 @@
     var viewLeft = null;
     if (modelMode !== ModelMode.Contract) {
       viewLeft = { mode: modelMode, elementId: selectedId, matchId: selectedMatchId, openedVariable: openedVariable, scrollY: window.scrollY, scrollBeforeVariable: scrollBeforeVariable };
-      modelMode = ModelMode.Contract; window.scrollTo(0, 0); show();
+      showModelIn(shownModel, ModelMode.Contract); window.scrollTo(0, 0);
     }
     select(id, undefined, viewLeft);
     scrollToSelected();
   }
   function goBackTo(viewLeft) {
-    modelMode = viewLeft.mode; show();
+    showModelIn(shownModel, viewLeft.mode);
     if (viewLeft.openedVariable) { openVariable(viewLeft.openedVariable); scrollBeforeVariable = viewLeft.scrollBeforeVariable; }
     select(viewLeft.elementId, viewLeft.matchId);
     window.scrollTo(0, viewLeft.scrollY);
@@ -235,7 +253,7 @@
   function describeActor(actor) {
     addTitle(actor.name, actor.kind, ''); addElement(sheet, 'p', '', actor.sentence);
     addElementList('Does', graph.nodes.filter(function (node) { return node.kind === NodeKind.Action && (node.actors || []).indexOf(actor.name) >= 0; }));
-    describeTlaPlace(actor);
+    describeTlaPlaces([actor]);
   }
   function describeRoute(row) {
     addTitle(row.route.method + ' ' + row.route.address, 'route', '');
@@ -248,21 +266,44 @@
     if (ruleCover.kind === RuleCoverKind.StateCheck) addElement(sheet, 'p', '', COVER_SENTENCES[Cover.Checked]);
     else {
       var list = addElement(sheet, 'ul');
-      if (ruleCover.runPath) addElement(list, 'li', '', ruleCover.runPath);
+      if (ruleCover.kind === RuleCoverKind.KeptByRun) addRunLines(list, ruleCover.runPaths);
       else if (ruleCover.kind === RuleCoverKind.Test) addTestLines(list, [ruleCover.codeReference]);
       else addCodeLines(list, [ruleCover.codeReference]);
     }
-    addElementList(ruleCover.kind === RuleCoverKind.BrokenByRun ? 'Can break' : 'Covers', [ruleCover.rule]);
-    if (ruleCover.kind === RuleCoverKind.StateCheck) describeTlaPlace(ruleCover.rule);
+    describeControlRuns(ruleCover.controlRunPaths);
+    addElementList('Covers', [ruleCover.rule]);
+    if (ruleCover.kind === RuleCoverKind.StateCheck) describeTlaPlaces([ruleCover.rule]);
+  }
+  /** A part and the variable that keeps it, which are one box: what both say, each thing once. */
+  function describeKeptPart(keptPart) {
+    var variable = keptPart.variable, part = keptPart.part, status = statusOfBoth(keptPart), covers = valuesOfBoth(keptPart, 'cover');
+    addTitle(part.name, [keptPart.keptAs, covers.join(', '), STATUS_NAMES[status]].filter(Boolean).join(' · '), status);
+    if (covers.length === 1) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[covers[0]]);
+    else [variable, part].forEach(function (element) { if (element.cover) addElement(sheet, 'p', 'mv-cover', element.name + ': ' + COVER_SENTENCES[element.cover]); });
+    valuesOfBoth(keptPart, 'sentence').forEach(function (sentence, index) { addElement(sheet, 'p', index ? 'mv-of-part' : '', sentence); });
+    var fields = addElement(sheet, 'div', 'mv-of-part'); part.fields.forEach(function (field) { addFieldLine(fields, field); });
+    if (contract) describeWhoAndOverHttp(variable);
+    describeModelsOf(variable);
+    describeWhatHappensTo(variable);
+    var codeReferences = new Map(); [variable, part].forEach(function (element) {
+      (element.code || []).forEach(function (codeReference) { if (!codeReferences.has(codeReference.reference)) codeReferences.set(codeReference.reference, codeReference); });
+    });
+    describeCode(Array.from(codeReferences.values()));
+    describeTlaPlaces([variable, part]);
+  }
+  function describeModelsOf(element) {
+    if (element.models.length < 2) return;
+    addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', '));
   }
   function describeElement(element) {
+    var keptPart = keptPartOf(element, nodesById); if (keptPart) { describeKeptPart(keptPart); return; }
     addTitle(element.name || 'Taken for granted', [KIND_NAMES[element.kind], element.cover, STATUS_NAMES[element.status]].filter(Boolean).join(' · '), element.status);
     // No single state breaks what must happen sooner or later: its runs say how it is checked.
     if (element.cover && element.kind !== NodeKind.Eventually) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
     if (element.kind === NodeKind.Assumption) addElement(sheet, 'p', 'mv-cover', assumptionStanding(element));
     addElement(sheet, 'p', '', element.sentence);
     if (contract) describeWhoAndOverHttp(element);
-    if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
+    describeModelsOf(element);
     if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
     if (element.kind === NodeKind.Variable) describeWhatHappensTo(element);
     if (element.kind === NodeKind.Action) describeGuards(element);
@@ -270,10 +311,10 @@
     if (element.statedBy) describeTests(element);
     if (element.testedBy) { addElement(sheet, 'h3', '', 'Tested by'); addTestLines(addElement(sheet, 'ul'), element.testedBy); }
     if (element.kind === NodeKind.Eventually) {
-      describeRuns('Kept by the run', element.keptByRuns, 'No run keeps this.');
-      describeRuns('Broken by the run', element.brokenByRuns, 'No run shows that this can fail.');
+      describeKeepingRuns(element.keptByRuns);
+      if (element.brokenByRuns.length) describeControlRuns(element.brokenByRuns); else addElement(sheet, 'p', 'mv-missing', 'No control run shows that the check can fail.');
     }
-    describeTlaPlace(element);
+    describeTlaPlaces([element]);
   }
   /**
    * Who does an action, and the routes an element is reached by. What is not served says nothing: most elements are
@@ -324,10 +365,10 @@
   function addCodeLines(list, codeReferences) {
     codeReferences.forEach(function (codeReference) {
       var line = addElement(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
-      if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
+      if (classes.length === 1) addClassName(line, classes[0], codeReference.reference);
       else {
         addElement(line, 'span', '', codeReference.reference);
-        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
+        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassName(line, classId, nodesById[classId].name); });
       }
       addWhatIsMissing(line, codeReference.match);
     });
@@ -336,19 +377,26 @@
     var missingText = missingCodeText(match);
     if (missingText) addElement(line, 'span', 'mv-missing', ' ' + missingText);
   }
-  function addClassButton(parent, classId, text) {
-    var classNode = nodesById[classId], button = addElement(parent, 'button', classNode.status, text);
-    button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
+  /** A class in the code, which leads to the map where the page has one. */
+  function addClassName(parent, classId, text) {
+    var classNode = nodesById[classId], hasMap = RV.hasTab(ReviewTab.Map), name = addElement(parent, hasMap ? 'button' : 'span', 'mv-class ' + classNode.status, text);
+    if (hasMap) { name.title = 'Show on the map'; name.onclick = function () { RV.openClass(classId); }; }
     if (STATUS_NAMES[classNode.status]) addElement(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
   }
   function addTestLines(list, testReferences) {
     testReferences.forEach(function (testReference) { addWhatIsMissing(addElement(list, 'li', '', testReference.reference), testReference.match); });
   }
-  /** The runs of TLC that keep, or break, what must happen sooner or later. */
-  function describeRuns(heading, runPaths, sentenceWithoutRun) {
-    if (!runPaths.length) { addElement(sheet, 'p', 'mv-missing', sentenceWithoutRun); return; }
-    addElement(sheet, 'h3', '', heading); var list = addElement(sheet, 'ul');
-    runPaths.forEach(function (runPath) { addElement(list, 'li', '', runPath); });
+  function addRunLines(list, runPaths) { runPaths.forEach(function (runPath) { addElement(list, 'li', '', runPath); }); }
+  /** The runs of TLC in which what must happen sooner or later does. */
+  function describeKeepingRuns(runPaths) {
+    if (!runPaths.length) { addElement(sheet, 'p', 'mv-missing', 'No run keeps this.'); return; }
+    addElement(sheet, 'h3', '', 'Kept by the run'); addRunLines(addElement(sheet, 'ul'), runPaths);
+  }
+  /** The runs that are expected to break a rule: without a word on why, "broken" reads like a fault. */
+  function describeControlRuns(runPaths) {
+    if (!runPaths.length) return;
+    addElement(sheet, 'h3', '', 'Control run'); addElement(sheet, 'p', '', 'The same model without what makes the rule true. It breaks the rule, as expected, which shows that the check can fail.');
+    addRunLines(addElement(sheet, 'ul'), runPaths);
   }
   function describeTests(invariant) {
     if (!invariant.statedBy.length) addElement(sheet, 'p', 'mv-missing', 'No test states this.');
@@ -356,13 +404,15 @@
       addElement(sheet, 'h3', '', 'Stated by'); addTestLines(addElement(sheet, 'ul'), invariant.statedBy);
     }
   }
-  function describeTlaPlace(element) {
-    var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
-    addElement(sheet, 'h3', '', 'TLA+'); addElement(addElement(sheet, 'ul'), 'li', '', written);
+  function describeTlaPlaces(elements) {
+    var places = elements.map(function (element) { return element.place ? element.place.file + ':' + element.place.line : element.tla; }).filter(Boolean); if (!places.length) return;
+    addElement(sheet, 'h3', '', 'TLA+'); var list = addElement(sheet, 'ul');
+    new Set(places).forEach(function (place) { addElement(list, 'li', '', place); });
   }
 
-  RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
   RV.startModels = start;
+  RV.modelTabs = modelTabs;
+  RV.modelTabShown = tabShown;
   RV.modelsShown = shown;
   RV.modelFocus = focus;
 })();

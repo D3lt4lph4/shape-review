@@ -1,4 +1,4 @@
-// The Rules mode of the Model tab: which rows it has, where they stand, and what the built page draws and says of
+// The Rules tab: which rows it has, where they stand, and what the built page draws and says of
 // them: node --test mockups/test/
 // The graph fixtures/lending-rules.json is written by hand in the graph format, so that it has every kind of cover, a
 // rule that nothing covers, references that lead nowhere, and a second model without a rule.
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { RuleCoverKind, modelRulesRows } from '../model-rules-rows.js';
 import { ruleColumns, placeModelRules } from '../model-rules-layout.js';
-import { startModelTab } from './model-tab.mjs';
+import { startReviewPage } from './review-page.mjs';
 
 const PHONE_WIDTH = 352, COMPUTER_WIDTH = 932, WIDTHS = [PHONE_WIDTH, COMPUTER_WIDTH], BOX_HEIGHT = 44, TALL_BOX_HEIGHT = 78;
 const lendingRules = JSON.parse(fs.readFileSync(new URL('fixtures/lending-rules.json', import.meta.url), 'utf8'));
@@ -41,12 +41,16 @@ test('TLC, each test and each reference to the code cover an invariant', () => {
   ]);
 });
 
-test('what must happen sooner or later has the runs that keep it and those that break it', () => {
-  assert.deepEqual(rowOf(rowsOfLending(), 'OldLoansEnd').ruleCovers.map(({ kind, name, fileName }) => [kind, name, fileName]), [
-    [RuleCoverKind.KeptByRun, 'EndOldLoansInSteps_old_loans_end.cfg', null],
-    [RuleCoverKind.BrokenByRun, 'EndOldLoansInSteps_nobody_ends_them.cfg', null],
-    [RuleCoverKind.Test, 'an_old_loan_is_ended_the_next_day', 'old_loans.rs'],
+test('the run that keeps a rule and its control run are one cover', () => {
+  assert.deepEqual(rowOf(rowsOfLending(), 'OldLoansEnd').ruleCovers.map(({ kind, name, controlRunPaths }) => [kind, name, controlRunPaths]), [
+    [RuleCoverKind.KeptByRun, 'EndOldLoansInSteps_old_loans_end.cfg', ['model/tla/runs/EndOldLoansInSteps_nobody_ends_them.cfg']],
+    [RuleCoverKind.Test, 'an_old_loan_is_ended_the_next_day', []],
   ]);
+});
+
+test('two runs that keep a rule are one cover, which names both', () => {
+  const { rows } = modelRulesRows(withRuleChanged('OldLoansEnd', { keptByRuns: ['runs/one.cfg', 'runs/other.cfg'], statedBy: [] }), lendingModel);
+  assert.deepEqual(rowOf(rows, 'OldLoansEnd').ruleCovers.map(({ name, runPaths }) => [name, runPaths]), [['one.cfg, other.cfg', ['runs/one.cfg', 'runs/other.cfg']]]);
 });
 
 test('a test is named by all that follows its file, and a reference to a whole file by the file', () => {
@@ -55,8 +59,9 @@ test('a test is named by all that follows its file, and a reference to a whole f
   assert.deepEqual(rowOf(rows, 'NoLoanBeforeTheRule').ruleCovers.map(({ name, fileName }) => [name, fileName]), [['closing::one_is_refused', 'loans.rs'], ['closing.rs', null]]);
 });
 
-test('neither a missing test nor a run that breaks the rule covers it', () => {
+test('neither a missing test nor a control run alone covers a rule', () => {
   assert.deepEqual(namesWithoutCover(rowsOfLending()), ['NoLoanBeforeTheRule', 'LoansKeepTheirDueDay', 'EverySyncRunEnds']);
+  assert.deepEqual(rowOf(rowsOfLending(), 'EverySyncRunEnds').ruleCovers, []);
 });
 
 test('a check that TLC only works out does not cover an invariant', () => {
@@ -141,22 +146,18 @@ test('a rule has a line to everything beside it, and none where there is nothing
 // ---- the page ----
 
 const press = (parent, text) => parent.all('button').find((button) => button.textContent === text).onclick();
-const modesOf = (tab) => tab.bar.all('button').map((button) => button.textContent);
-function openRules(graph) { const tab = startModelTab(graph, { width: PHONE_WIDTH, height: BOX_HEIGHT }); press(tab.bar, 'Rules'); return tab; }
+function openRules(graph) { const tab = startReviewPage(graph, { width: PHONE_WIDTH, height: BOX_HEIGHT }); tab.openTab('Rules'); return tab; }
 const boxesInDrawing = (tab) => tab.rules.querySelectorAll('[data-element]');
 const boxOf = (tab, id) => boxesInDrawing(tab).find((box) => box.dataset.element === id);
 const coverBoxOf = (tab, words) => tab.rules.querySelectorAll('.ru-cover').find((box) => box.textContent.includes(words));
 function pickModel(tab, modelId) { const picker = tab.bar.all('select')[0]; picker.value = modelId; picker.onchange(); }
 
-test('the mode is not offered where the model has no rule', () => {
-  const withoutRules = { ...lendingRules, nodes: lendingRules.nodes.filter((node) => node.kind !== 'invariant' && node.kind !== 'eventually') };
-  assert.deepEqual(modesOf(startModelTab(lendingRules)), ['By variable', 'Full', 'Rules']); assert.deepEqual(modesOf(startModelTab(withoutRules)), ['By variable', 'Full']);
-});
-
-test('the list of models stays, and a model without a rule picked there opens by variable', () => {
+test('the list of models stays, and a model without a rule picked there opens on its state, without the tab', () => {
   const tab = openRules(lendingRules);
   pickModel(tab, 'model:Page');
-  assert.deepEqual(modesOf(tab), ['By variable', 'Full']); assert.equal(tab.rules.hidden, true); assert.equal(tab.rules.textContent, '');
+  assert.equal(tab.shownTab(), 'State'); assert.ok(!tab.tabNames().includes('Rules')); assert.equal(tab.rules.hidden, true); assert.equal(tab.rules.textContent, '');
+  pickModel(tab, 'model:Lending');
+  assert.ok(tab.tabNames().includes('Rules'));
 });
 
 test('the count says how many rules nothing covers, and only where a phone does not show them all', () => {
@@ -181,10 +182,15 @@ test('a test or code is written by its name first, then its file', () => {
   assert.deepEqual(box.children.map((part) => [part.className, part.textContent]), [['ru-cover-label', 'test'], ['ru-cover-name', 'of_two_starts_one_is_refused'], ['ru-cover-file', 'sync_run.rs']]);
 });
 
-test('a missing reference and a run that breaks the rule look different from a cover', () => {
+test('a missing reference looks different from a cover', () => {
   const { rules } = openRules(lendingRules);
   assert.deepEqual(rules.querySelectorAll('.ru-missing').map((box) => box.textContent), ['code · not in this filesync_run_one_running0005_sync_run.sql', 'test · no such filea_new_rule_leaves_the_due_dayslending_rule.rs']);
-  assert.deepEqual(rules.querySelectorAll('.ru-can-be-broken').map((box) => box.textContent), ['TLC · can be brokenEndOldLoansInSteps_nobody_ends_them.cfg', 'TLC · can be brokenSyncInSteps_nothing_fails_it.cfg']);
+});
+
+test('the control run is a line in the box of the run that keeps the rule, and has no box of its own', () => {
+  const { rules } = openRules(lendingRules);
+  assert.deepEqual(rules.querySelectorAll('.ru-cover').map((box) => box.textContent).filter((words) => /\.cfg/.test(words)), ['TLC · kept by the runEndOldLoansInSteps_old_loans_end.cfgcontrol run breaks it, as expected']);
+  assert.equal(rules.querySelectorAll('.ru-control-run').length, 1);
 });
 
 test('a missing reference is red, a rule that nothing covers orange', () => {
@@ -209,9 +215,9 @@ test('the name of a variable opens its sheet, not that of its rule, and the rule
 });
 
 test('a finding about a rule opens the rules of its model with the rule selected', () => {
-  const tab = startModelTab(lendingRules, { width: PHONE_WIDTH, height: BOX_HEIGHT });
+  const tab = startReviewPage(lendingRules, { width: PHONE_WIDTH, height: BOX_HEIGHT });
   tab.select('invariant:Lending/NoLoanBeforeTheRule');
-  assert.equal(tab.bar.all('button').find((button) => button.textContent === 'Rules').attributes['aria-pressed'], 'true');
+  assert.equal(tab.shownTab(), 'Rules');
   assert.ok(boxOf(tab, 'invariant:Lending/NoLoanBeforeTheRule').classNames.includes('selected'));
 });
 
@@ -223,10 +229,17 @@ test('what covers a rule gives its full reference, and leads to the rule', () =>
   assert.ok(boxOf(tab, 'invariant:Lending/AtMostOneSyncRunRunning').classNames.includes('selected'));
 });
 
-test('a missing reference says so in its sheet, a run whether it can break the rule', () => {
+test('a missing reference says so in its sheet, and a run names its control run', () => {
   const tab = openRules(lendingRules);
   coverBoxOf(tab, 'sync_run_one_running').onclick(); assert.match(tab.sheet.textContent, /backend\/migrations\/0005_sync_run\.sql::sync_run_one_running not in this file/);
-  coverBoxOf(tab, 'nobody_ends_them').onclick(); assert.match(tab.sheet.textContent, /model\/tla\/runs\/EndOldLoansInSteps_nobody_ends_them\.cfgCan breakOldLoansEnd$/);
+  coverBoxOf(tab, 'old_loans_end').onclick();
+  assert.match(tab.sheet.textContent, /kept by the runmodel\/tla\/runs\/EndOldLoansInSteps_old_loans_end\.cfgControl run.*as expected.*model\/tla\/runs\/EndOldLoansInSteps_nobody_ends_them\.cfgCoversOldLoansEnd$/);
+});
+
+test('a rule with a control run only says in its sheet that no run keeps it', () => {
+  const tab = openRules(lendingRules);
+  boxOf(tab, 'eventually:Lending/EverySyncRunEnds').onclick();
+  assert.match(tab.sheet.textContent, /No run keeps this\.Control run.*SyncInSteps_nothing_fails_it\.cfg/);
 });
 
 test('the check of every state gives the place of the rule', () => {

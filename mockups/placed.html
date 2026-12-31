@@ -467,7 +467,7 @@
       tbar = el(view, 'div', null, 'pm-trace'); view.insertBefore(tbar, sheet);
     }
     tbar.textContent = ''; el(tbar, 'span', t.title);
-    el(tbar, 'button', 'Stack').onclick = function () { RV.tab('cs'); };
+    el(tbar, 'button', 'Stack').onclick = function () { RV.tab(ReviewTab.EntryPoints); };
     el(tbar, 'button', 'Map').onclick = function () { leaveTrace(); };
     apply(); all(false);
     if (t.focus && trace.boxes[t.focus]) tselect(t.focus);

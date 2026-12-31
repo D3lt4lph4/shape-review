@@ -1,4 +1,4 @@
-// The findings that the page shows: those of the model that are about what the Model tab does not draw, its actions and
+// The findings that the page shows: those of the model that are about what has no drawing to show it, its actions and
 // state functions, are left out here, in the page; the graph keeps them all. Shown are those of the state (variables
 // and parts), of the rules (invariants, and what must happen sooner or later), and of what holds the guards of the
 // actions, which the sheet of an action says.
@@ -48,7 +48,7 @@ function codeMissingInState(finding, graph) {
   return Object.assign({}, finding, { text: 'The model names code that does not exist (' + counted(evidence.length, 'reference', 'references') + ').', element: evidence[0].element, evidence: evidence });
 }
 
-/** The findings of a graph without what they say of what the Model tab does not draw. */
+/** The findings of a graph without what they say of what has no drawing to show it. */
 function findingsOfState(graph) {
   return graph.findings.map(function (finding) {
     if (finding.kind === ModelFindingKind.Unclassified) return unclassifiedInState(finding, graph);

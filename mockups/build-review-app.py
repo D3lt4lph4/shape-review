@@ -10,10 +10,15 @@
                       docs/graph-format.md, "Findings");
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
-- model-view.html     the Model tab, shown when the graph has a functional model: its state only,
-                      the variables one by one or all in one picture, its HTTP contract, and its rules;
-- variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
+- review-tab.js       the tabs, and which of them a graph has: State, Contract and Rules for a model in
+                      TLA+, else the Map and, with a model of another kind, the Model tab;
+- tab-switching.js    the bar of tabs, starting every tab on a graph, and what joins them (RV);
+- model-view.html     the pane that the tabs of the model share: its state, the variables one by one or
+                      all in one picture, its HTTP contract, its rules, and the sheet of what is selected;
+- model-mode.js       which of these drawings is in which tab;
+- variable-parts.html the class diagram a variable of the state opens into (which part hangs
                       under which, and where the links run: variable-parts.js);
+- kept-part.js        a variable that holds one part, drawn with it as one box;
 - full-state.html     every variable of a model with its parts in one picture (which cell each box
                       stands in: full-state-cells.js; the arrows of the links and their names:
                       link-routes.js and link-labels.js; the drawing: full-state-layout.js);
@@ -33,7 +38,7 @@
 - missing-code.js     the code or the test that the model names and that is not there;
 - model-link-kind.js  the links from an action or a rule to the variables;
 - what-holds-a-guard.js  what holds the guards of an action, and whether an assumption is enforced;
-- state-findings.js   which findings are left out, being about what the Model tab does not draw;
+- state-findings.js   which findings are left out, being about what has no drawing to show it;
 - pan-and-zoom.js     moving over the map and over the whole state;
 - placed.html         the Map tab: the placed map, laid out in the browser by layout-worker.js.
 
@@ -59,7 +64,9 @@ def without_modules(js):
     return js
 links_between_parts_js = without_modules(read('links-between-parts.js'))
 shown_link_kinds_js = without_modules(read('shown-link-kinds.js'))
-variable_parts_js = without_modules(read('variable-parts.js'))
+variable_parts_js = without_modules(read('variable-parts.js')) + without_modules(read('kept-part.js'))
+tabs_js = without_modules(read('review-tab.js')) + read('tab-switching.js')
+model_mode_js = without_modules(read('model-mode.js'))
 state_findings_js = without_modules(read('state-findings.js'))
 what_holds_a_guard_js = without_modules(read('what-holds-a-guard.js'))
 pan_and_zoom_js, part_box_js, boxes_and_lines_js = read('pan-and-zoom.js'), read('part-box.js'), read('boxes-and-lines.js')
@@ -121,10 +128,10 @@ cs_js = sub(cs_js, [
     ("  function stack(c, m, aim) {\n    host.textContent = '';",
      "  function stack(c, m, aim) {\n    host.textContent = ''; cur = { c: c, m: m };"),
     ("    var tree = el('div', 'cs-tree'); host.appendChild(tree);",
-     "    var show = el('button', 'cs-map cs-mapall', 'Show this stack on the map'); show.onclick = function () { onMap(null); }; host.appendChild(show);\n"
+     "    if (RV.hasTab(ReviewTab.Map)) { var show = el('button', 'cs-map cs-mapall', 'Show this stack on the map'); show.onclick = function () { onMap(null); }; host.appendChild(show); }\n"
      "    var tree = el('div', 'cs-tree'); host.appendChild(tree);"),
     ("    box.appendChild(row);\n",
-     "    if (s.own || !depth) box.appendChild(row);\n"
+     "    if (s.own || !depth || !RV.hasTab(ReviewTab.Map)) box.appendChild(row);\n"
      "    else { var line = el('div', 'cs-line'); line.appendChild(row); var mb = el('button', 'cs-map', 'map'); mb.onclick = function () { onMap(s.cls.id); }; line.appendChild(mb); box.appendChild(line); }\n"),
 ])
 a = cs_js.index("  function list() {")
@@ -139,12 +146,12 @@ cs_js = cs_js[:a] + r'''  // Every class and call below an entry point, for show
     return { nodes: nodes, list: calls, root: c.id };
   }
   function title(c, m) { return (verb(m) ? verb(m) + ' ' : '') + epName(c, m, true); }
-  function onMap(focus) { if (!cur) return; var t = collect(cur.c, cur.m); t.title = title(cur.c, cur.m); t.focus = focus; RV.tab('om'); RV.trace(t); }
+  function onMap(focus) { if (!cur) return; var t = collect(cur.c, cur.m); t.title = title(cur.c, cur.m); t.focus = focus; RV.tab(ReviewTab.Map); RV.trace(t); }
   RV.showStackOnMap = onMap;
   // A step named by a path from the graph file (a finding): its stack, opened down to it.
   RV.openPath = function (path) {
     var p = path[0].split('#'), c = byId[p[0]], m = c && method(c, p[1]); if (!m) return;
-    RV.tab('cs'); stack(c, m, path);
+    RV.tab(ReviewTab.EntryPoints); stack(c, m, path);
   };
   RV.reaching = function (id) {
     if (!reach) {
@@ -156,7 +163,7 @@ cs_js = cs_js[:a] + r'''  // Every class and call below an entry point, for show
     }
     // Requests, pages and user actions first; hooks, watchers and child events after them.
     var found = (reach[id] || []).slice().sort(function (a, b) { return (isRequest(b.m) - isRequest(a.m)) || rank(a.m) - rank(b.m); });
-    return found.map(function (e) { return { label: title(e.c, e.m), open: function () { RV.tab('cs'); stack(e.c, e.m); window.scrollTo(0, 0); } }; });
+    return found.map(function (e) { return { label: title(e.c, e.m), open: function () { RV.tab(ReviewTab.EntryPoints); stack(e.c, e.m); window.scrollTo(0, 0); } }; });
   };
 
 ''' + cs_js[a:]
@@ -177,10 +184,9 @@ page = '''<!doctype html>
   @media (min-width: 900px) { body { --bar: 48px; --foot: 0px; } body.rv-single { --bar: 0px; } }
   .rv-tabs { position: fixed; top: calc(var(--top) - 44px); left: 0; right: 0; height: 44px; z-index: 5; display: flex; background: #0b2545; border-bottom: 1px solid #1f426f;
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .rv-tabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
+  .rv-tabs button { flex: 1; padding: 0 4px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
   #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
-  .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
 ''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + ru_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
@@ -194,56 +200,17 @@ page = '''<!doctype html>
   }
 </style>
 ''' + mr_html.strip() + '''
-<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
+<div class="rv-tabs"></div>
 <div id="rv-fd">''' + fd_html.strip() + '''</div>
 <div id="rv-md" class="off">''' + md_html.strip() + '''</div>
 <div id="rv-cs" class="off">''' + cs_html.strip() + '''</div>
 <div id="rv-om" class="off">''' + pm_html.strip() + '''</div>
 <script>
-// Bridge between the parts: tabs, starting every tab on a graph, and the hand-overs between them.
-var RV = (function () {
-  var RV = {}, at = {}, shown = 'fd', first = true, hasModel = false, params = new URLSearchParams(location.search);
-  var panes = { fd: document.getElementById('rv-fd'), md: document.getElementById('rv-md'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
-  // On a wide screen the first pane is always there, so it is never the tab shown: the model is,
-  // else the map. The Model tab goes with the model.
-  var wide = window.matchMedia('(min-width: 1100px)');
-  function settle() {
-    if (shown === 'md' && !hasModel) RV.tab('fd');
-    if (wide.matches && shown === 'fd') RV.tab(hasModel ? 'md' : 'om');
-  }
-  if (wide.addEventListener) wide.addEventListener('change', settle);
-  document.body.classList.add('rv-listing');
-  RV.tab = function (name) {
-    if (name === shown) return;
-    at[shown] = window.scrollY; shown = name;
-    Object.keys(panes).forEach(function (k) { panes[k].className = k === name ? '' : 'off'; });
-    [].forEach.call(document.querySelectorAll('.rv-tabs button'), function (b) { b.setAttribute('aria-pressed', b.dataset.tab === name); });
-    if (name === 'om' && RV.mapShown) RV.mapShown(); else window.scrollTo(0, at[name] || 0);
-    if (name === 'md') RV.modelsShown();
-  };
-  document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
-  window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
-  // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
-  // The models belong to no project: they are drawn from the whole graph.
-  RV.show = function (text, layout, wholeGraph) {
-    at = {}; window.scrollTo(0, 0);
-    var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
-    RV.startFindings(g); RV.startMap(g, l, text);
-    RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
-    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph);
-    settle();
-  };
-  RV.loaded = function () {
-    if (!first) return; first = false;
-    setTimeout(function () { if (params.get('trace')) RV.showStackOnMap(params.get('trace') === '1' ? null : 'cls:' + params.get('trace')); else if (params.get('tab')) RV.tab(params.get('tab')); }, 0);
-  };
-  return RV;
-})();
-</script>
+''' + tabs_js + '''</script>
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + model_words_js + part_box_js + boxes_and_lines_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + lines_through_lanes_js + http_contract_rows_js + http_contract_layout_js + model_rules_rows_js + model_rules_layout_js + md_js + vp_js + fs_js + hc_js + ru_js +'''</script>
+''' + pan_and_zoom_js + model_words_js + part_box_js + boxes_and_lines_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + lines_through_lanes_js + http_contract_rows_js + http_contract_layout_js + model_rules_rows_js + model_rules_layout_js + model_mode_js + md_js + vp_js + fs_js + hc_js + ru_js +'''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

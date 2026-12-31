@@ -1,6 +1,7 @@
-// Which cell of a grid each box of the whole state stands in (mode Full of the Model tab). Each variable is
-// one block of cells: the variable with its root part beside it, the parts that one holds in the rows under
-// them, and so on. The blocks are packed so that the grid is as low as the columns given allow.
+// Which cell of a grid each box of the whole state stands in. Each variable is one block of cells: its box, with the
+// part it holds beside it when there is only one, the parts that one holds in the rows under them, and so on. The box
+// of a variable that keeps one part is that part (kept-part.js). The blocks are packed so that the grid is as low as
+// the columns given allow.
 //
 // A box tree is { id, multiplicity, partsUnder: [box tree] }; a cell is { id, row, column }.
 

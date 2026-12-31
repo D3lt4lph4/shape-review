@@ -1,8 +1,8 @@
-// What the Model tab says of an element selected, run on the built page: node --test mockups/test/
+// What the sheet says of an element of the model selected, run on the built page: node --test mockups/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { startModelTab } from './model-tab.mjs';
+import { startReviewPage } from './review-page.mjs';
 
 const element = (kind, name, more) => ({ id: kind + ':Desk/' + name, kind, name, status: 'unchanged', models: ['model:Desk'], sentence: name + ' says this.', cover: 'checked', ...more });
 const code = (reference, match = 'member') => ({ reference, match });
@@ -24,11 +24,11 @@ const DESK = {
     { from: 'eventually:Desk/DeskIsClosed', to: 'variable:Desk/deskIsOpen', kind: 'reads' },
   ],
 };
-const said = (id) => { const tab = startModelTab(DESK); tab.select(id); return tab.sheet.textContent; };
+const said = (id) => { const tab = startReviewPage(DESK); tab.select(id); return tab.sheet.textContent; };
 const press = (sheet, text) => sheet.all('button').find((button) => button.textContent === text).onclick();
 
 test('a variable names the actions that change it, and one of them opens with its guard', () => {
-  const { sheet, select } = startModelTab(DESK);
+  const { sheet, select } = startReviewPage(DESK);
   select('variable:Desk/deskIsOpen');
   assert.match(sheet.textContent, /Changed byOpenSooner or laterDeskIsClosed/);
   press(sheet, 'Open');
@@ -40,7 +40,7 @@ test('a test of a guard that is not in its file is said to be missing', () => {
 });
 
 test('a covered guard leads to its assumption, which the code enforces', () => {
-  const { sheet, select } = startModelTab(DESK);
+  const { sheet, select } = startReviewPage(DESK);
   select('action:Desk/Sell');
   assert.match(sheet.textContent, /covered by OneClerkHe also closes\./);
   press(sheet, 'OneClerk');
@@ -59,15 +59,15 @@ test('an assumption without a name is taken on trust', () => {
   assert.match(said('assumption:Desk/The clock.'), /Taken for granted.*taken on trustThe clock\./);
 });
 
-test('what must happen sooner or later says its runs, and that none shows it can fail', () => {
-  assert.match(said('eventually:Desk/DeskIsClosed'), /sooner or later · checkedDeskIsClosed says this\..*Kept by the runruns\/closed\.cfgNo run shows that this can fail\./);
+test('what must happen sooner or later says its runs, and that no control run shows the check can fail', () => {
+  assert.match(said('eventually:Desk/DeskIsClosed'), /sooner or later · checkedDeskIsClosed says this\..*Kept by the runruns\/closed\.cfgNo control run shows that the check can fail\./);
 });
 
 // ---- who does an element, and how it is reached over HTTP ----
 
 const readGraph = (name) => JSON.parse(fs.readFileSync(new URL('fixtures/' + name, import.meta.url), 'utf8'));
 const toolShed = readGraph('tool-shed.json'), readingRoom = readGraph('reading-room.json');
-const sheetOf = (graph, id) => { const tab = startModelTab(graph); tab.select(id); return tab; };
+const sheetOf = (graph, id) => { const tab = startReviewPage(graph); tab.select(id); return tab; };
 /** What stands between the sentence of an element and the next section. */
 const overHttp = (graph, id) => { const list = sheetOf(graph, id).sheet.querySelector('.mv-reach'); return list && list.children.map((line) => line.textContent); };
 
@@ -109,26 +109,25 @@ test('the sheets of a graph without a contract are unchanged', () => {
   assert.match(tab.sheet.textContent, /The librarian sets the hours\.(?!librarian)/);
 });
 
-const pressedMode = (tab) => tab.bar.all('button').find((button) => button.attributes['aria-pressed'] === 'true').textContent;
 const backOf = (tab) => tab.sheet.querySelector('.mv-back');
 /** A tap on the first actor or route that the sheet names. */
 const tapFirstOfSheet = (tab) => tab.sheet.querySelector('.mv-reach').all('button')[0].onclick();
 
-test('the sheet reached in the contract leads back to the mode and the element left', () => {
-  const tab = startModelTab(toolShed);
-  press(tab.bar, 'Rules');
+test('the sheet reached in the contract leads back to the tab and the element left', () => {
+  const tab = startReviewPage(toolShed);
+  tab.openTab('Rules');
   tab.rules.querySelectorAll('.ru-read').find((name) => name.textContent === 'shedRule').onclick({ stopPropagation: () => {} });
   tapFirstOfSheet(tab);
-  assert.equal(pressedMode(tab), 'Contract'); assert.equal(backOf(tab).textContent, 'back');
+  assert.equal(tab.shownTab(), 'Contract'); assert.equal(backOf(tab).textContent, 'back');
   backOf(tab).onclick();
-  assert.equal(pressedMode(tab), 'Rules'); assert.match(tab.sheet.textContent, /^×shedRulevariable/); assert.equal(backOf(tab), null);
+  assert.equal(tab.shownTab(), 'Rules'); assert.match(tab.sheet.textContent, /^×ShedRulekept as shedRule/); assert.equal(backOf(tab), null);
 });
 
-test('back returns to an action by variable, one level only', () => {
+test('back returns to an action selected in the state, one level only', () => {
   const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
   tapFirstOfSheet(tab);
   backOf(tab).onclick();
-  assert.equal(pressedMode(tab), 'By variable'); assert.match(tab.sheet.textContent, /^×ChangeHoursaction/); assert.equal(backOf(tab), null);
+  assert.equal(tab.shownTab(), 'State'); assert.match(tab.sheet.textContent, /^×ChangeHoursaction/); assert.equal(backOf(tab), null);
 });
 
 test('the way back is gone once something else is selected, and none is offered within the contract', () => {
@@ -137,7 +136,7 @@ test('the way back is gone once something else is selected, and none is offered 
   press(tab.sheet, 'ChangeHours');
   assert.equal(backOf(tab), null);
   tapFirstOfSheet(tab);
-  assert.equal(pressedMode(tab), 'Contract'); assert.equal(backOf(tab), null);
+  assert.equal(tab.shownTab(), 'Contract'); assert.equal(backOf(tab), null);
 });
 
 test('a tap on an actor or on a route of a sheet shows it in the contract', () => {
@@ -145,7 +144,7 @@ test('a tap on an actor or on a route of a sheet shows it in the contract', () =
     const tab = sheetOf(readingRoom, 'action:ReadingRoom/ChangeHours');
     tab.sheet.querySelector('.mv-reach').children.find((line) => line.textContent === lineText).all('button')[0].onclick();
     assert.match(tab.sheet.textContent, saidOfIt);
-    assert.equal(tab.bar.all('button').find((button) => button.textContent === 'Contract').attributes['aria-pressed'], 'true');
+    assert.equal(tab.shownTab(), 'Contract');
     assert.equal(tab.contract.querySelectorAll('.selected').length, 1);
   });
 });

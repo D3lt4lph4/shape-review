@@ -6,7 +6,7 @@
   .fs-block { position: absolute; border-radius: 10px; background: color-mix(in srgb, var(--pale) 7%, transparent); }
   .mv .fs-box { position: absolute; min-width: 0; max-width: none; }
   .fs-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; }
-  .fs-box .vp-name { line-height: 18px; } .fs-box .vp-cover { line-height: 14px; }
+  .fs-box .vp-name { line-height: 18px; } .fs-box .vp-cover { line-height: 14px; } .fs-box .vp-kept-as { order: 0; }
   .mv .fs-box .vp-fields { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; text-align: left; }
   .mv .fs-box.fs-lifted { z-index: 1; box-shadow: 0 0 0 2px var(--text), 0 8px 18px #0009; }
   .fs-holds { fill: none; stroke: var(--pale); stroke-width: 1.4; }
@@ -19,8 +19,9 @@
 </style>
 <script>
 // Everything one model keeps, in one picture to move over and zoom (pan-and-zoom.js): where things stand is
-// worked out by full-state-layout.js for the width there is. A tap on a part opens its fields in place, one on its
-// name again closes them; a tap on the fields, on a variable or on the name of an arrow selects what it is about.
+// worked out by full-state-layout.js for the width there is. A variable that keeps one part is drawn as that part
+// (kept-part.js). A tap on a part opens its fields in place, one on its name again closes them; a tap
+// on the fields, on a variable without them or on the name of an arrow selects what it is about.
 // The arrows drawn are those of the kinds switched on (shown-link-kinds.js). A box can be dragged elsewhere and
 // keeps that place (moved-box-places.js), its lines routed to it (lines-around-moved-boxes.js), until "Fit".
 // RV.drawFullState(host, variables, nodesById, matches, { select }, { shownLinkKinds, movedPlaces })
@@ -43,7 +44,7 @@
   window.RV.drawFullState = function (host, variables, nodesById, matches, actions, chosen) {
     var view = addElement(host, 'div', 'fs'), drawing = addElement(view, 'div', 'fs-drawing');
     var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], linksOfEveryKind = [], links = [], arrangement = null, drawnWidth = 0;
-    var movedPlaces = chosen.movedPlaces, shownLinkKinds = chosen.shownLinkKinds, selected = { id: null, matchId: undefined };
+    var movedPlaces = chosen.movedPlaces, shownLinkKinds = chosen.shownLinkKinds, selected = { ids: [], matchId: undefined };
     var computed = null, picture = { left: 0, top: 0, width: 1, height: 1 }, redraw = 0;
     var gestures = panAndZoom(view, { drawnSize: function () { return { w: picture.width, h: picture.height }; }, isControl: function () { return false; }, moved: move, tapped: tap, carried: carried });
     // The view takes the clicks of a finger or the mouse as taps; those left come from the keyboard.
@@ -51,10 +52,15 @@
 
     var drawnPartIds = new Set();
     var variableTrees = variables.map(function (variable) {
-      return { id: variable.id, element: variable, multiplicity: null, partsUnder: partsUnderVariable(variable, nodesById, drawnPartIds).map(function (held) { return treeOf(held, variable); }) };
+      var partsHeld = partsUnderVariable(variable, nodesById, drawnPartIds), keptPartBox = boxOfKeptPart(variable, nodesById);
+      if (!keptPartBox) return { id: variable.id, element: variable, multiplicity: null, partsUnder: partsHeld.map(function (held) { return treeOf(held, variable); }) };
+      var kept = partsHeld[0];
+      // The links lead to parts: their one box has the id of the part. A second variable that keeps it has a box of its own.
+      return { id: kept.isDrawnAbove ? variable.id : kept.part.id, element: keptPartBox, part: kept.part, isDrawnAbove: kept.isDrawnAbove, multiplicity: null,
+        partsUnder: kept.partsUnder.map(function (held) { return treeOf(held, kept.part); }) };
     });
     function treeOf(held, holder) {
-      return { id: held.isDrawnAbove ? holder.id + ' > ' + held.part.id : held.part.id, element: held.part, isDrawnAbove: held.isDrawnAbove, multiplicity: multiplicityText(held.multiplicities),
+      return { id: held.isDrawnAbove ? holder.id + ' > ' + held.part.id : held.part.id, element: held.part, part: held.part, isDrawnAbove: held.isDrawnAbove, multiplicity: multiplicityText(held.multiplicities),
         partsUnder: held.partsUnder.map(function (under) { return treeOf(under, held.part); }) };
     }
 
@@ -66,9 +72,10 @@
       linksOfEveryKind = linksBetweenParts(drawnPartIds, nodesById, matches);
     }
     function drawBox(boxTree) {
-      var isPart = Boolean(boxTree.element.fields), box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box ' + (isPart ? 'fs-part' : 'vp-variable'));
+      var isPart = Boolean(boxTree.part), isOfVariable = !isPart || Boolean(boxTree.element.keptAs);
+      var box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box' + (isPart ? ' fs-part' : '') + (isOfVariable ? ' vp-variable' : ''));
       var heading = box.querySelector('.vp-heading');
-      heading.dataset.tap = boxTree.isDrawnAbove ? Tap.GoTo : isPart ? Tap.Open : Tap.Select;
+      heading.dataset.tap = !isPart ? Tap.Select : !boxTree.isDrawnAbove ? Tap.Open : isOfVariable ? Tap.Select : Tap.GoTo;
       if (heading.dataset.tap === Tap.Open) heading.setAttribute('aria-expanded', 'false');
       return box;
     }
@@ -164,19 +171,21 @@
       var id = button.closest('[data-element]').dataset.element;
       if (button.dataset.tap === Tap.Select) { actions.select(id, button.dataset.match); return; }
       if (button.dataset.tap === Tap.GoTo) { bringIntoView(placedBoxes.get(id), placedBoxes.get(id).height, 0); return; }
-      var before = placedBoxes.get(id), at = gestures.position;
-      toggleFields(id); place();
-      var after = placedBoxes.get(id);
+      // A box that opens is the one of its part, whatever it selects.
+      var partId = button.closest('.fs-box').dataset.box, before = placedBoxes.get(partId), at = gestures.position;
+      toggleFields(partId); place();
+      var after = placedBoxes.get(partId);
       // The box stays under the finger and the others make room; a picture that fits the width stays in its middle.
       var spaceBeside = view.clientWidth - picture.width * at.k;
       gestures.moveTo(at.k, spaceBeside >= 0 ? spaceBeside / 2 - picture.left * at.k : at.x + (before.x - after.x) * at.k, at.y + (before.y - after.y) * at.k, false);
       bringIntoView(after, after.height, 0);
     }
 
-    function isSelectedArrow(arrow) { return arrow.name.dataset.element === selected.id && arrow.name.dataset.match === selected.matchId; }
+    function isSelected(element) { return selected.ids.indexOf(element.dataset.element) >= 0; }
+    function isSelectedArrow(arrow) { return isSelected(arrow.name) && arrow.name.dataset.match === selected.matchId; }
     function markSelected() {
-      arrows.forEach(function (arrow) { var isSelected = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
-      boxesById.forEach(function (box) { box.classList.toggle('selected', box.dataset.element === selected.id); });
+      arrows.forEach(function (arrow) { var isMarked = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isMarked); arrow.name.classList.toggle('selected', isMarked); });
+      boxesById.forEach(function (box) { box.classList.toggle('selected', isSelected(box)); });
     }
 
     drawBoxes();
@@ -191,10 +200,11 @@
       },
       /** Draws again when the width there is has changed; the height changes with the bars of a phone's browser. */
       resized: function () { if (view.clientWidth && view.clientWidth !== drawnWidth) { place(); fit(false); } },
-      showSelected: function (id, matchId, sheetHeight) {
-        selected = { id: id, matchId: matchId }; markSelected();
-        if (!id) return;
-        var arrow = arrows.filter(isSelectedArrow)[0], placed = placedBoxes.get(id);
+      /** `ids` are those of what is selected: two for a part and the variable that keeps it, none for nothing. */
+      showSelected: function (ids, matchId, sheetHeight) {
+        selected = { ids: ids, matchId: matchId }; markSelected();
+        if (!ids.length) return;
+        var arrow = arrows.filter(isSelectedArrow)[0], box = Array.from(boxesById.values()).filter(isSelected)[0], placed = box && placedBoxes.get(box.dataset.box);
         if (arrow) bringIntoView(arrow.label, arrow.label.height, sheetHeight); else if (placed) bringIntoView(placed, Math.min(placed.height, 60), sheetHeight);
       },
     };

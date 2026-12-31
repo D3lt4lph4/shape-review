@@ -1,5 +1,5 @@
 // Which kinds of link the whole state draws between its parts (the lines that say "holds" are its tree and always
-// stay): the two switches in the bar of the Model tab, each with a sample of its line and its name.
+// stay): the two switches in the bar over it, each with a sample of its line and its name.
 // The page has this code put in by build-review-app.py; node --test imports it.
 import { LinkKind } from './links-between-parts.js';
 

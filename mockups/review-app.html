@@ -9,10 +9,9 @@
   @media (min-width: 900px) { body { --bar: 48px; --foot: 0px; } body.rv-single { --bar: 0px; } }
   .rv-tabs { position: fixed; top: calc(var(--top) - 44px); left: 0; right: 0; height: 44px; z-index: 5; display: flex; background: #0b2545; border-bottom: 1px solid #1f426f;
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .rv-tabs button { flex: 1; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
+  .rv-tabs button { flex: 1; padding: 0 4px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
   #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
-  .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
   .fd { min-height: 100vh; background: #0b2545; color: #e6f0ff; padding: 6px 14px 40px; box-sizing: border-box;
@@ -429,10 +428,10 @@
   .mv-sheet[hidden] { display: none; }
   .mv-sheet h2 { margin: 0 0 4px; padding-right: 40px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
   .mv-sheet h2 small { margin-left: 6px; font: 400 12px var(--mono); color: var(--status, var(--pale)); }
-  .mv-sheet p { margin: 0; overflow-wrap: anywhere; }
+  .mv-sheet p { margin: 0; overflow-wrap: anywhere; } .mv-sheet .mv-of-part { margin-top: 6px; }
   .mv-sheet .mv-cover { margin-bottom: 6px; font: 12px var(--mono); color: var(--muted); }
   .mv-sheet li { padding: 5px 0; font: 12.5px var(--mono); overflow-wrap: anywhere; } .mv-sheet li small { font-size: 12px; color: var(--muted); }
-  .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); }
+  .mv-sheet li button { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; color: var(--status, var(--text)); } .mv-sheet .mv-class { color: var(--status, var(--text)); }
   .mv-sheet .mv-missing, .mv-sheet li.mv-missing, .mv-sheet li .mv-missing { color: var(--removed); }
   .mv-sheet .mv-reach { margin-top: 6px; } .mv-sheet .mv-reach li { padding: 3px 0; }
   .mv-sheet li button.mv-route { display: flex; align-items: center; gap: 9px; text-decoration: none; }
@@ -452,6 +451,8 @@
   .mv .vp-heading { display: flex; width: 100%; border: 0; background: none; text-align: left; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 10px; padding: 5px 10px; }
   .vp-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .vp-cover { font: 400 11px var(--mono); color: var(--muted); }
+  /* On a line of its own, under the name and what stands beside it. */
+  .vp-kept-as { order: 1; width: 100%; font: 400 11px/14px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   .vp-fields { display: block; padding: 5px 10px 6px; border-top: 1px solid color-mix(in srgb, var(--status) 45%, transparent); }
   .vp-field { display: block; padding-left: 14px; text-indent: -14px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; } .vp-set { color: var(--muted); }
   .mv .vp-reference { position: relative; display: block; width: 100%; padding: 0 0 0 14px; border: 0; background: none; text-align: left; text-indent: 0; font: 500 12px/22px var(--mono); color: var(--text); overflow-wrap: anywhere; }
@@ -481,7 +482,7 @@
   .fs-block { position: absolute; border-radius: 10px; background: color-mix(in srgb, var(--pale) 7%, transparent); }
   .mv .fs-box { position: absolute; min-width: 0; max-width: none; }
   .fs-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; }
-  .fs-box .vp-name { line-height: 18px; } .fs-box .vp-cover { line-height: 14px; }
+  .fs-box .vp-name { line-height: 18px; } .fs-box .vp-cover { line-height: 14px; } .fs-box .vp-kept-as { order: 0; }
   .mv .fs-box .vp-fields { width: 100%; border-width: 1px 0 0; border-style: solid; background: none; text-align: left; }
   .mv .fs-box.fs-lifted { z-index: 1; box-shadow: 0 0 0 2px var(--text), 0 8px 18px #0009; }
   .fs-holds { fill: none; stroke: var(--pale); stroke-width: 1.4; }
@@ -535,8 +536,7 @@
   .ru-cover-name, .ru-cover-file { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
   .ru-cover-name { font: 12px/16px var(--mono); }
   .ru-cover-file { font: 10.5px/14px var(--mono); color: var(--muted); }
-  /* A run that breaks the rule is no cover: it shows that the check can fail. */
-  .mv .ru-cover.ru-can-be-broken { border-style: dashed; background: none; color: var(--muted); } .ru-can-be-broken .ru-cover-label { font-weight: 400; color: var(--muted); }
+  .ru-control-run { display: block; margin-top: 3px; font: 11px/14px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
   .mv .ru-cover.ru-missing { border-color: var(--missing-cover); color: var(--missing-cover); } .ru-missing .ru-cover-label, .ru-missing .ru-cover-file { color: var(--missing-cover); }
   .ru-narrow .ru-box .vp-heading { padding: 4px 5px; } .ru-narrow .ru-reads { padding: 0 5px 3px; } .ru-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .mv .ru-narrow .ru-cover { padding: 4px 6px; } .ru-narrow .ru-cover-name { font-size: 11.5px; line-height: 15px; }
@@ -562,7 +562,7 @@
 <div class="mr-sub" id="mr-sub"></div>
 <div class="mr-panel" id="mr-panel" hidden></div>
 <div class="mr-list" id="mr-list"></div>
-<div class="rv-tabs"><button data-tab="fd" aria-pressed="true">Findings</button><button data-tab="md" aria-pressed="false">Model</button><button data-tab="cs" aria-pressed="false">Entry points</button><button data-tab="om" aria-pressed="false">Map</button></div>
+<div class="rv-tabs"></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
 <div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
@@ -574,42 +574,114 @@
   <div class="pm-sheet" id="pm-sheet" hidden></div>
 </div></div>
 <script>
-// Bridge between the parts: tabs, starting every tab on a graph, and the hand-overs between them.
+// The tabs of the review page, and which of them a graph has. A model written in TLA+ says what the system keeps, how
+// it is reached and what must hold: three questions, each a tab of its own. The code is then reached from the model,
+// so that the map of the classes is not a tab. Any other graph has the map, and one tab for the model it may have.
+// The page has this code put in by build-review-app.py; node --test imports it.
+
+/** The values are those of `?tab=` in an address: `md`, `cs`, `om` and `fd` are in links already given away. */
+var ReviewTab = Object.freeze({ Findings: 'fd', State: 'state', Contract: 'contract', Rules: 'rules', Model: 'md', EntryPoints: 'cs', Map: 'om' });
+var REVIEW_TAB_NAMES = Object.freeze({
+  [ReviewTab.Findings]: 'Findings', [ReviewTab.State]: 'State', [ReviewTab.Contract]: 'Contract', [ReviewTab.Rules]: 'Rules',
+  [ReviewTab.Model]: 'Model', [ReviewTab.EntryPoints]: 'Entry points', [ReviewTab.Map]: 'Map'
+});
+var MODEL_TABS = Object.freeze([ReviewTab.State, ReviewTab.Contract, ReviewTab.Rules, ReviewTab.Model]);
+
+function isModelTab(tab) { return MODEL_TABS.indexOf(tab) >= 0; }
+
+/**
+ * Whether the graph has a model written in TLA+ and not in `model.toml`: only the first has a contract, and only its
+ * elements say how far they are verified (graph format, "Without TLA+ files").
+ */
+function statesModelInTla(graph) {
+  return graph.nodes.some(function (node) { return node.kind === 'model'; })
+    && Boolean(graph.httpContract || graph.nodes.some(function (node) { return node.models && node.cover; }));
+}
+
+/** The tabs offered, from left to right; `modelTabs` are those of the model that have something to draw. */
+function tabsOffered(modelTabs, isModelInTla) {
+  return [ReviewTab.Findings].concat(modelTabs, ReviewTab.EntryPoints, isModelInTla ? [] : ReviewTab.Map);
+}
+
+/**
+ * The tab that stands for the one asked for, or null when none does. The model tabs stand for each other: a link to
+ * the Model tab opens a graph that has State in its place, and stays where it is when it is there already.
+ */
+function tabStandingFor(wantedTab, offeredTabs, shownTab) {
+  if (offeredTabs.indexOf(wantedTab) >= 0) return wantedTab;
+  if (!isModelTab(wantedTab)) return null;
+  if (isModelTab(shownTab) && offeredTabs.indexOf(shownTab) >= 0) return shownTab;
+  return offeredTabs.find(isModelTab) || null;
+}
+// What joins the parts of the review page: its tabs, starting each of them on a graph, and the calls from one part to
+// another, all on the one object RV. Which tabs a graph has: review-tab.js.
+// The page has this code put in, before that of every tab, by build-review-app.py.
 var RV = (function () {
-  var RV = {}, at = {}, shown = 'fd', first = true, hasModel = false, params = new URLSearchParams(location.search);
-  var panes = { fd: document.getElementById('rv-fd'), md: document.getElementById('rv-md'), cs: document.getElementById('rv-cs'), om: document.getElementById('rv-om') };
-  // On a wide screen the first pane is always there, so it is never the tab shown: the model is,
-  // else the map. The Model tab goes with the model.
-  var wide = window.matchMedia('(min-width: 1100px)');
-  function settle() {
-    if (shown === 'md' && !hasModel) RV.tab('fd');
-    if (wide.matches && shown === 'fd') RV.tab(hasModel ? 'md' : 'om');
-  }
-  if (wide.addEventListener) wide.addEventListener('change', settle);
-  document.body.classList.add('rv-listing');
-  RV.tab = function (name) {
-    if (name === shown) return;
-    at[shown] = window.scrollY; shown = name;
-    Object.keys(panes).forEach(function (k) { panes[k].className = k === name ? '' : 'off'; });
-    [].forEach.call(document.querySelectorAll('.rv-tabs button'), function (b) { b.setAttribute('aria-pressed', b.dataset.tab === name); });
-    if (name === 'om' && RV.mapShown) RV.mapShown(); else window.scrollTo(0, at[name] || 0);
-    if (name === 'md') RV.modelsShown();
+  var RV = {}, scrollByTab = {}, shownTab = ReviewTab.Findings, offeredTabs = [ReviewTab.Findings], isModelInTla = false, isFirstGraph = true, addressParameters = new URLSearchParams(location.search);
+  // The three tabs of a model in TLA+ are drawn in one pane, as is the one tab of any other.
+  var PANE_IDS = {
+    [ReviewTab.Findings]: 'rv-fd', [ReviewTab.State]: 'rv-md', [ReviewTab.Contract]: 'rv-md', [ReviewTab.Rules]: 'rv-md',
+    [ReviewTab.Model]: 'rv-md', [ReviewTab.EntryPoints]: 'rv-cs', [ReviewTab.Map]: 'rv-om'
   };
-  document.querySelector('.rv-tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) RV.tab(e.target.dataset.tab); });
+  var tabStrip = document.querySelector('.rv-tabs');
+  var tabButtons = Object.values(ReviewTab).map(function (tab) {
+    var button = document.createElement('button'); button.dataset.tab = tab; button.textContent = REVIEW_TAB_NAMES[tab]; button.onclick = function () { RV.tab(tab); };
+    return tabStrip.appendChild(button);
+  });
+  // On a wide screen the findings are always there beside the other tabs, so they are never the tab shown.
+  var wideScreen = window.matchMedia('(min-width: 1100px)');
+
+  function markTabs() {
+    tabButtons.forEach(function (button) {
+      button.hidden = offeredTabs.indexOf(button.dataset.tab) < 0; button.setAttribute('aria-pressed', String(button.dataset.tab === shownTab));
+    });
+  }
+  function offerTabs() { offeredTabs = tabsOffered(RV.modelTabs(), isModelInTla); markTabs(); }
+  /** Leaves a tab that the graph does not have. */
+  function settle() {
+    if (offeredTabs.indexOf(shownTab) < 0) RV.tab(tabStandingFor(shownTab, offeredTabs, shownTab) || ReviewTab.Findings);
+    if (wideScreen.matches && shownTab === ReviewTab.Findings) RV.tab(offeredTabs.find(isModelTab) || ReviewTab.Map);
+  }
+  if (wideScreen.addEventListener) wideScreen.addEventListener('change', settle);
+  document.body.classList.add('rv-listing');
+
+  RV.hasTab = function (tab) { return offeredTabs.indexOf(tab) >= 0; };
+  /** Shows a tab, or the one that stands for it; nothing happens where the graph has neither. */
+  RV.tab = function (wantedTab) {
+    var tab = tabStandingFor(wantedTab, offeredTabs, shownTab);
+    if (!tab || tab === shownTab) return;
+    scrollByTab[shownTab] = window.scrollY; shownTab = tab;
+    new Set(Object.values(PANE_IDS)).forEach(function (paneId) { document.getElementById(paneId).className = paneId === PANE_IDS[tab] ? '' : 'off'; });
+    markTabs();
+    if (tab === ReviewTab.Map) { RV.mapShown(); return; }
+    if (isModelTab(tab)) RV.modelTabShown(tab);
+    window.scrollTo(0, scrollByTab[tab] || 0);
+  };
+  /** Another model of the same graph is shown, which may have other tabs. */
+  RV.modelChanged = function () { offerTabs(); settle(); };
   window.addEventListener('resize', function () { if (RV.omResize) RV.omResize(); if (RV.modelsShown) RV.modelsShown(); });
+
   // Starts every tab on one graph file's text and its map layout (or null); the tab shown stays.
   // The models belong to no project: they are drawn from the whole graph.
   RV.show = function (text, layout, wholeGraph) {
-    at = {}; window.scrollTo(0, 0);
-    var g = JSON.parse(text), l = null; try { l = layout ? JSON.parse(layout) : null; } catch (e) { l = null; }
-    RV.startFindings(g); RV.startMap(g, l, text);
+    scrollByTab = {}; window.scrollTo(0, 0);
+    var graph = JSON.parse(text), mapLayout = null; try { mapLayout = layout ? JSON.parse(layout) : null; } catch (error) { mapLayout = null; }
+    // The model first: the other parts offer a way to the map only where it is a tab.
+    isModelInTla = statesModelInTla(wholeGraph); RV.startModels(wholeGraph); offerTabs();
+    RV.startFindings(graph); RV.startMap(graph, mapLayout, text);
     RV.startCs(JSON.parse(text));  // the call-stack part adds to the objects it reads: its own copy
-    hasModel = RV.hasModel(wholeGraph); document.body.classList.toggle('rv-model', hasModel); RV.startModels(wholeGraph);
     settle();
+    if (isModelTab(shownTab)) RV.modelTabShown(shownTab);
   };
+  function followAddress() {
+    var tracedClass = addressParameters.get('trace'), wantedTab = addressParameters.get('tab');
+    if (tracedClass && RV.hasTab(ReviewTab.Map)) RV.showStackOnMap(tracedClass === '1' ? null : 'cls:' + tracedClass);
+    else if (tracedClass) RV.tab(ReviewTab.EntryPoints);
+    else if (wantedTab) RV.tab(wantedTab);
+  }
   RV.loaded = function () {
-    if (!first) return; first = false;
-    setTimeout(function () { if (params.get('trace')) RV.showStackOnMap(params.get('trace') === '1' ? null : 'cls:' + params.get('trace')); else if (params.get('tab')) RV.tab(params.get('tab')); }, 0);
+    if (!isFirstGraph) return; isFirstGraph = false;
+    setTimeout(followAddress, 0);
   };
   return RV;
 })();
@@ -624,9 +696,10 @@ var RV = (function () {
   function goes(to, spot) {
     var b;
     if (spot.path && spot.path.length) { b = el(to, 'button', '', 'stack'); b.onclick = function () { RV.openPath(spot.path); }; }
-    if (spot['class']) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab('om'); RV.mapFocus(spot['class']); }; }
-    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab('md'); RV.modelFocus(spot.element); }; }
-    return to;
+    if (spot['class'] && RV.hasTab(ReviewTab.Map)) { b = el(to, 'button', '', 'map'); b.onclick = function () { RV.tab(ReviewTab.Map); RV.mapFocus(spot['class']); }; }
+    if (spot.element) { b = el(to, 'button', '', 'model'); b.onclick = function () { RV.tab(ReviewTab.Model); RV.modelFocus(spot.element); }; }
+    // A class leads nowhere without a map.
+    if (!to.firstChild) to.remove();
   }
   function start(g) {
     host.textContent = '';
@@ -656,7 +729,7 @@ var RV = (function () {
 </script>
 <script>
 // Moving over a drawing larger than the screen, with one finger or the mouse, two fingers or the wheel:
-// the Map tab and the whole state of the Model tab. The drawing itself is moved by `moved`.
+// the map and the whole state of a model. The drawing itself is moved by `moved`.
 //
 //   panAndZoom(view, { drawnSize, isControl, moved, tapped }) -> { position, moveTo, zoomAt }
 //   view       the element that shows a part of the drawing
@@ -754,21 +827,25 @@ function missingCodeText(match) {
   if (match === MissingCode.NoItem) return 'not in this file';
   return null;
 }
-// The links from an action or a rule to the variables that the Model tab follows (graph format, "The model").
+// The links from an action or a rule to the variables that the page follows (graph format, "The model").
 // The page has this code put in by build-review-app.py; node --test imports it.
 var ModelLinkKind = Object.freeze({ Changes: 'changes', Reads: 'reads' });
 // The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it; the
-// HTTP contract draws its actors and its elements with it as well, and the rules mode its variables and its rules.
+// HTTP contract draws its actors and its elements with it as well, and the drawing of the rules its rules.
 // Its look is in variable-parts.html.
 var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
 
 function addElement(parent, tag, className, text) { var element = document.createElement(tag); if (className) element.className = className; if (text != null) element.textContent = text; parent.appendChild(element); return element; }
 
-/** A box with the name and how far it is verified. Its heading is the button that a keyboard reaches; a tap anywhere on it calls `tapped`. */
+/**
+ * A box with the name, how a variable keeps it where one does (kept-part.js), and how far it is verified. Its heading
+ * is the button that a keyboard reaches; a tap anywhere on it calls `tapped`.
+ */
 function addPartBox(parent, element, className, tapped) {
   var box = addElement(parent, 'div', 'vp-box ' + className + ' ' + element.status), heading = addElement(box, 'button', 'vp-heading');
   if (element.cover === Cover.Declared) box.classList.add('vp-declared');
   addName(addElement(heading, 'span', 'vp-name'), element.name);
+  if (element.keptAs) addName(addElement(heading, 'span', 'vp-kept-as'), element.keptAs);
   if (element.cover) addElement(heading, 'span', 'vp-cover', element.cover);
   box.dataset.element = element.id; if (tapped) box.onclick = function () { tapped(element.id); };
   return box;
@@ -806,7 +883,7 @@ function addLine(svg, className, stretches) {
   line.setAttribute('d', stretches.map(function (stretch) { return 'M' + stretch[0].join(' ') + ' L' + stretch[1].join(' '); }).join(' '));
   return line;
 }
-// What the sheet of the Model tab says of an action that looks before it acts: the guards of its steps and what
+// What the sheet of a model element says of an action that looks before it acts: the guards of its steps and what
 // holds each one, and whether an assumption is enforced by the code or taken on trust.
 // The page has this code put in by build-review-app.py; node --test imports it.
 var GuardRealisation = Object.freeze({ OwnMechanism: 'ownMechanism', CoveredByAssumption: 'coveredByAssumption', Nothing: 'nothing' });
@@ -828,7 +905,7 @@ function elementsLinkedToVariable(graph, variableId, elementKind, linkKind) {
   var fromIds = new Set(graph.links.filter(function (link) { return link.kind === linkKind && link.to === variableId; }).map(function (link) { return link.from; }));
   return graph.nodes.filter(function (node) { return node.kind === elementKind && fromIds.has(node.id); });
 }
-// The findings that the page shows: those of the model that are about what the Model tab does not draw, its actions and
+// The findings that the page shows: those of the model that are about what has no drawing to show it, its actions and
 // state functions, are left out here, in the page; the graph keeps them all. Shown are those of the state (variables
 // and parts), of the rules (invariants, and what must happen sooner or later), and of what holds the guards of the
 // actions, which the sheet of an action says.
@@ -875,7 +952,7 @@ function codeMissingInState(finding, graph) {
   return Object.assign({}, finding, { text: 'The model names code that does not exist (' + counted(evidence.length, 'reference', 'references') + ').', element: evidence[0].element, evidence: evidence });
 }
 
-/** The findings of a graph without what they say of what the Model tab does not draw. */
+/** The findings of a graph without what they say of what has no drawing to show it. */
 function findingsOfState(graph) {
   return graph.findings.map(function (finding) {
     if (finding.kind === ModelFindingKind.Unclassified) return unclassifiedInState(finding, graph);
@@ -885,7 +962,7 @@ function findingsOfState(graph) {
 }
 // The links between parts that are neither of them held by the other (graph format, "The model"): a reference, from
 // a field to the part whose key it holds, which must exist; and a match, two fields that a state function compares
-// and that may find nothing in each other. Both modes of the Model tab draw them, each kind in its own line.
+// and that may find nothing in each other. Both drawings of the state have them, each kind in its own line.
 // The page has this code put in by build-review-app.py; node --test imports it.
 var LinkKind = Object.freeze({ Reference: 'reference', Match: 'match' });
 
@@ -935,7 +1012,7 @@ function linksBetweenParts(drawnPartIds, nodesById, matches) {
   }));
 }
 // Which kinds of link the whole state draws between its parts (the lines that say "holds" are its tree and always
-// stay): the two switches in the bar of the Model tab, each with a sample of its line and its name.
+// stay): the two switches in the bar over it, each with a sample of its line and its name.
 // The page has this code put in by build-review-app.py; node --test imports it.
 
 var LINK_KIND_NAMES = Object.freeze({ [LinkKind.Reference]: 'references', [LinkKind.Match]: 'matches' });
@@ -1024,10 +1101,55 @@ function lanesOfLinks(placedParts, matches) {
 function setInSigns(set) {
   return set.replace(/\\cup \{None\}/g, '∪ None').replace(/\\cup/g, '∪').replace(/\\in\b/g, '∈').replace(/->/g, '→');
 }
+// A variable that holds one part is that part, kept under a name: `syncRuns` is many of `SyncRun`. The state draws the
+// two as one box, named after the part, which says how it is kept; the sheet of either tells of both. A variable that
+// holds no part, or several, has a box of its own.
+// The page has this code put in by build-review-app.py; node --test imports it.
+
+var StateElementKind = Object.freeze({ Variable: 'variable', Part: 'part' });
+var StateElementStatus = Object.freeze({ Changed: 'changed' });
+var PART_COUNT_NAMES = Object.freeze({ one: 'one', optional: 'one or none', many: 'many' });
+
+/** How a part is kept, with how many of it unless that is one: `kept as syncRuns, many`. */
+function keptAsText(variable, multiplicities) {
+  var counts = multiplicities.map(function (multiplicity) { return PART_COUNT_NAMES[multiplicity]; }).filter(function (count) { return count !== PART_COUNT_NAMES.one; });
+  return ['kept as ' + variable.name].concat(counts).join(', ');
+}
+
+/** The one part that a variable holds: { variable, part, keptAs }, or null when it holds none or several. */
+function keptPartOfVariable(variable, nodesById) {
+  var partsHeld = partsHeldDirectly(variable); if (partsHeld.length !== 1) return null;
+  return { variable: variable, part: nodesById[partsHeld[0].partId], keptAs: keptAsText(variable, partsHeld[0].multiplicities) };
+}
+
+/** The same for a variable or for the part itself: when several variables keep the part, with the first of them. */
+function keptPartOf(element, nodesById) {
+  if (element.kind === StateElementKind.Variable) return keptPartOfVariable(element, nodesById);
+  if (element.kind !== StateElementKind.Part) return null;
+  return Object.values(nodesById).filter(function (node) { return node.kind === StateElementKind.Variable; })
+    .map(function (variable) { return keptPartOfVariable(variable, nodesById); })
+    .find(function (keptPart) { return keptPart && keptPart.part.id === element.id; }) || null;
+}
+
+/** What two elements drawn as one have of a field, each value once. */
+function valuesOfBoth(keptPart, fieldName) {
+  return Array.from(new Set([keptPart.variable[fieldName], keptPart.part[fieldName]].filter(Boolean)));
+}
+function statusOfBoth(keptPart) { return keptPart.variable.status === keptPart.part.status ? keptPart.part.status : StateElementStatus.Changed; }
+
+/**
+ * What the box of a kept part shows, in place of a node, or null when the variable has a box of its own. It has the id
+ * of the variable, which is what actions, routes and rules lead to.
+ */
+function boxOfKeptPart(variable, nodesById) {
+  var keptPart = keptPartOfVariable(variable, nodesById); if (!keptPart) return null;
+  return { id: variable.id, name: keptPart.part.name, keptAs: keptPart.keptAs, cover: valuesOfBoth(keptPart, 'cover').join(', '), status: statusOfBoth(keptPart), part: keptPart.part };
+}
 var { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes } = (function () {
-// Which cell of a grid each box of the whole state stands in (mode Full of the Model tab). Each variable is
-// one block of cells: the variable with its root part beside it, the parts that one holds in the rows under
-// them, and so on. The blocks are packed so that the grid is as low as the columns given allow.
+// Which cell of a grid each box of the whole state stands in. Each variable is one block of cells: its box, with the
+// part it holds beside it when there is only one, the parts that one holds in the rows under them, and so on. The box
+// of a variable that keeps one part is that part (kept-part.js). The blocks are packed so that the grid is as low as
+// the columns given allow.
 //
 // A box tree is { id, multiplicity, partsUnder: [box tree] }; a cell is { id, row, column }.
 
@@ -1371,7 +1493,7 @@ function placesOfLabels(routes, labelWidths, { stops, width, holdsLines }) {
   });
   return { places: labels.map((label) => label && { gap: label.gap, lane: label.lane, middle: label.middle, width: label.width }), covering };
 }
-// The drawing of everything one model keeps (mode Full of the Model tab): where each box, line, arrow and
+// The drawing of everything one model keeps: where each box, line, arrow and
 // name stands. Two steps, since the page can only tell the height of a box once it knows its width:
 //   const arrangement = arrangeFullState(variableTrees, availableWidth, openedIds)   // the cells, and the width of a box
 //   const drawing = placeFullState(arrangement, boxHeights, links)                   // openedIds: a Set, boxHeights: a Map
@@ -1872,7 +1994,7 @@ function linesThroughLanes(startBoxes, lineEnds, column) {
 }
 return { widthOfLanes, placeStartBoxes, linesThroughLanes };
 })();
-// What the Contract mode of the Model tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
+// What the Contract tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
 // the actors, and one row for each route with the element it comes from, then one for each action that only the
 // program does, which has no route. What is not served is not drawn. Where a row stands: http-contract-layout.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
@@ -2003,7 +2125,7 @@ function placeHttpContract(contract, columns, heights) {
 }
 return { contractColumns, placeHttpContract };
 })();
-// What the Rules mode of the Model tab draws: one row for each rule of a model with the variables it reads and what
+// What the drawing of the rules shows: one row for each rule of a model with the variables it reads and what
 // covers it. A rule is an invariant, or what must happen sooner or later (graph format, "The model"). What covers a
 // rule is a check of TLC, a test that states it or the code that enforces it; the `cover` of the graph says only the
 // strongest of them, and says `tested` also of a test that is not there. Where a row stands: model-rules-layout.js.
@@ -2011,10 +2133,9 @@ return { contractColumns, placeHttpContract };
 
 var RuleKind = Object.freeze({ Invariant: 'invariant', Eventually: 'eventually' });
 var RuleStatus = Object.freeze({ Removed: 'removed' });
-var RuleCoverKind = Object.freeze({ StateCheck: 'stateCheck', KeptByRun: 'keptByRun', BrokenByRun: 'brokenByRun', Test: 'test', Code: 'code' });
+var RuleCoverKind = Object.freeze({ StateCheck: 'stateCheck', KeptByRun: 'keptByRun', Test: 'test', Code: 'code' });
 var RULE_COVER_LABELS = Object.freeze({
-  [RuleCoverKind.StateCheck]: 'TLC', [RuleCoverKind.KeptByRun]: 'TLC · kept by the run', [RuleCoverKind.BrokenByRun]: 'TLC · can be broken',
-  [RuleCoverKind.Test]: 'test', [RuleCoverKind.Code]: 'code'
+  [RuleCoverKind.StateCheck]: 'TLC', [RuleCoverKind.KeptByRun]: 'TLC · kept by the run', [RuleCoverKind.Test]: 'test', [RuleCoverKind.Code]: 'code'
 });
 
 /** A file without its folders: what a small box has room for. */
@@ -2026,29 +2147,35 @@ function nameAndFileOf(reference) {
   return nameInFile ? { name: nameInFile, fileName: fileName } : { name: fileName, fileName: null };
 }
 
+/**
+ * The runs that keep a rule are one cover, with its control runs: the same model with what makes the rule true taken
+ * away, which is expected to fail. A control run says that this check is not true by accident; alone it covers nothing.
+ */
+function coversOfRuns(rule) {
+  var keptByRuns = rule.keptByRuns || []; if (!keptByRuns.length) return [];
+  return [{ kind: RuleCoverKind.KeptByRun, name: keptByRuns.map(withoutFolders).join(', '), fileName: null, runPaths: keptByRuns, controlRunPaths: rule.brokenByRuns || [], codeReference: null, missingText: null }];
+}
 function ruleCoversOf(rule) {
-  function coverOfRun(kind) { return function (runPath) { return { kind: kind, name: withoutFolders(runPath), fileName: null, runPath: runPath, codeReference: null, missingText: null }; }; }
   function coverOfReference(kind) {
-    return function (codeReference) { return Object.assign({ kind: kind, runPath: null, codeReference: codeReference, missingText: missingCodeText(codeReference.match) }, nameAndFileOf(codeReference.reference)); };
+    return function (codeReference) { return Object.assign({ kind: kind, runPaths: [], controlRunPaths: [], codeReference: codeReference, missingText: missingCodeText(codeReference.match) }, nameAndFileOf(codeReference.reference)); };
   }
   // The graph does not say which run checks an invariant; it names the runs of what must happen sooner or later.
   var isCheckedInEveryState = rule.kind === RuleKind.Invariant && rule.cover === Cover.Checked;
-  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', fileName: null, runPath: null, codeReference: null, missingText: null }] : [];
+  var stateChecks = isCheckedInEveryState ? [{ kind: RuleCoverKind.StateCheck, name: 'checked in every reached state', fileName: null, runPaths: [], controlRunPaths: [], codeReference: null, missingText: null }] : [];
   return stateChecks.concat(
-    (rule.keptByRuns || []).map(coverOfRun(RuleCoverKind.KeptByRun)), (rule.brokenByRuns || []).map(coverOfRun(RuleCoverKind.BrokenByRun)),
-    (rule.statedBy || []).map(coverOfReference(RuleCoverKind.Test)), (rule.code || []).map(coverOfReference(RuleCoverKind.Code))
+    coversOfRuns(rule), (rule.statedBy || []).map(coverOfReference(RuleCoverKind.Test)), (rule.code || []).map(coverOfReference(RuleCoverKind.Code))
   ).map(function (ruleCover, index) { return Object.assign({ id: 'cover:' + rule.id + '#' + index, rule: rule }, ruleCover); });
 }
-/** A run that breaks the rule shows that the check can fail, not that the rule holds; and what is missing covers nothing. */
-function doesCover(ruleCover) { return ruleCover.kind !== RuleCoverKind.BrokenByRun && !ruleCover.missingText; }
+/** A test or code that is not there covers nothing. */
+function doesCover(ruleCover) { return !ruleCover.missingText; }
 
 /**
  * The rules of a model as they are drawn, the invariants first, or null for a model without a rule:
  *   { rows: [{ id, rule, readVariables, ruleCovers, isNotCovered }] }
  * `readVariables` are the nodes of the variables the rule reads, in the order of the graph. `ruleCovers` is
- * [{ id, kind, rule, name, fileName, runPath, codeReference, missingText }]: `runPath` is null but for a run,
- * `codeReference` but for a test or code, and `fileName` but where `name` is what a file holds. A rule that several
- * models share is one of each. A removed rule needs no cover.
+ * [{ id, kind, rule, name, fileName, runPaths, controlRunPaths, codeReference, missingText }]: the paths are none but
+ * for the runs, `codeReference` is null but for a test or code, and `fileName` but where `name` is what a file holds.
+ * A rule that several models share is one of each. A removed rule needs no cover.
  */
 function modelRulesRows(graph, model) {
   function rowOf(rule) {
@@ -2126,30 +2253,47 @@ function placeModelRules({ rows }, columns, heights) {
 }
 return { ruleColumns, placeModelRules };
 })();
-// What the functional models of one graph keep (graph format, "The model"): the variables of one model, each
-// opening into the class diagram of its parts (variable-parts.html), or all of them with their parts in one
-// picture (full-state.html); what is reached of the models over HTTP (http-contract.html), where the graph has a
-// contract; and what covers each rule of the model (model-rules.html), where it has one. For what is selected,
-// its sentence and the code or the test behind it. The actions, the state functions and the invariants are not drawn
-// with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
+// The drawings that the pane of the model has, and the tab each is in. Only the state has two, one box after the other
+// or all of them in one picture, between which the bar of the tab switches; a model that is not written in TLA+ has all
+// its drawings in the one Model tab.
+// The page has this code put in by build-review-app.py; node --test imports it.
+
+var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Rules: 'rules' });
+/** For each tab, its modes with the name each has on the switch. The first is the one it opens on. */
+var MODE_NAMES_BY_TAB = Object.freeze({
+  [ReviewTab.State]: Object.freeze({ [ModelMode.ByVariable]: 'One variable', [ModelMode.Full]: 'All' }),
+  [ReviewTab.Contract]: Object.freeze({ [ModelMode.Contract]: 'Contract' }),
+  [ReviewTab.Rules]: Object.freeze({ [ModelMode.Rules]: 'Rules' }),
+  [ReviewTab.Model]: Object.freeze({ [ModelMode.ByVariable]: 'By variable', [ModelMode.Full]: 'Full', [ModelMode.Rules]: 'Rules' })
+});
+
+function modesOfTab(tab) { return Object.keys(MODE_NAMES_BY_TAB[tab]); }
+function tabOfMode(mode, isModelInTla) {
+  if (!isModelInTla) return ReviewTab.Model;
+  return [ReviewTab.State, ReviewTab.Contract, ReviewTab.Rules].find(function (tab) { return modesOfTab(tab).indexOf(mode) >= 0; });
+}
+// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract and Rules
+// share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
+// It draws what the models keep: the variables of one model, each opening into the class diagram of its parts
+// (variable-parts.html), or all of them with their parts in one picture (full-state.html), a variable that keeps one
+// part being drawn as that part (kept-part.js); what is reached of the models over HTTP (http-contract.html), where the
+// graph has a contract; and what covers each rule of the model (model-rules.html), where it has one. For what is
+// selected, its sentence and the code or the test behind it. The actions, the state functions and the invariants are
+// not drawn with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
 // what compares two fields that match. What a variable says of itself names the actions that change it and what must
 // happen to it sooner or later: each opens in its place, an action with its guards and what holds them (what-holds-a-guard.js). Started by RV.startModels(graph).
 (function () {
   var RV = window.RV;
   var NodeKind = Object.freeze({ Model: 'model', Variable: 'variable', Part: 'part', Action: 'action', Eventually: 'eventually', Assumption: 'assumption' });
-  var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Rules: 'rules' });
-  var MODE_NAMES = { byVariable: 'By variable', full: 'Full', contract: 'Contract', rules: 'Rules' };
   var KIND_NAMES = { action: 'action', variable: 'variable', part: 'part', stateFunction: 'state function', invariant: 'invariant', eventually: 'sooner or later', assumption: 'assumption' };
   var COVER_SENTENCES = {
     [Cover.Checked]: 'TLC tries to break it in every state it reaches', [Cover.Computed]: 'TLC works it out, nothing judges the result',
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
   };
-  // How much of its root part a variable is, said on its box.
-  var ROOT_PART_COUNT_NAMES = { one: 'one', optional: 'one or none', many: 'many' };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
   var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, modelMode = ModelMode.ByVariable, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -2162,7 +2306,7 @@ return { ruleColumns, placeModelRules };
   function start(newGraph) {
     // Another project of the same graph was picked: the models are the same.
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
-    graph = newGraph; nodesById = {}; modelMode = ModelMode.ByVariable; movedPlacesModelId = null; contract = httpContractRows(graph);
+    graph = newGraph; nodesById = {}; isModelInTla = statesModelInTla(graph); modelMode = ModelMode.ByVariable; lastModeByTab = {}; movedPlacesModelId = null; contract = httpContractRows(graph);
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
     models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
     shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
@@ -2170,12 +2314,13 @@ return { ruleColumns, placeModelRules };
   }
   function show() {
     clearSelection(); fullState = null; contractDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
-    bar.hidden = !shownModel; if (!shownModel) return;
+    bar.hidden = true; if (!shownModel) return;
     modelRules = modelRulesRows(graph, shownModel);
     // The model picked while the rules of another were shown may have none.
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
+    lastModeByTab[tabOfMode(modelMode, isModelInTla)] = modelMode;
     var isFull = modelMode === ModelMode.Full;
-    drawBar(); variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
+    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
     variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
     if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
@@ -2184,18 +2329,34 @@ return { ruleColumns, placeModelRules };
     if (models.length > 1 && modelMode !== ModelMode.Contract) {
       var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
       models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
-      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); };
+      picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); RV.modelChanged(); };
     }
-    var modes = addElement(bar, 'div', 'mv-modes');
-    Object.values(ModelMode).forEach(function (mode) {
-      if ((mode === ModelMode.Contract && !contract) || (mode === ModelMode.Rules && !modelRules)) return;
-      var button = addElement(modes, 'button', '', MODE_NAMES[mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === modelMode));
-      button.onclick = function () { if (mode === modelMode) return; modelMode = mode; window.scrollTo(0, 0); show(); };
-    });
+    drawModeSwitch(tabOfMode(modelMode, isModelInTla));
     if (modelMode !== ModelMode.Full) return;
     drawLinkKindSwitches();
     addElement(bar, 'button', 'mv-fit', 'Fit').onclick = function () { if (fullState) fullState.fit(); };
   }
+  function drawModeSwitch(tab) {
+    var modes = modesOfTab(tab).filter(function (mode) { return mode !== ModelMode.Rules || modelRules; }); if (modes.length < 2) return;
+    var modeSwitch = addElement(bar, 'div', 'mv-modes');
+    modes.forEach(function (mode) {
+      var button = addElement(modeSwitch, 'button', '', MODE_NAMES_BY_TAB[tab][mode]); button.dataset.mode = mode; button.setAttribute('aria-pressed', String(mode === modelMode));
+      button.onclick = function () { if (mode === modelMode) return; modelMode = mode; window.scrollTo(0, 0); show(); };
+    });
+  }
+  /** The tabs that have something to draw for the model shown. */
+  function modelTabs() {
+    if (!shownModel) return [];
+    if (!isModelInTla) return [ReviewTab.Model];
+    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], modelRules ? ReviewTab.Rules : []);
+  }
+  /** One of the tabs of the model was opened: it shows what it showed last, unless its drawing is there already. */
+  function tabShown(tab) {
+    if (tabOfMode(modelMode, isModelInTla) !== tab) { modelMode = lastModeByTab[tab] || modesOfTab(tab)[0]; show(); }
+    shown();
+  }
+  /** Shows a drawing of a model, in the tab it belongs to. */
+  function showModelIn(model, mode) { shownModel = model; modelMode = mode; show(); RV.modelChanged(); RV.tab(tabOfMode(mode, isModelInTla)); }
   /** One switch per kind of link, which also says how its line looks. */
   function drawLinkKindSwitches() {
     var switches = addElement(bar, 'div', 'mv-kinds');
@@ -2214,11 +2375,10 @@ return { ruleColumns, placeModelRules };
     fullState.showLinkKinds(shownLinkKinds); shown();
   }
   function drawVariable(variable) {
-    var heldParts = variable.heldParts || [], box = addElement(variablesHost, 'button', 'mv-variable ' + variable.status);
-    addName(box, variable.name);
-    heldParts.forEach(function (held) {
-      addElement(addElement(box, 'small', '', nodesById[held.part].name), 'i', '', ROOT_PART_COUNT_NAMES[held.multiplicity]);
-    });
+    var heldParts = variable.heldParts || [], keptPartBox = boxOfKeptPart(variable, nodesById), box = addElement(variablesHost, 'button', 'mv-variable ' + (keptPartBox || variable).status);
+    addName(box, (keptPartBox || variable).name);
+    if (keptPartBox) addName(addElement(box, 'small'), keptPartBox.keptAs);
+    else heldParts.forEach(function (held) { addElement(addElement(box, 'small', '', nodesById[held.part].name), 'i', '', PART_COUNT_NAMES[held.multiplicity]); });
     box.dataset.element = variable.id; box.onclick = function () { if (heldParts.length) openVariable(variable); else toggleSelection(variable.id); };
   }
   function drawFull() {
@@ -2249,28 +2409,32 @@ return { ruleColumns, placeModelRules };
   function closeVariable() { show(); window.scrollTo(0, scrollBeforeVariable); }
 
   // ---- selection --------------------------------------------------------------------------
+  /** A part and the variable that keeps it are one: what is said of either is marked wherever one of them is. */
+  function idsOfSelected() {
+    var element = nodesById[selectedId], keptPart = element && keptPartOf(element, nodesById);
+    if (keptPart) return [keptPart.variable.id, keptPart.part.id];
+    return selectedId ? [selectedId] : [];
+  }
   function markSelected() {
+    var selectedIds = idsOfSelected();
     [variablesHost, variableHost, contractHost, rulesHost].forEach(function (host) {
-      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', element.dataset.element === selectedId && element.dataset.match === selectedMatchId); });
+      [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', selectedIds.indexOf(element.dataset.element) >= 0 && element.dataset.match === selectedMatchId); });
     });
-    if (fullState) fullState.showSelected(selectedId, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
+    if (fullState) fullState.showSelected(selectedIds, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
     if (contractDrawing) contractDrawing.showSelected(selectedId);
     if (rulesDrawing) rulesDrawing.showSelected(selectedId);
   }
   function clearSelection() { selectedId = null; selectedMatchId = undefined; sheet.hidden = true; pane.style.paddingBottom = ''; markSelected(); }
   // One state function may make several matches: the one tapped is told by its own id.
-  function toggleSelection(id, matchId) { if (selectedId === id && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
+  function toggleSelection(id, matchId) { if (idsOfSelected().indexOf(id) >= 0 && selectedMatchId === matchId) clearSelection(); else select(id, matchId); }
   // `viewLeft` is what the reader was looking at before a tap in the sheet took them elsewhere; its sheet leads back.
   function select(id, matchId, viewLeft) { selectedId = id; selectedMatchId = matchId; describeSelected(viewLeft); markSelected(); }
   /** Shows a variable, a part in the diagram of the variable that holds it, or a rule among the rules: where a finding leads. */
   function focus(id) {
     var element = nodesById[id]; if (!element) return;
     var variables = models.flatMap(variablesOf), variable = element.kind === NodeKind.Variable ? element : variables.filter(function (candidate) { return partIdsOf(candidate).indexOf(id) >= 0; })[0];
-    if (variable) { shownModel = nodesById[variable.models[0]]; modelMode = ModelMode.ByVariable; show(); }
-    if (Object.values(RuleKind).indexOf(element.kind) >= 0) {
-      if (element.models.indexOf(shownModel.id) < 0) shownModel = nodesById[element.models[0]];
-      modelMode = ModelMode.Rules; show();
-    }
+    if (variable) showModelIn(nodesById[variable.models[0]], ModelMode.ByVariable);
+    if (Object.values(RuleKind).indexOf(element.kind) >= 0) showModelIn(element.models.indexOf(shownModel.id) < 0 ? nodesById[element.models[0]] : shownModel, ModelMode.Rules);
     if (element.kind === NodeKind.Part && variable) openVariable(variable);
     select(id);
     scrollToSelected();
@@ -2281,13 +2445,13 @@ return { ruleColumns, placeModelRules };
     var viewLeft = null;
     if (modelMode !== ModelMode.Contract) {
       viewLeft = { mode: modelMode, elementId: selectedId, matchId: selectedMatchId, openedVariable: openedVariable, scrollY: window.scrollY, scrollBeforeVariable: scrollBeforeVariable };
-      modelMode = ModelMode.Contract; window.scrollTo(0, 0); show();
+      showModelIn(shownModel, ModelMode.Contract); window.scrollTo(0, 0);
     }
     select(id, undefined, viewLeft);
     scrollToSelected();
   }
   function goBackTo(viewLeft) {
-    modelMode = viewLeft.mode; show();
+    showModelIn(shownModel, viewLeft.mode);
     if (viewLeft.openedVariable) { openVariable(viewLeft.openedVariable); scrollBeforeVariable = viewLeft.scrollBeforeVariable; }
     select(viewLeft.elementId, viewLeft.matchId);
     window.scrollTo(0, viewLeft.scrollY);
@@ -2308,7 +2472,7 @@ return { ruleColumns, placeModelRules };
   function describeActor(actor) {
     addTitle(actor.name, actor.kind, ''); addElement(sheet, 'p', '', actor.sentence);
     addElementList('Does', graph.nodes.filter(function (node) { return node.kind === NodeKind.Action && (node.actors || []).indexOf(actor.name) >= 0; }));
-    describeTlaPlace(actor);
+    describeTlaPlaces([actor]);
   }
   function describeRoute(row) {
     addTitle(row.route.method + ' ' + row.route.address, 'route', '');
@@ -2321,21 +2485,44 @@ return { ruleColumns, placeModelRules };
     if (ruleCover.kind === RuleCoverKind.StateCheck) addElement(sheet, 'p', '', COVER_SENTENCES[Cover.Checked]);
     else {
       var list = addElement(sheet, 'ul');
-      if (ruleCover.runPath) addElement(list, 'li', '', ruleCover.runPath);
+      if (ruleCover.kind === RuleCoverKind.KeptByRun) addRunLines(list, ruleCover.runPaths);
       else if (ruleCover.kind === RuleCoverKind.Test) addTestLines(list, [ruleCover.codeReference]);
       else addCodeLines(list, [ruleCover.codeReference]);
     }
-    addElementList(ruleCover.kind === RuleCoverKind.BrokenByRun ? 'Can break' : 'Covers', [ruleCover.rule]);
-    if (ruleCover.kind === RuleCoverKind.StateCheck) describeTlaPlace(ruleCover.rule);
+    describeControlRuns(ruleCover.controlRunPaths);
+    addElementList('Covers', [ruleCover.rule]);
+    if (ruleCover.kind === RuleCoverKind.StateCheck) describeTlaPlaces([ruleCover.rule]);
+  }
+  /** A part and the variable that keeps it, which are one box: what both say, each thing once. */
+  function describeKeptPart(keptPart) {
+    var variable = keptPart.variable, part = keptPart.part, status = statusOfBoth(keptPart), covers = valuesOfBoth(keptPart, 'cover');
+    addTitle(part.name, [keptPart.keptAs, covers.join(', '), STATUS_NAMES[status]].filter(Boolean).join(' · '), status);
+    if (covers.length === 1) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[covers[0]]);
+    else [variable, part].forEach(function (element) { if (element.cover) addElement(sheet, 'p', 'mv-cover', element.name + ': ' + COVER_SENTENCES[element.cover]); });
+    valuesOfBoth(keptPart, 'sentence').forEach(function (sentence, index) { addElement(sheet, 'p', index ? 'mv-of-part' : '', sentence); });
+    var fields = addElement(sheet, 'div', 'mv-of-part'); part.fields.forEach(function (field) { addFieldLine(fields, field); });
+    if (contract) describeWhoAndOverHttp(variable);
+    describeModelsOf(variable);
+    describeWhatHappensTo(variable);
+    var codeReferences = new Map(); [variable, part].forEach(function (element) {
+      (element.code || []).forEach(function (codeReference) { if (!codeReferences.has(codeReference.reference)) codeReferences.set(codeReference.reference, codeReference); });
+    });
+    describeCode(Array.from(codeReferences.values()));
+    describeTlaPlaces([variable, part]);
+  }
+  function describeModelsOf(element) {
+    if (element.models.length < 2) return;
+    addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', '));
   }
   function describeElement(element) {
+    var keptPart = keptPartOf(element, nodesById); if (keptPart) { describeKeptPart(keptPart); return; }
     addTitle(element.name || 'Taken for granted', [KIND_NAMES[element.kind], element.cover, STATUS_NAMES[element.status]].filter(Boolean).join(' · '), element.status);
     // No single state breaks what must happen sooner or later: its runs say how it is checked.
     if (element.cover && element.kind !== NodeKind.Eventually) addElement(sheet, 'p', 'mv-cover', COVER_SENTENCES[element.cover]);
     if (element.kind === NodeKind.Assumption) addElement(sheet, 'p', 'mv-cover', assumptionStanding(element));
     addElement(sheet, 'p', '', element.sentence);
     if (contract) describeWhoAndOverHttp(element);
-    if (element.models.length > 1) { addElement(sheet, 'h3', '', 'Models'); addElement(sheet, 'p', '', element.models.map(function (modelId) { return nodesById[modelId].name; }).join(', ')); }
+    describeModelsOf(element);
     if (element.precondition) { addElement(sheet, 'h3', '', 'Allowed when'); addElement(sheet, 'p', '', element.precondition); }
     if (element.kind === NodeKind.Variable) describeWhatHappensTo(element);
     if (element.kind === NodeKind.Action) describeGuards(element);
@@ -2343,10 +2530,10 @@ return { ruleColumns, placeModelRules };
     if (element.statedBy) describeTests(element);
     if (element.testedBy) { addElement(sheet, 'h3', '', 'Tested by'); addTestLines(addElement(sheet, 'ul'), element.testedBy); }
     if (element.kind === NodeKind.Eventually) {
-      describeRuns('Kept by the run', element.keptByRuns, 'No run keeps this.');
-      describeRuns('Broken by the run', element.brokenByRuns, 'No run shows that this can fail.');
+      describeKeepingRuns(element.keptByRuns);
+      if (element.brokenByRuns.length) describeControlRuns(element.brokenByRuns); else addElement(sheet, 'p', 'mv-missing', 'No control run shows that the check can fail.');
     }
-    describeTlaPlace(element);
+    describeTlaPlaces([element]);
   }
   /**
    * Who does an action, and the routes an element is reached by. What is not served says nothing: most elements are
@@ -2397,10 +2584,10 @@ return { ruleColumns, placeModelRules };
   function addCodeLines(list, codeReferences) {
     codeReferences.forEach(function (codeReference) {
       var line = addElement(list, 'li'), classes = (codeReference.classes || []).filter(function (classId) { return nodesById[classId]; });
-      if (classes.length === 1) addClassButton(line, classes[0], codeReference.reference);
+      if (classes.length === 1) addClassName(line, classes[0], codeReference.reference);
       else {
         addElement(line, 'span', '', codeReference.reference);
-        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassButton(line, classId, nodesById[classId].name); });
+        classes.forEach(function (classId) { line.appendChild(document.createTextNode(' ')); addClassName(line, classId, nodesById[classId].name); });
       }
       addWhatIsMissing(line, codeReference.match);
     });
@@ -2409,19 +2596,26 @@ return { ruleColumns, placeModelRules };
     var missingText = missingCodeText(match);
     if (missingText) addElement(line, 'span', 'mv-missing', ' ' + missingText);
   }
-  function addClassButton(parent, classId, text) {
-    var classNode = nodesById[classId], button = addElement(parent, 'button', classNode.status, text);
-    button.title = 'Show on the map'; button.onclick = function () { RV.openClass(classId); };
+  /** A class in the code, which leads to the map where the page has one. */
+  function addClassName(parent, classId, text) {
+    var classNode = nodesById[classId], hasMap = RV.hasTab(ReviewTab.Map), name = addElement(parent, hasMap ? 'button' : 'span', 'mv-class ' + classNode.status, text);
+    if (hasMap) { name.title = 'Show on the map'; name.onclick = function () { RV.openClass(classId); }; }
     if (STATUS_NAMES[classNode.status]) addElement(parent, 'small', '', ' ' + STATUS_NAMES[classNode.status]);
   }
   function addTestLines(list, testReferences) {
     testReferences.forEach(function (testReference) { addWhatIsMissing(addElement(list, 'li', '', testReference.reference), testReference.match); });
   }
-  /** The runs of TLC that keep, or break, what must happen sooner or later. */
-  function describeRuns(heading, runPaths, sentenceWithoutRun) {
-    if (!runPaths.length) { addElement(sheet, 'p', 'mv-missing', sentenceWithoutRun); return; }
-    addElement(sheet, 'h3', '', heading); var list = addElement(sheet, 'ul');
-    runPaths.forEach(function (runPath) { addElement(list, 'li', '', runPath); });
+  function addRunLines(list, runPaths) { runPaths.forEach(function (runPath) { addElement(list, 'li', '', runPath); }); }
+  /** The runs of TLC in which what must happen sooner or later does. */
+  function describeKeepingRuns(runPaths) {
+    if (!runPaths.length) { addElement(sheet, 'p', 'mv-missing', 'No run keeps this.'); return; }
+    addElement(sheet, 'h3', '', 'Kept by the run'); addRunLines(addElement(sheet, 'ul'), runPaths);
+  }
+  /** The runs that are expected to break a rule: without a word on why, "broken" reads like a fault. */
+  function describeControlRuns(runPaths) {
+    if (!runPaths.length) return;
+    addElement(sheet, 'h3', '', 'Control run'); addElement(sheet, 'p', '', 'The same model without what makes the rule true. It breaks the rule, as expected, which shows that the check can fail.');
+    addRunLines(addElement(sheet, 'ul'), runPaths);
   }
   function describeTests(invariant) {
     if (!invariant.statedBy.length) addElement(sheet, 'p', 'mv-missing', 'No test states this.');
@@ -2429,18 +2623,21 @@ return { ruleColumns, placeModelRules };
       addElement(sheet, 'h3', '', 'Stated by'); addTestLines(addElement(sheet, 'ul'), invariant.statedBy);
     }
   }
-  function describeTlaPlace(element) {
-    var written = element.place ? element.place.file + ':' + element.place.line : element.tla; if (!written) return;
-    addElement(sheet, 'h3', '', 'TLA+'); addElement(addElement(sheet, 'ul'), 'li', '', written);
+  function describeTlaPlaces(elements) {
+    var places = elements.map(function (element) { return element.place ? element.place.file + ':' + element.place.line : element.tla; }).filter(Boolean); if (!places.length) return;
+    addElement(sheet, 'h3', '', 'TLA+'); var list = addElement(sheet, 'ul');
+    new Set(places).forEach(function (place) { addElement(list, 'li', '', place); });
   }
 
-  RV.hasModel = function (anyGraph) { return anyGraph.nodes.some(function (node) { return node.kind === NodeKind.Model; }); };
   RV.startModels = start;
+  RV.modelTabs = modelTabs;
+  RV.modelTabShown = tabShown;
   RV.modelsShown = shown;
   RV.modelFocus = focus;
 })();
 // The class diagram of one variable: a box for each part with its fields and how far it is verified,
-// and under each box the parts it holds. A field that refers to another part says which, with a dotted
+// and under each box the parts it holds. The first is that of the part the variable keeps, or of the variable itself
+// when it keeps none or several (kept-part.js). A field that refers to another part says which, with a dotted
 // arrow to its box; a tap on it selects the invariant that says the part exists. A field that a state function
 // matches with another says which, with a dashed line between the two when both are here; a tap on it selects
 // that state function.
@@ -2481,9 +2678,14 @@ return { ruleColumns, placeModelRules };
       var place = addElement(list, 'div', 'vp-part'), multiplicity = multiplicityText(held.multiplicities);
       if (multiplicity) addElement(place, 'span', 'vp-multiplicity', multiplicity);
       if (held.isDrawnAbove) { addWayToBoxAbove(place, held.part, host); return; }
-      addFields(addPartBox(place, held.part, 'vp-of-part', select), held.part, nodesById, matches, select);
+      addBoxWithFields(place, held.part, held.part, 'vp-of-part', nodesById, matches, select);
       addParts(place, held.partsUnder, host, nodesById, matches, select);
     });
+  }
+  /** The box of a part with its fields; `shown` is the part itself, or what its box shows when a variable keeps it. */
+  function addBoxWithFields(parent, shown, part, className, nodesById, matches, select) {
+    var box = addPartBox(parent, shown, className, select); box.dataset.part = part.id;
+    addFields(box, part, nodesById, matches, select);
   }
   function addWayToBoxAbove(parent, part, host) {
     var way = addElement(parent, 'button', 'vp-box vp-above ' + part.status);
@@ -2493,7 +2695,7 @@ return { ruleColumns, placeModelRules };
     };
   }
   function boxOfPart(host, partId) {
-    return [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.element === partId; })[0];
+    return [].filter.call(host.querySelectorAll('.vp-of-part'), function (box) { return box.dataset.part === partId; })[0];
   }
 
   // ---- the arrows of the references, from the right side of a field to that of the box it refers to, and the
@@ -2536,15 +2738,17 @@ return { ruleColumns, placeModelRules };
     host.textContent = '';
     var back = addElement(addElement(host, 'div', 'vp-bar'), 'button', 'vp-back', '‹ ' + nodesById[variable.models[0]].name); back.onclick = actions.close; back.title = 'Back to the whole model';
     var diagram = addElement(host, 'div', 'vp');
-    addPartBox(diagram, variable, 'vp-variable', actions.select);
-    var placedParts = partsUnderVariable(variable, nodesById);
-    addParts(diagram, placedParts, host, nodesById, matches, actions.select);
+    var placedParts = partsUnderVariable(variable, nodesById), keptPartBox = boxOfKeptPart(variable, nodesById);
+    if (keptPartBox) addBoxWithFields(diagram, keptPartBox, keptPartBox.part, 'vp-variable vp-of-part', nodesById, matches, actions.select);
+    else addPartBox(diagram, variable, 'vp-variable', actions.select);
+    addParts(diagram, keptPartBox ? placedParts[0].partsUnder : placedParts, host, nodesById, matches, actions.select);
     addArrows(diagram, lanesOfLinks(placedParts, matches));
   };
 })();
 // Everything one model keeps, in one picture to move over and zoom (pan-and-zoom.js): where things stand is
-// worked out by full-state-layout.js for the width there is. A tap on a part opens its fields in place, one on its
-// name again closes them; a tap on the fields, on a variable or on the name of an arrow selects what it is about.
+// worked out by full-state-layout.js for the width there is. A variable that keeps one part is drawn as that part
+// (kept-part.js). A tap on a part opens its fields in place, one on its name again closes them; a tap
+// on the fields, on a variable without them or on the name of an arrow selects what it is about.
 // The arrows drawn are those of the kinds switched on (shown-link-kinds.js). A box can be dragged elsewhere and
 // keeps that place (moved-box-places.js), its lines routed to it (lines-around-moved-boxes.js), until "Fit".
 // RV.drawFullState(host, variables, nodesById, matches, { select }, { shownLinkKinds, movedPlaces })
@@ -2567,7 +2771,7 @@ return { ruleColumns, placeModelRules };
   window.RV.drawFullState = function (host, variables, nodesById, matches, actions, chosen) {
     var view = addElement(host, 'div', 'fs'), drawing = addElement(view, 'div', 'fs-drawing');
     var openedPartIds = new Set(), boxesById = new Map(), placedBoxes = new Map(), arrows = [], linksOfEveryKind = [], links = [], arrangement = null, drawnWidth = 0;
-    var movedPlaces = chosen.movedPlaces, shownLinkKinds = chosen.shownLinkKinds, selected = { id: null, matchId: undefined };
+    var movedPlaces = chosen.movedPlaces, shownLinkKinds = chosen.shownLinkKinds, selected = { ids: [], matchId: undefined };
     var computed = null, picture = { left: 0, top: 0, width: 1, height: 1 }, redraw = 0;
     var gestures = panAndZoom(view, { drawnSize: function () { return { w: picture.width, h: picture.height }; }, isControl: function () { return false; }, moved: move, tapped: tap, carried: carried });
     // The view takes the clicks of a finger or the mouse as taps; those left come from the keyboard.
@@ -2575,10 +2779,15 @@ return { ruleColumns, placeModelRules };
 
     var drawnPartIds = new Set();
     var variableTrees = variables.map(function (variable) {
-      return { id: variable.id, element: variable, multiplicity: null, partsUnder: partsUnderVariable(variable, nodesById, drawnPartIds).map(function (held) { return treeOf(held, variable); }) };
+      var partsHeld = partsUnderVariable(variable, nodesById, drawnPartIds), keptPartBox = boxOfKeptPart(variable, nodesById);
+      if (!keptPartBox) return { id: variable.id, element: variable, multiplicity: null, partsUnder: partsHeld.map(function (held) { return treeOf(held, variable); }) };
+      var kept = partsHeld[0];
+      // The links lead to parts: their one box has the id of the part. A second variable that keeps it has a box of its own.
+      return { id: kept.isDrawnAbove ? variable.id : kept.part.id, element: keptPartBox, part: kept.part, isDrawnAbove: kept.isDrawnAbove, multiplicity: null,
+        partsUnder: kept.partsUnder.map(function (held) { return treeOf(held, kept.part); }) };
     });
     function treeOf(held, holder) {
-      return { id: held.isDrawnAbove ? holder.id + ' > ' + held.part.id : held.part.id, element: held.part, isDrawnAbove: held.isDrawnAbove, multiplicity: multiplicityText(held.multiplicities),
+      return { id: held.isDrawnAbove ? holder.id + ' > ' + held.part.id : held.part.id, element: held.part, part: held.part, isDrawnAbove: held.isDrawnAbove, multiplicity: multiplicityText(held.multiplicities),
         partsUnder: held.partsUnder.map(function (under) { return treeOf(under, held.part); }) };
     }
 
@@ -2590,9 +2799,10 @@ return { ruleColumns, placeModelRules };
       linksOfEveryKind = linksBetweenParts(drawnPartIds, nodesById, matches);
     }
     function drawBox(boxTree) {
-      var isPart = Boolean(boxTree.element.fields), box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box ' + (isPart ? 'fs-part' : 'vp-variable'));
+      var isPart = Boolean(boxTree.part), isOfVariable = !isPart || Boolean(boxTree.element.keptAs);
+      var box = addPartBox(drawing, boxTree.isDrawnAbove ? Object.assign({}, boxTree.element, { name: boxTree.element.name + ' ↑', cover: null }) : boxTree.element, 'fs-box' + (isPart ? ' fs-part' : '') + (isOfVariable ? ' vp-variable' : ''));
       var heading = box.querySelector('.vp-heading');
-      heading.dataset.tap = boxTree.isDrawnAbove ? Tap.GoTo : isPart ? Tap.Open : Tap.Select;
+      heading.dataset.tap = !isPart ? Tap.Select : !boxTree.isDrawnAbove ? Tap.Open : isOfVariable ? Tap.Select : Tap.GoTo;
       if (heading.dataset.tap === Tap.Open) heading.setAttribute('aria-expanded', 'false');
       return box;
     }
@@ -2688,19 +2898,21 @@ return { ruleColumns, placeModelRules };
       var id = button.closest('[data-element]').dataset.element;
       if (button.dataset.tap === Tap.Select) { actions.select(id, button.dataset.match); return; }
       if (button.dataset.tap === Tap.GoTo) { bringIntoView(placedBoxes.get(id), placedBoxes.get(id).height, 0); return; }
-      var before = placedBoxes.get(id), at = gestures.position;
-      toggleFields(id); place();
-      var after = placedBoxes.get(id);
+      // A box that opens is the one of its part, whatever it selects.
+      var partId = button.closest('.fs-box').dataset.box, before = placedBoxes.get(partId), at = gestures.position;
+      toggleFields(partId); place();
+      var after = placedBoxes.get(partId);
       // The box stays under the finger and the others make room; a picture that fits the width stays in its middle.
       var spaceBeside = view.clientWidth - picture.width * at.k;
       gestures.moveTo(at.k, spaceBeside >= 0 ? spaceBeside / 2 - picture.left * at.k : at.x + (before.x - after.x) * at.k, at.y + (before.y - after.y) * at.k, false);
       bringIntoView(after, after.height, 0);
     }
 
-    function isSelectedArrow(arrow) { return arrow.name.dataset.element === selected.id && arrow.name.dataset.match === selected.matchId; }
+    function isSelected(element) { return selected.ids.indexOf(element.dataset.element) >= 0; }
+    function isSelectedArrow(arrow) { return isSelected(arrow.name) && arrow.name.dataset.match === selected.matchId; }
     function markSelected() {
-      arrows.forEach(function (arrow) { var isSelected = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isSelected); arrow.name.classList.toggle('selected', isSelected); });
-      boxesById.forEach(function (box) { box.classList.toggle('selected', box.dataset.element === selected.id); });
+      arrows.forEach(function (arrow) { var isMarked = isSelectedArrow(arrow); arrow.line.classList.toggle('selected', isMarked); arrow.name.classList.toggle('selected', isMarked); });
+      boxesById.forEach(function (box) { box.classList.toggle('selected', isSelected(box)); });
     }
 
     drawBoxes();
@@ -2715,10 +2927,11 @@ return { ruleColumns, placeModelRules };
       },
       /** Draws again when the width there is has changed; the height changes with the bars of a phone's browser. */
       resized: function () { if (view.clientWidth && view.clientWidth !== drawnWidth) { place(); fit(false); } },
-      showSelected: function (id, matchId, sheetHeight) {
-        selected = { id: id, matchId: matchId }; markSelected();
-        if (!id) return;
-        var arrow = arrows.filter(isSelectedArrow)[0], placed = placedBoxes.get(id);
+      /** `ids` are those of what is selected: two for a part and the variable that keeps it, none for nothing. */
+      showSelected: function (ids, matchId, sheetHeight) {
+        selected = { ids: ids, matchId: matchId }; markSelected();
+        if (!ids.length) return;
+        var arrow = arrows.filter(isSelectedArrow)[0], box = Array.from(boxesById.values()).filter(isSelected)[0], placed = box && placedBoxes.get(box.dataset.box);
         if (arrow) bringIntoView(arrow.label, arrow.label.height, sheetHeight); else if (placed) bringIntoView(placed, Math.min(placed.height, 60), sheetHeight);
       },
     };
@@ -2806,7 +3019,7 @@ return { ruleColumns, placeModelRules };
         if (drawing.clientWidth !== drawnWidth) place();
         markLines();
       },
-      /** Marks the lines of the actor selected; the boxes are marked with those of the other modes. */
+      /** Marks the lines of the actor selected; the boxes are marked with those of the other drawings. */
       showSelected: function (id) { selectedId = id; markLines(); },
     };
   };
@@ -2849,11 +3062,11 @@ return { ruleColumns, placeModelRules };
     }
     function drawCover(ruleCover) {
       var box = addElement(drawing, 'button', 'ru-cover'); box.dataset.element = ruleCover.id; box.onclick = function () { actions.select(ruleCover.id); };
-      if (ruleCover.kind === RuleCoverKind.BrokenByRun) box.classList.add('ru-can-be-broken');
       if (ruleCover.missingText) box.classList.add('ru-missing');
       addElement(box, 'span', 'ru-cover-label', [RULE_COVER_LABELS[ruleCover.kind], ruleCover.missingText].filter(Boolean).join(' · '));
       addWordsThatWrap(addElement(box, 'span', 'ru-cover-name'), ruleCover.name.split(/(?<=_|::)/));
       if (ruleCover.fileName) addWordsThatWrap(addElement(box, 'span', 'ru-cover-file'), ruleCover.fileName.split(/(?<=_)/));
+      if (ruleCover.controlRunPaths.length) addElement(box, 'span', 'ru-control-run', 'control run breaks it, as expected');
       coverBoxes.set(ruleCover.id, box);
     }
 
@@ -2887,7 +3100,7 @@ return { ruleColumns, placeModelRules };
         // The height it now has may have brought a scroll bar, which takes some of the width.
         if (frame.clientWidth !== drawnFrameWidth) place();
       },
-      /** Marks the rules that read the variable selected; what is selected is marked with that of the other modes. */
+      /** Marks the rules that read the variable selected; what is selected is marked with that of the other drawings. */
       showSelected: function (id) { markReadingRules(id); },
     };
   };
@@ -3034,12 +3247,12 @@ RV.startCs = function (G) {
     return { nodes: nodes, list: calls, root: c.id };
   }
   function title(c, m) { return (verb(m) ? verb(m) + ' ' : '') + epName(c, m, true); }
-  function onMap(focus) { if (!cur) return; var t = collect(cur.c, cur.m); t.title = title(cur.c, cur.m); t.focus = focus; RV.tab('om'); RV.trace(t); }
+  function onMap(focus) { if (!cur) return; var t = collect(cur.c, cur.m); t.title = title(cur.c, cur.m); t.focus = focus; RV.tab(ReviewTab.Map); RV.trace(t); }
   RV.showStackOnMap = onMap;
   // A step named by a path from the graph file (a finding): its stack, opened down to it.
   RV.openPath = function (path) {
     var p = path[0].split('#'), c = byId[p[0]], m = c && method(c, p[1]); if (!m) return;
-    RV.tab('cs'); stack(c, m, path);
+    RV.tab(ReviewTab.EntryPoints); stack(c, m, path);
   };
   RV.reaching = function (id) {
     if (!reach) {
@@ -3051,7 +3264,7 @@ RV.startCs = function (G) {
     }
     // Requests, pages and user actions first; hooks, watchers and child events after them.
     var found = (reach[id] || []).slice().sort(function (a, b) { return (isRequest(b.m) - isRequest(a.m)) || rank(a.m) - rank(b.m); });
-    return found.map(function (e) { return { label: title(e.c, e.m), open: function () { RV.tab('cs'); stack(e.c, e.m); window.scrollTo(0, 0); } }; });
+    return found.map(function (e) { return { label: title(e.c, e.m), open: function () { RV.tab(ReviewTab.EntryPoints); stack(e.c, e.m); window.scrollTo(0, 0); } }; });
   };
 
   function list() {
@@ -3086,7 +3299,7 @@ RV.startCs = function (G) {
     var t = touched(c, m, {}), w = weigh(c, m);
     heavy = w.heavy && w.steps > 1 ? w.heavy : null; toHeavy = {}; (heavy ? heavy.path : []).forEach(function (k) { toHeavy[k] = 1; });
     host.appendChild(el('div', 'cs-sub', c.name + ' · ' + (t ? 'this branch changes ' + t + (t === 1 ? ' step' : ' steps') + ' of this stack' : 'this branch does not change this stack')));
-    var show = el('button', 'cs-map cs-mapall', 'Show this stack on the map'); show.onclick = function () { onMap(null); }; host.appendChild(show);
+    if (RV.hasTab(ReviewTab.Map)) { var show = el('button', 'cs-map cs-mapall', 'Show this stack on the map'); show.onclick = function () { onMap(null); }; host.appendChild(show); }
     var tree = el('div', 'cs-tree'); host.appendChild(tree);
     target = aim || null; deepest = null;
     tree.appendChild(node({ cls: c, m: m, name: m.name, call: 'unchanged' }, {}, 0, true, !!target && target[0] === c.id + '#' + m.name));
@@ -3112,7 +3325,7 @@ RV.startCs = function (G) {
     var tag = s.m && s.call !== 'removed' ? cxTag(s.m) : null; if (tag) row.appendChild(tag);
     if (heavy && heavy.key === key) row.appendChild(el('span', 'cs-heavy', 'heaviest'));
     if (!s.own && s.cls.role) row.appendChild(el('span', 'cs-role', s.cls.role));
-    if (s.own || !depth) box.appendChild(row);
+    if (s.own || !depth || !RV.hasTab(ReviewTab.Map)) box.appendChild(row);
     else { var line = el('div', 'cs-line'); line.appendChild(row); var mb = el('button', 'cs-map', 'map'); mb.onclick = function () { onMap(s.cls.id); }; line.appendChild(mb); box.appendChild(line); }
     if (s.m && s.m.summary) box.appendChild(el('div', 'cs-doc', s.m.summary));
     else if (s.m && s.m.status !== 'unchanged' && s.call !== 'removed') box.appendChild(el('div', 'cs-doc cs-nodoc', RUST || s.cls.lang === 'typescript' ? 'no doc comment' : 'no Javadoc'));
@@ -3505,7 +3718,7 @@ RV.startCs = function (G) {
       tbar = el(view, 'div', null, 'pm-trace'); view.insertBefore(tbar, sheet);
     }
     tbar.textContent = ''; el(tbar, 'span', t.title);
-    el(tbar, 'button', 'Stack').onclick = function () { RV.tab('cs'); };
+    el(tbar, 'button', 'Stack').onclick = function () { RV.tab(ReviewTab.EntryPoints); };
     el(tbar, 'button', 'Map').onclick = function () { leaveTrace(); };
     apply(); all(false);
     if (t.focus && trace.boxes[t.focus]) tselect(t.focus);
@@ -4562,7 +4775,7 @@ function moduleLabel(by, id) {
   RV.openClass = function (id) {
     var wanted = raw.g.nodes.filter(function (n) { return n.id === id; })[0]; if (!wanted) return;
     if (projectsOf(raw.g).length && wanted.project !== subId) { subId = wanted.project; remember('shape-sub:' + (cur ? cur.name : raw.g.repo), subId); draw(); }
-    RV.tab('om'); RV.mapFocus(id);
+    RV.tab(ReviewTab.Map); RV.mapFocus(id);
   };
 
   // ---------- start: one graph inlined, or repositories and their merge requests ----------
@@ -4913,7 +5126,7 @@ function moduleLabel(by, id) {
     else if (l && l.projects) l = l.projects[Object.keys(l.projects)[0]] || null;
     showing = { g: g, gtext: JSON.stringify(g), ltext: l ? JSON.stringify(l) : null, name: raw.name + (ps.length ? '-' + subId : ''), title: raw.title + (ps.length ? ' (' + subId + ')' : '') };
     subs();
-    var first = document.querySelector('.rv-tabs [data-tab="fd"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : 'Findings';
+    var first = document.querySelector('.rv-tabs [data-tab="' + ReviewTab.Findings + '"]'); if (first) first.textContent = mode === 'project' ? 'Overview' : REVIEW_TAB_NAMES[ReviewTab.Findings];
     RV.show(showing.gtext, showing.ltext, raw.g);
     if (mode === 'project') overview(g);
   }
@@ -4952,7 +5165,7 @@ function moduleLabel(by, id) {
     var more = el('div', 'ov');
     function line(code, small, go) { var b = el('button', 'ov-line'); b.appendChild(el('code', '', code)); b.appendChild(el('small', '', small)); if (go) b.onclick = go; else b.disabled = true; more.appendChild(b); }
     if (s.methods.length) more.appendChild(el('h3', '', 'Heaviest methods'));
-    s.methods.slice(0, 5).forEach(function (x) { line(x.c.name + SEP + x.m.name, x.m.complexity.branches + ' branches', function () { RV.tab('om'); RV.mapFocus(x.c.id); }); });
+    s.methods.slice(0, 5).forEach(function (x) { line(x.c.name + SEP + x.m.name, x.m.complexity.branches + ' branches', RV.hasTab(ReviewTab.Map) && function () { RV.tab(ReviewTab.Map); RV.mapFocus(x.c.id); }); });
     if (s.modules.length > 1) more.appendChild(el('h3', '', 'Largest modules'));
     if (s.modules.length > 1) s.modules.slice(0, 5).forEach(function (m) { line(m.name, count(m.n, 'class', 'classes')); });
     if (g.overlaps && g.overlaps.length) {

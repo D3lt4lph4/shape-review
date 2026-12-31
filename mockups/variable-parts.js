@@ -72,4 +72,4 @@ function lanesOfLinks(placedParts, matches) {
 function setInSigns(set) {
   return set.replace(/\\cup \{None\}/g, '∪ None').replace(/\\cup/g, '∪').replace(/\\in\b/g, '∈').replace(/->/g, '→');
 }
-export { partsUnderVariable, lanesOfLinks, setInSigns };
+export { partsHeldDirectly, partsUnderVariable, lanesOfLinks, setInSigns };

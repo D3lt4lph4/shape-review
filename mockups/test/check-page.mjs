@@ -9,7 +9,7 @@
 // a phone with the processor slowed four times. The page saved as one file ("Whole page · HTML")
 // is then opened from disk, where it must draw its map without asking for anything.
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
-import { placeGraph } from '../placed-layout.mjs'; import { LinkKind, matchesAmong, matchesOfField } from '../links-between-parts.js';
+import { placeGraph } from '../placed-layout.mjs'; import { LinkKind, matchesAmong, matchesOfField } from '../links-between-parts.js'; import { ReviewTab, statesModelInTla } from '../review-tab.js';
 const args = process.argv.slice(2), flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v || true; };
 const shots = flag('--shots'), timing = flag('--time');
 const base = (args[0] || 'http://localhost:8777').replace(/\/$/, ''), repo = args[1] || 'code-review';
@@ -110,8 +110,8 @@ try {
       }
     }
 
-    // The Model tab, only there when the project states a model: its state only. The variables, each opened
-    // into its parts, then all of them in one picture.
+    // The state of the model, only there when the project states one, in the tab of its own that a model in TLA+ has
+    // or in the Model tab. The variables, each opened into its parts, then all of them in one picture.
     if (ix.project) {
       const graph = await (await fetch(base + '/api/repos/' + repo + '/project/graph', { headers: { origin } })).json();
       const models = graph.nodes.filter((n) => n.kind === 'model'), nodesById = Object.fromEntries(graph.nodes.map((n) => [n.id, n])), matches = graph.matches || [];
@@ -121,10 +121,13 @@ try {
         while (waiting.length) { const partId = waiting.pop(); if (!reached.has(partId)) { reached.add(partId); nodesById[partId].fields.forEach((f) => (f.heldParts || []).forEach((held) => waiting.push(held.part))); } }
         return reached;
       };
-      const tabShown = await run('getComputedStyle(document.querySelector(".rv-tabs [data-tab=md]")).display !== "none"');
-      check(tabShown === models.length > 0, 'the Model tab is ' + (models.length ? 'there' : 'not there, for want of a model'));
+      const isInTla = statesModelInTla(graph), stateTab = isInTla ? ReviewTab.State : ReviewTab.Model;
+      const isTabOffered = (tab) => run('getComputedStyle(document.querySelector(".rv-tabs [data-tab=' + tab + ']")).display !== "none"');
+      check(await isTabOffered(stateTab) === models.length > 0, 'the tab of the state is ' + (models.length ? 'there' : 'not there, for want of a model'));
+      check(await isTabOffered(ReviewTab.Map) === !isInTla, 'the Map tab is ' + (isInTla ? 'not there, since the model is in TLA+' : 'there'));
+      check(await run('[].every.call(document.querySelectorAll(".rv-tabs button"), function (e) { return e.scrollWidth <= e.clientWidth + 1; }) && document.querySelector(".rv-tabs").scrollWidth <= window.innerWidth'), 'the names of the tabs fit the bar');
       if (models.length) {
-        await run('window.RV.tab("md")');
+        await run('window.RV.tab(' + JSON.stringify(stateTab) + ')');
         const largest = models.reduce((one, other) => (partIdsUnder(variablesOf(other)).size > partIdsUnder(variablesOf(one)).size ? other : one)), variables = variablesOf(largest);
         check(await run('!!document.querySelector("#mv-bar select")') === models.length > 1, models.length > 1 ? 'a model can be chosen among ' + models.length : 'there is nothing to choose with one model');
         if (models.length > 1) check(await run('document.querySelector("#mv-bar select").value') === largest.id, 'it opens on the model with the most parts, ' + largest.name);
@@ -146,7 +149,7 @@ try {
         for (const variable of variables.filter(isMadeOfParts)) {
           const reached = partIdsUnder([variable]);
           await tapVariable(variable);
-          const shown = await run('[].map.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element; })');
+          const shown = await run('[].map.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.part; })');
           check(shown.length === reached.size && shown.every((partId) => reached.has(partId)), variable.name + ' opens into its parts (' + shown.length + ' of ' + reached.size + ')');
           check(await run('(function () { var boxes = [].map.call(document.querySelectorAll("#mv-variable .vp-box"), function (e) { return e.getBoundingClientRect(); }); return document.documentElement.scrollWidth <= window.innerWidth && boxes.every(function (box, i) { return !i || box.top >= boxes[i - 1].bottom; }); })()'), 'no part covers another and nothing is wider than the screen');
           await shot('model-parts-' + variable.name + '-' + name);
@@ -171,8 +174,8 @@ try {
           }
           const implementedPart = [...reached].map((partId) => nodesById[partId]).find(leadsToOneClass);
           if (implementedPart) {
-            await run('[].filter.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.element === ' + JSON.stringify(implementedPart.id) + '; })[0].click()');
-            check(await run('!!document.querySelector("#mv-sheet li button")'), 'the part ' + implementedPart.name + ' says its code');
+            await run('[].filter.call(document.querySelectorAll("#mv-variable .vp-of-part"), function (e) { return e.dataset.part === ' + JSON.stringify(implementedPart.id) + '; })[0].click()');
+            check(await run('!!document.querySelector("#mv-sheet .mv-class")'), 'the part ' + implementedPart.name + ' says its code');
             if (implementedPart.place) { const written = implementedPart.place.file + ':' + implementedPart.place.line; check((await run('document.getElementById("mv-sheet").textContent')).includes(written), 'and where it is written, ' + written); }
           }
           await run('document.querySelector(".vp-back").click()');
@@ -180,7 +183,7 @@ try {
         }
         // All of it in one picture.
         await run('document.querySelector("[data-mode=full]").click()'); await sleep(200);
-        const partIds = partIdsUnder(variables), whole = await run('[].map.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return e.dataset.element; })');
+        const partIds = partIdsUnder(variables), whole = await run('[].flatMap.call(document.querySelectorAll("#mv-full .fs-box"), function (e) { return [e.dataset.element, e.dataset.box]; })');
         check(variables.every((v) => whole.includes(v.id)) && [...partIds].every((partId) => whole.includes(partId)), 'the whole state has every variable and every part (' + variables.length + ' and ' + partIds.size + ')');
         const uncovered = '(function () { var all = [].map.call(document.querySelectorAll("#mv-full .fs-box, #mv-full .fs-link"), function (e) { return e.getBoundingClientRect(); }); return all.every(function (a, i) { return all.every(function (b, j) { return i >= j || a.left >= b.right - .5 || b.left >= a.right - .5 || a.top >= b.bottom - .5 || b.top >= a.bottom - .5; }); }); })()';
         check(await run(uncovered), 'no box and no name of an arrow covers another');
@@ -295,8 +298,10 @@ try {
         await run('document.querySelector("[data-mode=byVariable]").click()');
         const implemented = graph.nodes.find((n) => n.kind === 'part' && partIds.has(n.id) && leadsToOneClass(n));
         if (implemented) {
-          await run('window.RV.modelFocus(' + JSON.stringify(implemented.id) + ')'); await run('document.querySelector("#mv-sheet li button").click()');
-          check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of a part leads to its class on the map');
+          await run('window.RV.modelFocus(' + JSON.stringify(implemented.id) + ')');
+          if (isInTla) check(await run('!document.querySelector("#mv-sheet button.mv-class")'), 'the code of a part is named, and leads nowhere without a map');
+          else await run('document.querySelector("#mv-sheet button.mv-class").click()');
+          if (!isInTla) check(await until('!!document.querySelector("#pm-sheet h2") && document.getElementById("rv-om").className === ""', 'the class on the map', 400), 'the code of a part leads to its class on the map');
         }
       }
     }
@@ -304,8 +309,8 @@ try {
     // A branch on its Map tab: boxes in the end, laid out in this browser as Node lays it out.
     await go('repo=' + repo + '&' + branch.hash);
     if (await until('!!(window.RV.exporting.current() && window.RV.exporting.current().g.base)', 'the branch ' + branch.id)) {
-      await run('window.RV.tab("om")');
-      if (await until(boxes + ' > 0', 'the map of ' + branch.id, 400)) {
+      await run('window.RV.tab(' + JSON.stringify(ReviewTab.Map) + ')');
+      if (await run('window.RV.hasTab(' + JSON.stringify(ReviewTab.Map) + ')') && await until(boxes + ' > 0', 'the map of ' + branch.id, 400)) {
         check(await run(boxes) > 10, 'the Map tab of ' + branch.id + ' has boxes (' + await run(boxes) + ')');
         const mine = await run('JSON.stringify(window.RV.mapLayout())'), text = await run('window.RV.exporting.current().gtext');
         check(mine === JSON.stringify(await placeGraph(JSON.parse(text))), 'the layout worked out in the browser is the one Node gives (' + Math.round(mine.length / 1024) + ' KB, from ' + await run('window.RV.mapSource()') + ')');
@@ -364,9 +369,9 @@ try {
     fs.writeFileSync(file, saved);
     await send('Page.navigate', { url: pathToFileURL(file).href });
     if (await until('!!(document.body && document.body.classList.contains("rv-single") && window.RV && window.RV.mapSvg)', 'the saved page')) {
-      await run('window.RV.tab("om")');
-      if (await until('!!window.RV.mapSvg()', 'the saved page\'s map')) check(await run('window.RV.mapSource()') === 'given', 'the page saved as one file opens from disk and draws its map from the layout it carries');
-      check(await run(boxes) > 10, 'the saved page\'s Map tab has boxes (' + await run(boxes) + ')');
+      await run('window.RV.tab(' + JSON.stringify(ReviewTab.Map) + ')');
+      if (await run('window.RV.hasTab(' + JSON.stringify(ReviewTab.Map) + ')') && await until('!!window.RV.mapSvg()', 'the saved page\'s map')) check(await run('window.RV.mapSource()') === 'given', 'the page saved as one file opens from disk and draws its map from the layout it carries');
+      if (await run('window.RV.hasTab(' + JSON.stringify(ReviewTab.Map) + ')')) check(await run(boxes) > 10, 'the saved page\'s Map tab has boxes (' + await run(boxes) + ')');
     }
     check(asked.slice(from).every((u) => u.startsWith('file:')), 'the saved page asks for nothing but its own file');
   }
