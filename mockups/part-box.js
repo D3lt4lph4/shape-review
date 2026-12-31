@@ -1,4 +1,5 @@
-// The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it.
+// The box of a variable or of a part, as the class diagram of one variable and the whole state both draw it; the
+// HTTP contract draws its actors and its elements with it as well.
 // Its look is in variable-parts.html.
 var MultiplicitySign = Object.freeze({ one: '1', optional: '0..1', many: '*' });
 var Cover = Object.freeze({ Checked: 'checked', Computed: 'computed', Tested: 'tested', Declared: 'declared' });
@@ -15,8 +16,10 @@ function addPartBox(parent, element, className, tapped) {
   return box;
 }
 /** A name that goes on the next line between two of its words, where a small box cannot hold it. */
-function addName(parent, name) {
-  name.split(/(?<=[a-z])(?=[A-Z])/).forEach(function (word, index) { if (index) addElement(parent, 'wbr'); parent.appendChild(document.createTextNode(word)); });
+function addName(parent, name) { addWordsThatWrap(parent, name.split(/(?<=[a-z])(?=[A-Z])|(?<=_)/)); }
+/** Words written one against the other, where a line may end between two of them. */
+function addWordsThatWrap(parent, words) {
+  words.forEach(function (word, index) { if (index) addElement(parent, 'wbr'); parent.appendChild(document.createTextNode(word)); });
 }
 function addFieldLine(parent, field) {
   var line = addElement(parent, 'div', 'vp-field', field.name + ' : '); addElement(line, 'span', 'vp-set', setInSigns(field.set));

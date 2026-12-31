@@ -1,0 +1,504 @@
+{
+  "version": 15,
+  "repo": "reading-room",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "16d6484"
+  },
+  "nodes": [
+    {
+      "kind": "model",
+      "id": "model:ReadingRoom",
+      "name": "ReadingRoom",
+      "status": "unchanged",
+      "sentence": "A reading room that lends books: what is served, and who changes what.",
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 1
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ReadingRoom/openingHours",
+      "name": "openingHours",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The hours the room is open.",
+      "cover": "declared",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 10
+      },
+      "heldParts": [
+        {
+          "part": "part:ReadingRoom/OpeningHours",
+          "multiplicity": "optional"
+        }
+      ],
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ReadingRoom/bookLoans",
+      "name": "bookLoans",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The books that are out.",
+      "cover": "declared",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 13
+      },
+      "heldParts": [
+        {
+          "part": "part:ReadingRoom/BookLoan",
+          "multiplicity": "many"
+        }
+      ],
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ReadingRoom/visitorCount",
+      "name": "visitorCount",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "How many visitors came.",
+      "cover": "declared",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 15
+      },
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:ReadingRoom/OpeningHours",
+      "name": "OpeningHours",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The hours of a day.",
+      "cover": "declared",
+      "definition": "[opensAt : Nat, closesAt : Nat]",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 18
+      },
+      "fields": [
+        {
+          "name": "opensAt",
+          "set": "Nat"
+        },
+        {
+          "name": "closesAt",
+          "set": "Nat"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:ReadingRoom/BookLoan",
+      "name": "BookLoan",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "A book that is out.",
+      "cover": "declared",
+      "definition": "[id : Nat, isLate : BOOLEAN]",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 21
+      },
+      "fields": [
+        {
+          "name": "id",
+          "set": "Nat"
+        },
+        {
+          "name": "isLate",
+          "set": "BOOLEAN"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ReadingRoom/ChangeHours",
+      "name": "ChangeHours",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The librarian sets the hours.",
+      "cover": "declared",
+      "definition": "openingHours' \\in OpeningHours /\\ UNCHANGED <<bookLoans, visitorCount>>",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 37
+      },
+      "actors": [
+        "librarian"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ReadingRoom/LendBook",
+      "name": "LendBook",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The librarian lends a book, or the room does for one that was reserved.",
+      "cover": "declared",
+      "definition": "/\\ \\E bookLoan \\in BookLoan : bookLoans' = bookLoans \\cup {bookLoan} /\\ UNCHANGED <<openingHours, visitorCount>>",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 42
+      },
+      "actors": [
+        "librarian",
+        "clock"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ReadingRoom/CountVisitor",
+      "name": "CountVisitor",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The gate counts a visitor.",
+      "cover": "declared",
+      "definition": "visitorCount' = visitorCount + 1 /\\ UNCHANGED <<openingHours, bookLoans>>",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 48
+      },
+      "actors": [
+        "gate"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ReadingRoom/ForgetLateLoans",
+      "name": "ForgetLateLoans",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "Every late loan is dropped.",
+      "cover": "declared",
+      "definition": "/\\ bookLoans' = bookLoans \\ LateLoans /\\ UNCHANGED <<openingHours, visitorCount>>",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 52
+      },
+      "actors": [
+        "clock"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:ReadingRoom/LateLoans",
+      "name": "LateLoans",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "The loans that are late.",
+      "cover": "declared",
+      "definition": "{bookLoan \\in bookLoans : bookLoan.isLate}",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 25
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:ReadingRoom/HasHours",
+      "name": "HasHours",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "Whether the room has hours.",
+      "cover": "declared",
+      "definition": "openingHours # None",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 28
+      },
+      "code": []
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:ReadingRoom/TypeOk",
+      "name": "TypeOk",
+      "status": "unchanged",
+      "models": [
+        "model:ReadingRoom"
+      ],
+      "sentence": "What is kept has its shape.",
+      "cover": "declared",
+      "definition": "/\\ openingHours \\in OpeningHours \\cup {None} /\\ bookLoans \\subseteq BookLoan /\\ visitorCount \\in Nat",
+      "section": {
+        "file": "ReadingRoom"
+      },
+      "place": {
+        "file": "model/tla/ReadingRoom.tla",
+        "line": 60
+      },
+      "statedBy": []
+    }
+  ],
+  "links": [
+    {
+      "from": "variable:ReadingRoom/openingHours",
+      "to": "part:ReadingRoom/OpeningHours",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:ReadingRoom/bookLoans",
+      "to": "part:ReadingRoom/BookLoan",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/ChangeHours",
+      "to": "variable:ReadingRoom/openingHours",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/LendBook",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/LendBook",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/CountVisitor",
+      "to": "variable:ReadingRoom/visitorCount",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/CountVisitor",
+      "to": "variable:ReadingRoom/visitorCount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/ForgetLateLoans",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ReadingRoom/ForgetLateLoans",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:ReadingRoom/LateLoans",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:ReadingRoom/HasHours",
+      "to": "variable:ReadingRoom/openingHours",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "variable:ReadingRoom/openingHours",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "variable:ReadingRoom/bookLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "variable:ReadingRoom/visitorCount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "action:ReadingRoom/ChangeHours",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "action:ReadingRoom/LendBook",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "action:ReadingRoom/CountVisitor",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ReadingRoom/TypeOk",
+      "to": "action:ReadingRoom/ForgetLateLoans",
+      "kind": "keptBy",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [
+    {
+      "kind": "invariantWithoutTest",
+      "text": "No test states 1 invariant.",
+      "element": "invariant:ReadingRoom/TypeOk",
+      "evidence": [
+        {
+          "text": "TypeOk: What is kept has its shape.",
+          "element": "invariant:ReadingRoom/TypeOk"
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "name": "librarian",
+      "kind": "person",
+      "sentence": "Sets the hours and lends books.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 4
+      }
+    },
+    {
+      "name": "gate",
+      "kind": "service",
+      "sentence": "The gate at the door, which counts who comes in.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 5
+      }
+    },
+    {
+      "name": "clock",
+      "kind": "program",
+      "sentence": "Lends the reserved books and drops the late loans.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 6
+      }
+    }
+  ],
+  "httpContract": {
+    "routes": [
+      {
+        "method": "POST",
+        "address": "/api/book-loans",
+        "element": "action:ReadingRoom/LendBook"
+      },
+      {
+        "method": "GET",
+        "address": "/api/book-loans/{id}",
+        "element": "variable:ReadingRoom/bookLoans"
+      },
+      {
+        "method": "GET",
+        "address": "/api/late-loans",
+        "element": "stateFunction:ReadingRoom/LateLoans"
+      },
+      {
+        "method": "GET",
+        "address": "/api/opening-hours",
+        "element": "variable:ReadingRoom/openingHours"
+      },
+      {
+        "method": "PUT",
+        "address": "/api/opening-hours",
+        "element": "action:ReadingRoom/ChangeHours"
+      },
+      {
+        "method": "PUT",
+        "address": "/api/visitor-count",
+        "element": "action:ReadingRoom/CountVisitor"
+      }
+    ],
+    "elementsWithoutRoute": [
+      {
+        "element": "stateFunction:ReadingRoom/HasHours",
+        "reason": "notServed"
+      },
+      {
+        "element": "action:ReadingRoom/ForgetLateLoans",
+        "reason": "doneByProgramOnly"
+      }
+    ]
+  }
+}

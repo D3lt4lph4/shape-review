@@ -1,0 +1,119 @@
+<title>The HTTP contract</title>
+<style>
+  .hc-drawing { position: relative; }
+  .hc-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .hc-block { position: absolute; border-radius: 10px; background: color-mix(in srgb, var(--pale) 7%, transparent); }
+  .mv .hc-box { position: absolute; min-width: 0; max-width: none; }
+  .hc-box .vp-heading { flex-direction: column; flex-wrap: nowrap; row-gap: 0; padding: 4px 9px; }
+  .hc-box .vp-name { line-height: 18px; }
+  .hc-kind { font: 400 11px/14px var(--mono); color: var(--muted); }
+  .mv .hc-actor { border-radius: 14px; }
+  .mv .hc-route { position: absolute; display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 9px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); text-align: left; font: 12.5px/17px var(--mono); color: var(--text); }
+  .mv .hc-route.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .hc-address { min-width: 0; overflow-wrap: anywhere; }
+  .hc-method { flex: none; min-width: 38px; padding: 0 5px; border: 1px solid var(--pale); border-radius: 4px; text-align: center; font: 600 10px/16px var(--mono); letter-spacing: .04em; color: var(--pale); }
+  /* What changes something is filled, what only reads is not. */
+  .hc-method.hc-changes { background: var(--pale); color: var(--ground); }
+  .mv .hc-route.hc-shared { border-color: var(--removed); }
+  .hc-shared-mark { flex: none; margin-left: auto; font-size: 11px; color: var(--removed); }
+  .hc-narrow .hc-route { flex-wrap: wrap; gap: 2px 7px; padding: 5px 7px; font-size: 12px; } .hc-narrow .hc-address { order: 1; flex-basis: 100%; }
+  .hc-narrow .hc-box .vp-heading { padding: 4px 7px; } .hc-narrow .hc-actor .vp-heading { padding: 4px 5px; } .hc-narrow .vp-name { font-size: 13px; line-height: 17px; }
+  .hc-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .hc-line.hc-program { stroke-dasharray: 6 4; } .hc-line.selected { stroke: var(--text); stroke-width: 2.4; }
+  .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
+  .hc-faults p { margin: 0; font-weight: 600; color: var(--removed); } .hc-faults ul { margin: 0; padding: 0; list-style: none; } .hc-faults li { padding-top: 6px; overflow-wrap: anywhere; } .hc-faults small { font: 11.5px var(--mono); color: var(--muted); }
+</style>
+<script>
+// The HTTP contract of the model in one drawing: who acts, the routes, and the element each route comes from. What is
+// drawn is worked out by http-contract-rows.js, where it stands by http-contract-layout.js for the width there is. A
+// line of the program is dashed: it does the action itself, without a route. A tap on a box selects what it is about.
+// RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
+(function () {
+  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+  var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
+
+  function addSvg(parent, tag, className) { var element = document.createElementNS(SVG_NAMESPACE, tag); if (className) element.setAttribute('class', className); parent.appendChild(element); return element; }
+  function pathAlong(stretches) { return stretches.map(function (stretch) { return 'M' + stretch[0].join(' ') + ' L' + stretch[1].join(' '); }).join(' '); }
+
+  function addFaults(host, faults) {
+    if (!faults.length) return;
+    var box = addElement(host, 'div', 'hc-faults'); addElement(box, 'p', '', 'There is no contract to rely on until the model is corrected.');
+    var list = addElement(box, 'ul');
+    faults.forEach(function (fault) { addElement(addElement(list, 'li', '', fault.text + ' '), 'small', '', fault.place.file + ':' + fault.place.line); });
+  }
+
+  window.RV.drawHttpContract = function (host, contract, actions) {
+    addFaults(host, contract.faults);
+    if (!contract.rows.length && !contract.actors.length) { if (!contract.faults.length) addElement(host, 'p', 'mv-none', 'Nothing of this model is reached over HTTP.'); return { resized: function () {}, showSelected: function () {} }; }
+    var drawing = addElement(host, 'div', 'hc-drawing'), svg = addSvg(drawing, 'svg');
+    var actorBoxes = new Map(), routeBoxes = new Map(), elementBoxes = new Map(), linesOfActors = new Map(), blocks = [], drawnWidth = 0;
+
+    function drawActor(actor) {
+      // An actor has no status of its own: the contract is that of the head.
+      var box = addPartBox(drawing, { id: actor.id, name: actor.name, status: 'unchanged' }, 'hc-box hc-actor', actions.select);
+      addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', actor.kind); box.title = actor.sentence;
+      actorBoxes.set(actor.id, box);
+    }
+    function drawRoute(row) {
+      var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = row.id; box.onclick = function () { actions.select(row.id); };
+      addElement(box, 'span', 'hc-method' + (row.route.method === HttpMethod.Get ? '' : ' hc-changes'), row.route.method);
+      addWordsThatWrap(addElement(box, 'span', 'hc-address'), row.route.address.split(/(?<=.[/-])/));
+      if (row.sharedRouteText) { box.classList.add('hc-shared'); box.title = row.sharedRouteText; addElement(box, 'span', 'hc-shared-mark', 'shared'); }
+      routeBoxes.set(row.id, box);
+    }
+    function drawElement(row) {
+      var box = addPartBox(drawing, Object.assign({}, row.element, { cover: null }), 'hc-box' + (row.element.kind === ContractElementKind.Variable ? ' vp-variable' : ''), actions.select);
+      addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      elementBoxes.set(row.id, box);
+    }
+
+    function setWidths(boxes, width) { boxes.forEach(function (box) { box.style.width = width + 'px'; }); }
+    function heightsOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], idAndBox[1].offsetHeight]; })); }
+    function setPlaces(boxes, placedBoxes) { placedBoxes.forEach(function (placed, id) { setPlace(boxes.get(id), placed); }); }
+    function setPlace(element, placed) { element.style.left = placed.x + 'px'; element.style.top = placed.y + 'px'; element.style.width = placed.width + 'px'; }
+    function place() {
+      drawnWidth = drawing.clientWidth;
+      var columns = contractColumns(drawnWidth, contract.actors.length);
+      drawing.classList.toggle('hc-narrow', columns.isNarrow);
+      setWidths(actorBoxes, columns.actors.width); setWidths(routeBoxes, columns.routes.width); setWidths(elementBoxes, columns.elements.width);
+      var placed = placeHttpContract(contract, columns, { actors: heightsOf(actorBoxes), routes: heightsOf(routeBoxes), elements: heightsOf(elementBoxes) });
+      drawing.style.height = placed.height + 'px';
+      setPlaces(actorBoxes, placed.actorBoxes); setPlaces(routeBoxes, placed.routeBoxes); setPlaces(elementBoxes, placed.elementBoxes);
+      drawBlocks(placed.resourceBlocks); drawLines(placed);
+    }
+    function drawBlocks(resourceBlocks) {
+      blocks.forEach(function (block) { block.remove(); });
+      blocks = resourceBlocks.map(function (placed) {
+        var block = document.createElement('div'); block.className = 'hc-block'; setPlace(block, placed); block.style.height = placed.height + 'px';
+        return drawing.insertBefore(block, drawing.firstChild);
+      });
+    }
+    function drawLines(placed) {
+      svg.textContent = ''; linesOfActors.clear();
+      svg.setAttribute('width', drawnWidth); svg.setAttribute('height', placed.height);
+      placed.routeLines.forEach(function (routeLine) { addSvg(svg, 'path', 'hc-line').setAttribute('d', pathAlong(routeLine.stretches)); });
+      placed.actorLines.forEach(function (actorLine) {
+        var isOfProgram = contract.actors.find(function (actor) { return actor.id === actorLine.actorId; }).kind === ActorKind.Program;
+        var line = addSvg(svg, 'path', 'hc-line' + (isOfProgram ? ' hc-program' : '')); line.setAttribute('d', pathAlong(actorLine.stretches));
+        linesOfActors.set(actorLine.actorId, line);
+      });
+    }
+
+    contract.actors.forEach(drawActor);
+    contract.rows.forEach(function (row) { if (row.route) drawRoute(row); drawElement(row); });
+    var selectedId = null;
+    function markLines() { linesOfActors.forEach(function (line, actorId) { line.classList.toggle('selected', actorId === selectedId); }); }
+    return {
+      /** Draws again when the width there is has changed. */
+      resized: function () {
+        if (!drawing.clientWidth || drawing.clientWidth === drawnWidth) return;
+        place();
+        // The height it now has may have brought a scroll bar, which takes some of the width.
+        if (drawing.clientWidth !== drawnWidth) place();
+        markLines();
+      },
+      /** Marks the lines of the actor selected; the boxes are marked with those of the other modes. */
+      showSelected: function (id) { selectedId = id; markLines(); },
+    };
+  };
+})();
+</script>

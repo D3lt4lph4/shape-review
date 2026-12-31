@@ -11,7 +11,7 @@
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
 - model-view.html     the Model tab, shown when the graph has a functional model: its state only,
-                      the variables one by one or all in one picture;
+                      the variables one by one or all in one picture, and its HTTP contract;
 - variable-parts.html the class diagram a variable of the Model tab opens into (which part hangs
                       under which, and where the links run: variable-parts.js);
 - full-state.html     every variable of a model with its parts in one picture (which cell each box
@@ -21,7 +21,9 @@
 - shown-link-kinds.js which of these two kinds the whole state draws (the switches in the bar);
 - moved-box-places.js where the boxes of the whole state dragged by hand stand;
 - lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
-- part-box.js         the box of a variable or a part, in both of these;
+- http-contract.html  the HTTP contract of a model: who acts, the routes and what each comes from (which rows
+                      there are: http-contract-rows.js; where they stand: http-contract-layout.js);
+- part-box.js         the box of a variable or a part, in all three of these;
 - what-holds-a-guard.js  what holds the guards of an action, and whether an assumption is enforced;
 - state-findings.js   which findings are left out while the Model tab shows the state only;
 - pan-and-zoom.js     moving over the map and over the whole state;
@@ -39,7 +41,7 @@ import os, re
 NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
-cs, mr, pm, fd, st, hp, md, vp, fs = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html')
+cs, mr, pm, fd, st, hp, md, vp, fs, hc = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html'), read('http-contract.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
 def without_modules(js):
@@ -59,6 +61,10 @@ full_state_layout_js = ('var { arrangeFullState, placeFullState, movedBoxPlaces,
     # In a scope of its own: it has names that the layout also uses.
     + 'var drawingWithMovedBoxes = (function () {' + NL + without_modules(read('lines-around-moved-boxes.js')) + 'return drawingWithMovedBoxes;' + NL + '})();' + NL
     + 'return { arrangeFullState, placeFullState, movedBoxPlaces, drawingWithMovedBoxes };' + NL + '})();' + NL)
+http_contract_rows_js = without_modules(read('http-contract-rows.js'))
+# In a scope of its own as well: it has names that the other layouts also use.
+http_contract_layout_js = ('var { contractColumns, placeHttpContract } = (function () {' + NL + without_modules(read('http-contract-layout.js'))
+    + 'return { contractColumns, placeHttpContract };' + NL + '})();' + NL)
 layout_js = read('placed-layout.mjs')
 model_layout_js = read('model-layout.mjs')
 LAYOUT_VERSION = re.search(r'^export const LAYOUT_VERSION = (\d+);$', layout_js, re.M).group(1)
@@ -86,6 +92,8 @@ vp_css, vp_html, vp_js = parts(vp)
 assert not vp_html.strip()
 fs_css, fs_html, fs_js = parts(fs)
 assert not fs_html.strip()
+hc_css, hc_html, hc_js = parts(hc)
+assert not hc_html.strip()
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -159,7 +167,7 @@ page = '''<!doctype html>
   .rv-tabs [data-tab="md"] { display: none; } .rv-model .rv-tabs [data-tab="md"] { display: block; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
@@ -219,7 +227,7 @@ var RV = (function () {
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + part_box_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + md_js + vp_js + fs_js + '''</script>
+''' + pan_and_zoom_js + part_box_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + http_contract_rows_js + http_contract_layout_js + md_js + vp_js + fs_js + hc_js +'''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

@@ -1,0 +1,344 @@
+{
+  "version": 15,
+  "repo": "loan-desk",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "d5f578e"
+  },
+  "nodes": [
+    {
+      "kind": "model",
+      "id": "model:LoanDesk",
+      "name": "LoanDesk",
+      "status": "unchanged",
+      "sentence": "A desk that lends books: who does each action, and what a page may read.",
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 1
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "variable:LoanDesk/loans",
+      "name": "loans",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "The books that are out.",
+      "cover": "declared",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 8
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:LoanDesk/forgotten",
+      "name": "forgotten",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "How many loans were forgotten.",
+      "cover": "declared",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 10
+      },
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:LoanDesk/Lend",
+      "name": "Lend",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "A book goes out.",
+      "cover": "declared",
+      "definition": "/\\ loans' = loans \\cup {LoanCount + 1} /\\ UNCHANGED forgotten",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 34
+      },
+      "actors": [
+        "librarian",
+        "self_checkout"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:LoanDesk/Forget",
+      "name": "Forget",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "Every loan is dropped.",
+      "cover": "declared",
+      "definition": "/\\ forgotten' = forgotten + LoanCount /\\ loans' = {}",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 40
+      },
+      "actors": [
+        "clock"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:LoanDesk/LateLoans",
+      "name": "LateLoans",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "What could be asked of a page.",
+      "cover": "declared",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 25
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:LoanDesk/LoanCount",
+      "name": "LoanCount",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "How many books are out.",
+      "cover": "declared",
+      "definition": "Cardinality(loans)",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 16
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:LoanDesk/IsEmpty",
+      "name": "IsEmpty",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "Whether nothing is out.",
+      "cover": "declared",
+      "definition": "LoanCount = 0",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 19
+      },
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:LoanDesk/TypeOk",
+      "name": "TypeOk",
+      "status": "unchanged",
+      "models": [
+        "model:LoanDesk"
+      ],
+      "sentence": "Nothing is forgotten twice.",
+      "cover": "declared",
+      "definition": "forgotten \\in Nat /\\ (IsEmpty \\/ LateLoans(loans) = {})",
+      "section": {
+        "file": "LoanDesk"
+      },
+      "place": {
+        "file": "model/tla/LoanDesk.tla",
+        "line": 49
+      },
+      "code": []
+    }
+  ],
+  "links": [
+    {
+      "from": "action:LoanDesk/Lend",
+      "to": "variable:LoanDesk/loans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:LoanDesk/Lend",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:LoanDesk/Forget",
+      "to": "variable:LoanDesk/loans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:LoanDesk/Forget",
+      "to": "variable:LoanDesk/forgotten",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:LoanDesk/Forget",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:LoanDesk/Forget",
+      "to": "variable:LoanDesk/forgotten",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/LateLoans",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/LoanCount",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/IsEmpty",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/IsEmpty",
+      "to": "stateFunction:LoanDesk/LoanCount",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/TypeOk",
+      "to": "variable:LoanDesk/loans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/TypeOk",
+      "to": "variable:LoanDesk/forgotten",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/TypeOk",
+      "to": "stateFunction:LoanDesk/IsEmpty",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:LoanDesk/TypeOk",
+      "to": "stateFunction:LoanDesk/LateLoans",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [],
+  "actors": [
+    {
+      "name": "librarian",
+      "kind": "person",
+      "sentence": "Lends books and sets the lending rule.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 4
+      }
+    },
+    {
+      "name": "self_checkout",
+      "kind": "service",
+      "sentence": "The kiosk that lends a book when nobody is at the desk.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 5
+      }
+    },
+    {
+      "name": "clock",
+      "kind": "program",
+      "sentence": "Ends old loans each day.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 7
+      }
+    }
+  ],
+  "httpContract": {
+    "routes": [
+      {
+        "method": "GET",
+        "address": "/api/late-loans",
+        "element": "stateFunction:LoanDesk/LateLoans"
+      },
+      {
+        "method": "GET",
+        "address": "/api/loan-count",
+        "element": "stateFunction:LoanDesk/LoanCount"
+      }
+    ],
+    "elementsWithoutRoute": [
+      {
+        "element": "stateFunction:LoanDesk/IsEmpty",
+        "reason": "notServed"
+      },
+      {
+        "element": "action:LoanDesk/Forget",
+        "reason": "doneByProgramOnly"
+      },
+      {
+        "element": "stateFunction:LoanDesk/TypeOk",
+        "reason": "notServed"
+      }
+    ],
+    "faults": [
+      {
+        "kind": "variableWithoutAggregate",
+        "text": "loans is given no shape by TypeOk",
+        "place": {
+          "file": "model/tla/LoanDesk.tla",
+          "line": 8
+        }
+      }
+    ]
+  }
+}

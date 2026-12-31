@@ -1,0 +1,601 @@
+{
+  "version": 15,
+  "repo": "tool-shed",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "4458ce4"
+  },
+  "nodes": [
+    {
+      "kind": "model",
+      "id": "model:ToolShed",
+      "name": "ToolShed",
+      "status": "unchanged",
+      "sentence": "A shed that lends tools, where several elements give the same route.",
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 1
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ToolShed/shedRule",
+      "name": "shedRule",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "How long a tool may be out, and whether the shed is open.",
+      "cover": "declared",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 10
+      },
+      "heldParts": [
+        {
+          "part": "part:ToolShed/ShedRule",
+          "multiplicity": "optional"
+        }
+      ],
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ToolShed/toolCount",
+      "name": "toolCount",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "How many tools the shed owns.",
+      "cover": "declared",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 13
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:ToolShed/toolLoans",
+      "name": "toolLoans",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The tools that are out.",
+      "cover": "declared",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 16
+      },
+      "heldParts": [
+        {
+          "part": "part:ToolShed/ToolLoan",
+          "multiplicity": "many"
+        }
+      ],
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:ToolShed/ShedRule",
+      "name": "ShedRule",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The rule of the shed.",
+      "cover": "declared",
+      "definition": "[longestLoan : Nat, isOpen : BOOLEAN]",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 19
+      },
+      "fields": [
+        {
+          "name": "longestLoan",
+          "set": "Nat"
+        },
+        {
+          "name": "isOpen",
+          "set": "BOOLEAN"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:ToolShed/ToolLoan",
+      "name": "ToolLoan",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "A tool that is out.",
+      "cover": "declared",
+      "definition": "[id : Nat, days : Nat]",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 22
+      },
+      "fields": [
+        {
+          "name": "id",
+          "set": "Nat"
+        },
+        {
+          "name": "days",
+          "set": "Nat"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/ChangeLongestLoan",
+      "name": "ChangeLongestLoan",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The keeper sets how long a tool may be out.",
+      "cover": "declared",
+      "definition": "/\\ \\E days \\in Nat : shedRule' = [shedRule EXCEPT !.longestLoan = days] /\\ UNCHANGED <<toolCount, toolLoans>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 35
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/CloseShed",
+      "name": "CloseShed",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The keeper closes the shed.",
+      "cover": "declared",
+      "definition": "/\\ shedRule' = [shedRule EXCEPT !.isOpen = FALSE] /\\ UNCHANGED <<toolCount, toolLoans>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 41
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/LendTool",
+      "name": "LendTool",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The keeper lends a tool.",
+      "cover": "declared",
+      "definition": "/\\ \\E toolLoan \\in ToolLoan : toolLoans' = toolLoans \\cup {toolLoan} /\\ UNCHANGED <<shedRule, toolCount>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 47
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/RenewLoan",
+      "name": "RenewLoan",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The keeper lets a tool be out one day more.",
+      "cover": "declared",
+      "definition": "/\\ \\E toolLoan \\in toolLoans : toolLoans' = (toolLoans \\ {toolLoan}) \\cup {[toolLoan EXCEPT !.days = @ + 1]} /\\ UNCHANGED <<shedRule, toolCount>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 53
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/TakeToolBack",
+      "name": "TakeToolBack",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "The keeper takes a tool back.",
+      "cover": "declared",
+      "definition": "/\\ \\E toolLoan \\in toolLoans : toolLoans' = toolLoans \\ {toolLoan} /\\ UNCHANGED <<shedRule, toolCount>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 60
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:ToolShed/ForgetWornTool",
+      "name": "ForgetWornTool",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "A worn tool is not counted any more.",
+      "cover": "declared",
+      "definition": "toolCount' = toolCount - 1 /\\ UNCHANGED <<shedRule, toolLoans>>",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 66
+      },
+      "actors": [
+        "clock"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:ToolShed/ToolCount",
+      "name": "ToolCount",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "How many tools are in the shed.",
+      "cover": "declared",
+      "definition": "toolCount - Cardinality(toolLoans)",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 26
+      },
+      "served": true,
+      "code": []
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:ToolShed/TypeOk",
+      "name": "TypeOk",
+      "status": "unchanged",
+      "models": [
+        "model:ToolShed"
+      ],
+      "sentence": "What is kept has its shape.",
+      "cover": "declared",
+      "definition": "/\\ shedRule \\in ShedRule \\cup {None} /\\ toolCount \\in Nat /\\ toolLoans \\subseteq ToolLoan",
+      "section": {
+        "file": "ToolShed"
+      },
+      "place": {
+        "file": "model/tla/ToolShed.tla",
+        "line": 78
+      },
+      "statedBy": []
+    }
+  ],
+  "links": [
+    {
+      "from": "variable:ToolShed/shedRule",
+      "to": "part:ToolShed/ShedRule",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:ToolShed/toolLoans",
+      "to": "part:ToolShed/ToolLoan",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/ChangeLongestLoan",
+      "to": "variable:ToolShed/shedRule",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/ChangeLongestLoan",
+      "to": "variable:ToolShed/shedRule",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/CloseShed",
+      "to": "variable:ToolShed/shedRule",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/CloseShed",
+      "to": "variable:ToolShed/shedRule",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/LendTool",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/LendTool",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/RenewLoan",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/RenewLoan",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/TakeToolBack",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/TakeToolBack",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/ForgetWornTool",
+      "to": "variable:ToolShed/toolCount",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:ToolShed/ForgetWornTool",
+      "to": "variable:ToolShed/toolCount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:ToolShed/ToolCount",
+      "to": "variable:ToolShed/toolCount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:ToolShed/ToolCount",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "variable:ToolShed/shedRule",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "variable:ToolShed/toolCount",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "variable:ToolShed/toolLoans",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/ChangeLongestLoan",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/CloseShed",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/LendTool",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/RenewLoan",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/TakeToolBack",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:ToolShed/TypeOk",
+      "to": "action:ToolShed/ForgetWornTool",
+      "kind": "keptBy",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [
+    {
+      "kind": "invariantWithoutTest",
+      "text": "No test states 1 invariant.",
+      "element": "invariant:ToolShed/TypeOk",
+      "evidence": [
+        {
+          "text": "TypeOk: What is kept has its shape.",
+          "element": "invariant:ToolShed/TypeOk"
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "name": "keeper",
+      "kind": "person",
+      "sentence": "Sets the rule of the shed and lends the tools.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 4
+      }
+    },
+    {
+      "name": "clock",
+      "kind": "program",
+      "sentence": "Drops the worn tools.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 5
+      }
+    }
+  ],
+  "httpContract": {
+    "routes": [
+      {
+        "method": "GET",
+        "address": "/api/shed-rule",
+        "element": "variable:ToolShed/shedRule"
+      },
+      {
+        "method": "PUT",
+        "address": "/api/shed-rule",
+        "element": "action:ToolShed/ChangeLongestLoan"
+      },
+      {
+        "method": "PUT",
+        "address": "/api/shed-rule",
+        "element": "action:ToolShed/CloseShed"
+      },
+      {
+        "method": "GET",
+        "address": "/api/tool-count",
+        "element": "variable:ToolShed/toolCount"
+      },
+      {
+        "method": "GET",
+        "address": "/api/tool-count",
+        "element": "stateFunction:ToolShed/ToolCount"
+      },
+      {
+        "method": "POST",
+        "address": "/api/tool-loans",
+        "element": "action:ToolShed/LendTool"
+      },
+      {
+        "method": "POST",
+        "address": "/api/tool-loans",
+        "element": "action:ToolShed/RenewLoan"
+      },
+      {
+        "method": "POST",
+        "address": "/api/tool-loans",
+        "element": "action:ToolShed/TakeToolBack"
+      },
+      {
+        "method": "GET",
+        "address": "/api/tool-loans/{id}",
+        "element": "variable:ToolShed/toolLoans"
+      }
+    ],
+    "elementsWithoutRoute": [
+      {
+        "element": "action:ToolShed/ForgetWornTool",
+        "reason": "doneByProgramOnly"
+      }
+    ],
+    "warnings": [
+      {
+        "kind": "sharedRoute",
+        "text": "PUT /api/shed-rule: action ChangeLongestLoan and action CloseShed give the same route; the convention cannot tell them apart yet",
+        "elements": [
+          "action:ToolShed/ChangeLongestLoan",
+          "action:ToolShed/CloseShed"
+        ]
+      },
+      {
+        "kind": "sharedRoute",
+        "text": "GET /api/tool-count: variable toolCount and computed ToolCount give the same route; the convention cannot tell them apart yet",
+        "elements": [
+          "variable:ToolShed/toolCount",
+          "stateFunction:ToolShed/ToolCount"
+        ]
+      },
+      {
+        "kind": "sharedRoute",
+        "text": "POST /api/tool-loans: action LendTool, action RenewLoan and action TakeToolBack give the same route; the convention cannot tell them apart yet",
+        "elements": [
+          "action:ToolShed/LendTool",
+          "action:ToolShed/RenewLoan",
+          "action:ToolShed/TakeToolBack"
+        ]
+      }
+    ]
+  }
+}
