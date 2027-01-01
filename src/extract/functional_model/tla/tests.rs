@@ -6,6 +6,7 @@ mod cover;
 mod http_contract;
 mod matches_between_parts;
 mod models_in_folders;
+mod processes;
 mod references_between_parts;
 mod references_over_sets;
 mod served;

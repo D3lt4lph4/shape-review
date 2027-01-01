@@ -107,6 +107,7 @@ fn functional_model(
         matches: vec![],
         unfollowed_comparisons: vec![],
         http_contract: None,
+        processes: None,
     })
 }
 

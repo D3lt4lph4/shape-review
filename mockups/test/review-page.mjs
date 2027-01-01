@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 class PageElement {
-  constructor(tag, size) { this.tag = tag; this.children = []; this.dataset = {}; this.style = { setProperty() {} }; this.attributes = {}; this.className = ''; this.hidden = false; this.clientWidth = size.width; this.clientHeight = size.height; this.offsetHeight = size.height; }
+  constructor(tag, size) { this.tag = tag; this.children = []; this.dataset = {}; this.style = { setProperty() {} }; this.attributes = {}; this.className = ''; this.hidden = false; this.clientWidth = size.width; this.clientHeight = size.height; this.offsetWidth = size.width; this.offsetHeight = size.height; }
   /** Those of the attribute, which is what an element of an SVG has, else those of `className`. */
   get classNames() { return (this.attributes.class || this.className).split(' ').filter(Boolean); }
   get classList() {
@@ -69,6 +69,6 @@ export function startReviewPage(graph, size = { width: 0, height: 0 }, { isWide 
     tabs, tabNames: () => offeredButtons().map((button) => button.textContent), openTab: (name) => offeredButtons().find((button) => button.textContent === name).onclick(),
     shownTab: () => tabs.all('button').find((button) => button.attributes['aria-pressed'] === 'true').textContent, followLinkToTab: RV.tab,
     findings: elementWithId('fd'), stacks: elementWithId('cs'),modelPane: elementWithId('rv-md'), bar: elementWithId('mv-bar'), sheet: elementWithId('mv-sheet'), variables: elementWithId('mv-variables'), openedVariable: elementWithId('mv-variable'),
-    full: elementWithId('mv-full'), contract: elementWithId('mv-contract'), rules: elementWithId('mv-rules'), select: RV.modelFocus, show,
+    full: elementWithId('mv-full'), contract: elementWithId('mv-contract'), processes: elementWithId('mv-processes'), rules: elementWithId('mv-rules'), select: RV.modelFocus, show,
   };
 }

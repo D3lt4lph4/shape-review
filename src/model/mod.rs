@@ -9,6 +9,7 @@ mod actor_kind;
 mod functional_model;
 mod http_contract;
 mod language;
+mod process;
 
 pub use self::action_in_steps::{ActionInSteps, CoveringAssumption, Guard, GuardRealisation};
 pub use self::actor::Actor;
@@ -24,10 +25,11 @@ pub use self::http_contract::{
     HttpContractWarning, HttpContractWarningKind, HttpMethod, HttpRoute, ReasonWithoutRoute,
 };
 pub use self::language::Language;
+pub use self::process::{Process, ProcessStep, ProcessStepKind};
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -662,6 +664,9 @@ pub struct Graph {
         skip_serializing_if = "Option::is_none"
     )]
     pub http_contract: Option<HttpContract>,
+    /// The processes of the TLA+ model at head; `None` without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<Vec<Process>>,
     /// What the reader of the TLA+ model does not classify at head.
     #[serde(rename = "modelFaults", default, skip_serializing_if = "Vec::is_empty")]
     pub model_faults: Vec<ModelFault>,

@@ -30,6 +30,7 @@ mod module;
 mod module_set;
 mod named_statements;
 mod next_alternatives;
+mod processes;
 mod record_fields;
 mod reference_between_parts;
 mod reference_shape;
@@ -60,6 +61,7 @@ use self::model_folder::is_in_model_folder;
 use self::module::{read_module, Module, ModuleFault};
 use self::module_set::ModuleSet;
 use self::named_statements::NamedStatements;
+use self::processes::ProcessDerivation;
 use self::reference_between_parts::{references_between_parts, ReferenceBetweenParts};
 use super::code_reference::CodeAtCommit;
 use super::model_links::ModelLinks;
@@ -183,6 +185,7 @@ fn functional_model(
         unfollowed_comparisons: model_elements.unfollowed_comparisons(),
         actors: declared_actors.actors,
         http_contract,
+        processes: ProcessDerivation { held_parts }.processes(),
     })
 }
 

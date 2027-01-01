@@ -1,5 +1,5 @@
 {
-  "version": 16,
+  "version": 17,
   "repo": "lending-rules",
   "base": null,
   "head": { "ref": "main", "commit": "5a1c0de" },

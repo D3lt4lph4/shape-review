@@ -3,9 +3,9 @@
 // The page has this code put in, before that of every tab, by build-review-app.py.
 var RV = (function () {
   var RV = {}, scrollByTab = {}, shownTab = ReviewTab.Findings, offeredTabs = [ReviewTab.Findings], isModelInTla = false, isFirstGraph = true, addressParameters = new URLSearchParams(location.search);
-  // The three tabs of a model in TLA+ are drawn in one pane, as is the one tab of any other.
+  // The tabs of a model in TLA+ are drawn in one pane, as is the one tab of any other.
   var PANE_IDS = {
-    [ReviewTab.Findings]: 'rv-fd', [ReviewTab.State]: 'rv-md', [ReviewTab.Contract]: 'rv-md', [ReviewTab.Rules]: 'rv-md',
+    [ReviewTab.Findings]: 'rv-fd', [ReviewTab.State]: 'rv-md', [ReviewTab.Contract]: 'rv-md', [ReviewTab.Processes]: 'rv-md', [ReviewTab.Rules]: 'rv-md',
     [ReviewTab.Model]: 'rv-md', [ReviewTab.EntryPoints]: 'rv-cs', [ReviewTab.Map]: 'rv-om'
   };
   var tabStrip = document.querySelector('.rv-tabs');

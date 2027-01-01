@@ -10,11 +10,11 @@
                       docs/graph-format.md, "Findings");
 - call-stack.html     the Entry points tab: entry points, call stacks, complexity, source
                       (RV.startCs, started on each graph shown);
-- review-tab.js       the tabs, and which of them a graph has: State, Contract and Rules for a model in
-                      TLA+, else the Map and, with a model of another kind, the Model tab;
+- review-tab.js       the tabs, and which of them a graph has: State, Contract, Processes and Rules for a model
+                      in TLA+, else the Map and, with a model of another kind, the Model tab;
 - tab-switching.js    the bar of tabs, starting every tab on a graph, and what joins them (RV);
 - model-view.html     the pane that the tabs of the model share: its state, the variables one by one or
-                      all in one picture, its HTTP contract, its rules, and the sheet of what is selected;
+                      all in one picture, its HTTP contract, its processes, its rules, and the sheet of what is selected;
 - model-mode.js       which of these drawings is in which tab;
 - variable-parts.html the class diagram a variable of the state opens into (which part hangs
                       under which, and where the links run: variable-parts.js);
@@ -28,11 +28,13 @@
 - lines-around-moved-boxes.js  its lines routed anew once boxes were moved;
 - http-contract.html  the HTTP contract of a model: who acts, the routes and what each comes from (which rows
                       there are: http-contract-rows.js; where they stand: http-contract-layout.js);
+- processes.html      the processes of a model: for each, a state diagram of the statuses of a part and the
+                      actions that move it (what is drawn: process-steps.js; where it stands: process-layout.js);
 - model-rules.html    the rules of a model: each with the variables it reads and what covers it (which rows there
                       are: model-rules-rows.js; where they stand: model-rules-layout.js);
-- http-route.js       a route as the HTTP contract and the sheet of an element both write it;
+- http-route.js       a route as the HTTP contract, the processes and the sheet of an element write it;
 - lines-through-lanes.js  the actors of the HTTP contract and their lines to the next column;
-- boxes-and-lines.js  the boxes of these last two, measured and put in their places, and their lines;
+- boxes-and-lines.js  the boxes of the HTTP contract, the processes and the rules, measured and put in their places, and their lines;
 - part-box.js         the box of a variable or a part, in all four of these;
 - cover.js            how far an element of the model is verified;
 - missing-code.js     the code or the test that the model names and that is not there;
@@ -55,6 +57,7 @@ NL = chr(10)
 M = os.path.dirname(os.path.abspath(__file__)).replace(os.sep, '/') + '/'
 def read(name): return open(M + name, encoding='utf-8').read()
 cs, mr, pm, fd, st, hp, md, vp, fs, hc, ru = read('call-stack.html'), read('mr-list.html'), read('placed.html'), read('findings-list.html'), read('settings.html'), read('help.html'), read('model-view.html'), read('variable-parts.html'), read('full-state.html'), read('http-contract.html'), read('model-rules.html')
+pr = read('processes.html')
 split_js = read('graph-split.js').replace('export { splitGraph, moduleLabel };' + NL, '')
 assert 'export' not in split_js
 def without_modules(js):
@@ -84,6 +87,8 @@ def in_own_scope(js, given_names):
 lines_through_lanes_js = in_own_scope(without_modules(read('lines-through-lanes.js')), ['widthOfLanes', 'placeStartBoxes', 'linesThroughLanes'])
 http_contract_rows_js = without_modules(read('http-contract-rows.js')) + read('http-route.js')
 http_contract_layout_js = in_own_scope(without_modules(read('http-contract-layout.js')), ['contractColumns', 'placeHttpContract'])
+process_steps_js = without_modules(read('process-steps.js'))
+process_layout_js = in_own_scope(without_modules(read('process-layout.js')), ['HeadDirection', 'placeProcess'])
 model_rules_rows_js = without_modules(read('model-rules-rows.js'))
 model_rules_layout_js = in_own_scope(without_modules(read('model-rules-layout.js')), ['ruleColumns', 'placeModelRules'])
 layout_js = read('placed-layout.mjs')
@@ -117,6 +122,8 @@ hc_css, hc_html, hc_js = parts(hc)
 assert not hc_html.strip()
 ru_css, ru_html, ru_js = parts(ru)
 assert not ru_html.strip()
+pr_css, pr_html, pr_js = parts(pr)
+assert not pr_html.strip()
 st_css, st_html, st_js = parts(st)
 assert not st_html.strip()
 hp_css, hp_html, hp_js = parts(hp)
@@ -186,10 +193,12 @@ page = '''<!doctype html>
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .rv-tabs button { flex: 1; padding: 0 4px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
+  /* A phone: six names have to fit, each as wide as it needs. */
+  @media (max-width: 479px) { .rv-tabs button { flex-grow: 1; flex-basis: auto; padding: 0 2px; font-size: 12.5px; } }
   #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
-''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + ru_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
+''' + fd_css + pm_css + cs_css + mr_css + st_css + hp_css + md_css + vp_css + fs_css + hc_css + pr_css + ru_css + '''  #rv-om .pm { height: 100%; } #rv-cs .cs, #rv-fd .fd, #rv-md .mv { min-height: calc(100vh - var(--top)); }
   #rv-md .mv-whole { min-height: 0; padding-bottom: 0; }
   /* A wide screen: the findings (or the overview) stay on the left, the other tabs beside them. */
   @media (min-width: 1100px) {
@@ -210,7 +219,7 @@ page = '''<!doctype html>
 <script>
 ''' + fd_js + '''</script>
 <script>
-''' + pan_and_zoom_js + model_words_js + part_box_js + boxes_and_lines_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + lines_through_lanes_js + http_contract_rows_js + http_contract_layout_js + model_rules_rows_js + model_rules_layout_js + model_mode_js + md_js + vp_js + fs_js + hc_js + ru_js +'''</script>
+''' + pan_and_zoom_js + model_words_js + part_box_js + boxes_and_lines_js + what_holds_a_guard_js + state_findings_js + links_between_parts_js + shown_link_kinds_js + variable_parts_js + full_state_layout_js + lines_through_lanes_js + http_contract_rows_js + http_contract_layout_js + process_steps_js + process_layout_js + model_rules_rows_js + model_rules_layout_js + model_mode_js + md_js + vp_js + fs_js + hc_js + pr_js + ru_js +'''</script>
 <script>
 ''' + cs_js + '''</script>
 <script>

@@ -5,8 +5,13 @@ use super::token::Token;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Expression<'a> {
     Name(Token<'a>),
-    /// A number, a text, or the `@` of an `EXCEPT`.
-    Literal,
+    /// A text, without its quotes.
+    Text(&'a str),
+    Number,
+    /// The `@` of an `EXCEPT`: the value that is replaced.
+    ReplacedValue,
+    /// `value'`: the value in the next state.
+    Primed(Box<Expression<'a>>),
     /// `owner.field`.
     Field {
         owner: Box<Expression<'a>>,
@@ -67,6 +72,13 @@ pub(super) enum Expression<'a> {
     Tuple(Vec<Expression<'a>>),
     /// `[field |-> value, ...]`.
     Record(Vec<RecordValue<'a>>),
+    /// `[field : Set, ...]`: each record whose fields are from these sets.
+    RecordSet(Vec<RecordValue<'a>>),
+    /// `[value EXCEPT !.field = other, ...]`.
+    WithReplacements {
+        changed: Box<Expression<'a>>,
+        replacements: Vec<Replacement<'a>>,
+    },
     /// What gives a value that is not followed, with the expressions inside it.
     Unfollowed(Vec<Expression<'a>>),
 }
@@ -92,9 +104,28 @@ pub(super) struct LocalDefinition<'a> {
     pub value: Expression<'a>,
 }
 
-/// `field |-> value`.
+/// `field |-> value`, or `field : Set`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RecordValue<'a> {
     pub field_name: &'a str,
     pub value: Expression<'a>,
+}
+
+/// `!.field[key] = value` after an `EXCEPT`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Replacement<'a> {
+    /// What leads from the changed value to the one that is replaced, at least one.
+    pub path: Vec<ReplacementStep<'a>>,
+    pub value: Expression<'a>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ReplacementStep<'a> {
+    /// `.field`.
+    Field(&'a str),
+    /// `[key, ...]`.
+    Keys {
+        keys: Vec<Expression<'a>>,
+        written_keys: String,
+    },
 }

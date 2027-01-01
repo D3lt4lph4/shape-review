@@ -1,15 +1,15 @@
 // The tabs of the review page, and which of them a graph has. A model written in TLA+ says what the system keeps, how
-// it is reached and what must hold: three questions, each a tab of its own. The code is then reached from the model,
+// it is reached, how what it keeps lives on and what must hold: each a question with a tab of its own. The code is then reached from the model,
 // so that the map of the classes is not a tab. Any other graph has the map, and one tab for the model it may have.
 // The page has this code put in by build-review-app.py; node --test imports it.
 
 /** The values are those of `?tab=` in an address: `md`, `cs`, `om` and `fd` are in links already given away. */
-var ReviewTab = Object.freeze({ Findings: 'fd', State: 'state', Contract: 'contract', Rules: 'rules', Model: 'md', EntryPoints: 'cs', Map: 'om' });
+var ReviewTab = Object.freeze({ Findings: 'fd', State: 'state', Contract: 'contract', Processes: 'processes', Rules: 'rules', Model: 'md', EntryPoints: 'cs', Map: 'om' });
 var REVIEW_TAB_NAMES = Object.freeze({
-  [ReviewTab.Findings]: 'Findings', [ReviewTab.State]: 'State', [ReviewTab.Contract]: 'Contract', [ReviewTab.Rules]: 'Rules',
+  [ReviewTab.Findings]: 'Findings', [ReviewTab.State]: 'State', [ReviewTab.Contract]: 'Contract', [ReviewTab.Processes]: 'Processes', [ReviewTab.Rules]: 'Rules',
   [ReviewTab.Model]: 'Model', [ReviewTab.EntryPoints]: 'Entry points', [ReviewTab.Map]: 'Map'
 });
-var MODEL_TABS = Object.freeze([ReviewTab.State, ReviewTab.Contract, ReviewTab.Rules, ReviewTab.Model]);
+var MODEL_TABS = Object.freeze([ReviewTab.State, ReviewTab.Contract, ReviewTab.Processes, ReviewTab.Rules, ReviewTab.Model]);
 
 function isModelTab(tab) { return MODEL_TABS.indexOf(tab) >= 0; }
 

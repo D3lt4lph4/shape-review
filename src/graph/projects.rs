@@ -155,6 +155,7 @@ mod tests {
             model_refusal: None,
             actors: vec![],
             http_contract: None,
+            processes: None,
             model_faults: vec![],
             matches: vec![],
             unfollowed_comparisons: vec![],

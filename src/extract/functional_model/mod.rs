@@ -15,7 +15,9 @@ pub mod tla;
 use self::code_reference::CodeAtCommit;
 use crate::extract::Snapshot;
 use crate::hosting::git::TreeEntry;
-use crate::model::{Actor, HttpContract, Link, ModelFault, Node, PartMatch, UnfollowedComparison};
+use crate::model::{
+    Actor, HttpContract, Link, ModelFault, Node, PartMatch, Process, UnfollowedComparison,
+};
 use anyhow::Result;
 use std::path::Path;
 
@@ -46,6 +48,8 @@ pub struct FunctionalModel {
     pub unfollowed_comparisons: Vec<UnfollowedComparison>,
     /// The routes that follow from it; `None` when no model is written in TLA+.
     pub http_contract: Option<HttpContract>,
+    /// The lives of the members it keeps through a status; `None` when no model is written in TLA+.
+    pub processes: Option<Vec<Process>>,
 }
 
 /// Reads the model among `files`, the files of the commit whose code is `snapshot`.

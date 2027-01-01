@@ -3,7 +3,9 @@
 //! it keeps the comparisons of the bodies, with where both sides come from.
 
 use super::classification::ClassifiedStatements;
-use super::expression::{Bound, Expression, LocalDefinition, RecordValue};
+use super::expression::{
+    Bound, Expression, LocalDefinition, RecordValue, Replacement, ReplacementStep,
+};
 use super::expression_reader::body_expression;
 use super::held_parts::HeldParts;
 use super::module::Definition;
@@ -50,7 +52,7 @@ impl<'a> ReadBodies<'a> {
             .collect()
     }
 
-    fn of(&self, id: StatementId) -> Option<&Expression<'a>> {
+    pub fn of(&self, id: StatementId) -> Option<&Expression<'a>> {
         self.0.get(&id)?.as_ref()
     }
 }
@@ -204,7 +206,10 @@ impl<'e, 's, 'a> ValueTracer<'e, 's, 'a> {
     ) -> ValueOrigins<'a> {
         match expression {
             Expression::Name(name) => self.trace_name(name, scope),
-            Expression::Literal => ValueOrigins::default(),
+            Expression::Text(_) | Expression::Number | Expression::ReplacedValue => {
+                ValueOrigins::default()
+            }
+            Expression::Primed(value) => self.trace(value, scope),
             Expression::Field { owner, field_name } => {
                 let owner_origins: ValueOrigins = self.trace(owner, scope);
                 owner_origins.of_field(&self.held_parts, field_name)
@@ -273,11 +278,36 @@ impl<'e, 's, 'a> ValueTracer<'e, 's, 'a> {
                 let origins: ValueOrigins = self.trace_all(components, scope);
                 untraced_when(!origins.is_empty(), origins)
             }
+            Expression::RecordSet(fields) => {
+                for field in fields {
+                    self.trace(&field.value, scope);
+                }
+                ValueOrigins::untraced()
+            }
+            Expression::WithReplacements {
+                changed,
+                replacements,
+            } => {
+                self.trace(changed, scope);
+                for replacement in replacements {
+                    self.trace_replacement(replacement, scope);
+                }
+                ValueOrigins::untraced()
+            }
             Expression::Unfollowed(expressions) => {
                 self.trace_all(expressions, scope);
                 ValueOrigins::untraced()
             }
         }
+    }
+
+    fn trace_replacement(&mut self, replacement: &'e Replacement<'a>, scope: &ScopeOf<'e, 'a>) {
+        for step in &replacement.path {
+            if let ReplacementStep::Keys { keys, .. } = step {
+                self.trace_all(keys, scope);
+            }
+        }
+        self.trace(&replacement.value, scope);
     }
 
     /// Follows each expression; what they give together.

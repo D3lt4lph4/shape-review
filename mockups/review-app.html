@@ -11,6 +11,8 @@
              font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
   .rv-tabs button { flex: 1; padding: 0 4px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; color: #9db8d9; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
   .rv-tabs button[aria-pressed="true"] { color: #e6f0ff; border-bottom-color: #7ee0c3; }
+  /* A phone: six names have to fit, each as wide as it needs. */
+  @media (max-width: 479px) { .rv-tabs button { flex-grow: 1; flex-basis: auto; padding: 0 2px; font-size: 12.5px; } }
   #rv-fd, #rv-cs, #rv-md { padding-top: var(--top); padding-bottom: var(--foot); } #rv-fd.off, #rv-cs.off, #rv-md.off { display: none; }
   #rv-om { position: fixed; top: var(--top); left: 0; right: 0; bottom: var(--foot); } #rv-om.off { visibility: hidden; pointer-events: none; }
   .rv-listing .rv-tabs, .rv-listing #rv-cs, .rv-listing #rv-fd, .rv-listing #rv-md { display: none; } .rv-listing #rv-om { visibility: hidden; pointer-events: none; }
@@ -513,6 +515,23 @@
   .hc-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .hc-line.hc-program { stroke-dasharray: 6 4; } .hc-line.selected { stroke: var(--text); stroke-width: 2.4; }
   .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
   .hc-faults p { margin: 0; font-weight: 600; color: var(--removed); } .hc-faults ul { margin: 0; padding: 0; list-style: none; } .hc-faults li { padding-top: 6px; overflow-wrap: anywhere; } .hc-faults small { font: 11.5px var(--mono); color: var(--muted); }
+  .pr-process + .pr-process { margin-top: 26px; }
+  .mv .pr-title { min-height: 34px; padding: 0 0 6px; border: 0; background: none; text-align: left; font: 600 15px var(--mono); color: var(--text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  /* A process is wider than a phone: its drawing moves sideways in its frame. */
+  .pr-frame { overflow-x: auto; }
+  .pr-drawing { position: relative; }
+  .pr-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .pr-status, .pr-label { position: absolute; left: 0; top: 0; width: max-content; white-space: nowrap; text-align: center; }
+  .pr-status { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: 6px 12px; border: 1.5px solid var(--pale); border-radius: 6px; background: var(--panel); font: 600 13px/18px var(--mono); }
+  .pr-status.pr-never-reached { border-color: var(--removed); }
+  .pr-never-reached small { font: 11px/15px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--removed); }
+  .pr-taking + .pr-taking { margin-top: 5px; }
+  .mv .pr-action { display: block; width: 100%; min-height: 22px; padding: 0 4px; border: 0; border-radius: 4px; background: none; font: 600 12px/18px var(--mono); color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .mv .pr-action.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .pr-route { display: flex; justify-content: center; align-items: center; gap: 6px; font: 11px/16px var(--mono); }
+  .pr-actors { font: 11px/15px var(--mono); color: var(--muted); }
+  .pr-line { fill: none; stroke: var(--pale); stroke-width: 1.4; }
+  .pr-head, .pr-start { fill: var(--pale); }
   .ru-count { margin: 0 0 10px; color: var(--muted); }
   /* Orange says that nothing covers a rule; red, that a cover names a test or code that is not there. */
   .mv { --missing-cover: #ff5a67; }
@@ -564,7 +583,7 @@
 <div class="mr-list" id="mr-list"></div>
 <div class="rv-tabs"></div>
 <div id="rv-fd"><div class="fd"><div class="fd-wrap" id="fd"></div></div></div>
-<div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
+<div id="rv-md" class="off"><div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-processes" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div></div>
 <div id="rv-cs" class="off"><div class="cs"><div class="cs-wrap" id="cs"></div></div></div>
 <div id="rv-om" class="off"><div class="pm" id="pm">
   <div class="pm-world" id="pm-world"></div>
@@ -575,17 +594,17 @@
 </div></div>
 <script>
 // The tabs of the review page, and which of them a graph has. A model written in TLA+ says what the system keeps, how
-// it is reached and what must hold: three questions, each a tab of its own. The code is then reached from the model,
+// it is reached, how what it keeps lives on and what must hold: each a question with a tab of its own. The code is then reached from the model,
 // so that the map of the classes is not a tab. Any other graph has the map, and one tab for the model it may have.
 // The page has this code put in by build-review-app.py; node --test imports it.
 
 /** The values are those of `?tab=` in an address: `md`, `cs`, `om` and `fd` are in links already given away. */
-var ReviewTab = Object.freeze({ Findings: 'fd', State: 'state', Contract: 'contract', Rules: 'rules', Model: 'md', EntryPoints: 'cs', Map: 'om' });
+var ReviewTab = Object.freeze({ Findings: 'fd', State: 'state', Contract: 'contract', Processes: 'processes', Rules: 'rules', Model: 'md', EntryPoints: 'cs', Map: 'om' });
 var REVIEW_TAB_NAMES = Object.freeze({
-  [ReviewTab.Findings]: 'Findings', [ReviewTab.State]: 'State', [ReviewTab.Contract]: 'Contract', [ReviewTab.Rules]: 'Rules',
+  [ReviewTab.Findings]: 'Findings', [ReviewTab.State]: 'State', [ReviewTab.Contract]: 'Contract', [ReviewTab.Processes]: 'Processes', [ReviewTab.Rules]: 'Rules',
   [ReviewTab.Model]: 'Model', [ReviewTab.EntryPoints]: 'Entry points', [ReviewTab.Map]: 'Map'
 });
-var MODEL_TABS = Object.freeze([ReviewTab.State, ReviewTab.Contract, ReviewTab.Rules, ReviewTab.Model]);
+var MODEL_TABS = Object.freeze([ReviewTab.State, ReviewTab.Contract, ReviewTab.Processes, ReviewTab.Rules, ReviewTab.Model]);
 
 function isModelTab(tab) { return MODEL_TABS.indexOf(tab) >= 0; }
 
@@ -618,9 +637,9 @@ function tabStandingFor(wantedTab, offeredTabs, shownTab) {
 // The page has this code put in, before that of every tab, by build-review-app.py.
 var RV = (function () {
   var RV = {}, scrollByTab = {}, shownTab = ReviewTab.Findings, offeredTabs = [ReviewTab.Findings], isModelInTla = false, isFirstGraph = true, addressParameters = new URLSearchParams(location.search);
-  // The three tabs of a model in TLA+ are drawn in one pane, as is the one tab of any other.
+  // The tabs of a model in TLA+ are drawn in one pane, as is the one tab of any other.
   var PANE_IDS = {
-    [ReviewTab.Findings]: 'rv-fd', [ReviewTab.State]: 'rv-md', [ReviewTab.Contract]: 'rv-md', [ReviewTab.Rules]: 'rv-md',
+    [ReviewTab.Findings]: 'rv-fd', [ReviewTab.State]: 'rv-md', [ReviewTab.Contract]: 'rv-md', [ReviewTab.Processes]: 'rv-md', [ReviewTab.Rules]: 'rv-md',
     [ReviewTab.Model]: 'rv-md', [ReviewTab.EntryPoints]: 'rv-cs', [ReviewTab.Map]: 'rv-om'
   };
   var tabStrip = document.querySelector('.rv-tabs');
@@ -2126,6 +2145,251 @@ function placeHttpContract(contract, columns, heights) {
 }
 return { contractColumns, placeHttpContract };
 })();
+// What the Processes tab draws of the processes of a graph (`processes`, graph format 17): for each, its statuses in
+// the order a member reaches them, and one arrow for each pair of statuses that a step leads between, with the actions
+// that take it. A step that creates leads from the start, which is no status. Where they stand: process-layout.js.
+// The page has this code put in by build-review-app.py; node --test imports it.
+
+var ProcessStepKind = Object.freeze({ Creates: 'creates', Moves: 'moves' });
+
+/** The statuses a step leads from; `null` stands for the start, where a member is not there yet. */
+function statusesLeftBy(step) { return step.kind === ProcessStepKind.Creates ? [null] : step.from; }
+
+/**
+ * The statuses from left to right: those a step creates, then those reached from them, and so on, each group in the
+ * order of the model. One that no member can come to is last.
+ */
+function statusesInReachedOrder(process) {
+  function inModelOrder(statusNames) { return process.statuses.filter(function (statusName) { return statusNames.indexOf(statusName) >= 0; }); }
+  function reachedBy(kind, fromStatuses) {
+    return inModelOrder(process.steps.filter(function (step) {
+      return step.kind === kind && statusesLeftBy(step).some(function (fromStatus) { return fromStatuses.indexOf(fromStatus) >= 0; });
+    }).flatMap(function (step) { return step.to; }));
+  }
+  var reached = [], group = reachedBy(ProcessStepKind.Creates, [null]);
+  while (group.length) {
+    reached = reached.concat(group);
+    group = reachedBy(ProcessStepKind.Moves, group).filter(function (statusName) { return reached.indexOf(statusName) < 0; });
+  }
+  var neverReached = process.statuses.filter(function (statusName) { return reached.indexOf(statusName) < 0; });
+  return reached.concat(neverReached).map(function (statusName) { return { name: statusName, isNeverReached: neverReached.indexOf(statusName) >= 0 }; });
+}
+
+/**
+ * The processes of a graph as they are drawn; none for a graph without any:
+ *   [{ id, part, field, title, statuses: [{ name, isNeverReached }], arrows }]
+ *   arrows  [{ id, fromStatus, toStatus, actions: [{ action, routes, actorNames }] }]
+ * `part` and `action` are the nodes. `fromStatus` is null for what leads from the start. `routes` are those of the HTTP
+ * contract, none for what only the program does; `actorNames` is then the word for the program.
+ */
+function processDiagrams(graph) {
+  var nodesById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
+  var routes = graph.httpContract ? graph.httpContract.routes : [];
+  function actionTaking(actionId) {
+    var action = nodesById.get(actionId), actors = actorsOf(graph.actors || [], action);
+    var isOfProgramOnly = actors.length > 0 && actors.every(function (actor) { return actor.kind === ActorKind.Program; });
+    return {
+      action: action, routes: routes.filter(function (route) { return route.element === actionId; }),
+      actorNames: isOfProgramOnly ? [ActorKind.Program] : actors.map(function (actor) { return actor.name; })
+    };
+  }
+  function diagramOf(process) {
+    var part = nodesById.get(process.part), arrowsByEnds = new Map();
+    process.steps.forEach(function (step) {
+      statusesLeftBy(step).forEach(function (fromStatus) {
+        step.to.forEach(function (toStatus) {
+          var ends = JSON.stringify([fromStatus, toStatus]);
+          if (!arrowsByEnds.has(ends)) arrowsByEnds.set(ends, { id: process.part + '.' + process.field + ' ' + ends, fromStatus: fromStatus, toStatus: toStatus, actionIds: new Set() });
+          arrowsByEnds.get(ends).actionIds.add(step.action);
+        });
+      });
+    });
+    var arrows = Array.from(arrowsByEnds.values(), function (arrow) {
+      return { id: arrow.id, fromStatus: arrow.fromStatus, toStatus: arrow.toStatus, actions: Array.from(arrow.actionIds, actionTaking) };
+    });
+    return { id: process.part + '.' + process.field, part: part, field: process.field, title: part.name + '.' + process.field, statuses: statusesInReachedOrder(process), arrows: arrows };
+  }
+  return (graph.processes || []).map(diagramOf);
+}
+var { HeadDirection, placeProcess } = (function () {
+// Where everything stands in the drawing of one process. The statuses stand in one row, from left to right, the start
+// dot before them. An arrow to the next one runs along the row; one that passes over a status runs above the row, one
+// that goes back runs under it, and one from a status to itself runs just under that status. Arrows that would run
+// along each other have lanes of their own, the longer further from the row. The names on an arrow stand in the space
+// between two statuses, where no arrow goes up or down, so that none is crossed out; those of an arrow from a status to
+// itself stand under the status, between the two ends. What the statuses and arrows are: process-steps.js.
+// The page has this code put in by build-review-app.py; node --test imports it.
+//
+//   placeProcess(diagram, sizes) -> { width, height, startDot, statusBoxes, labelBoxes, arrowLines }
+//     sizes        { statuses: Map(status name -> { width, height }), labels: Map(arrow id -> { width, height }) }
+//     startDot     { x, y, radius }, or null where no step creates
+//     statusBoxes  Map(status name -> { x, y, width, height })
+//     labelBoxes   Map(arrow id -> { x, y, width, height })
+//     arrowLines   [{ arrowId, course, stretches: [[from, to]], head: { x, y, direction } }], a point is [x, y]
+const ArrowCourse = Object.freeze({ AlongRow: 'alongRow', Above: 'above', Under: 'under', ToItself: 'toItself' });
+const HeadDirection = Object.freeze({ Right: 'right', Down: 'down', Up: 'up' });
+const EndSide = Object.freeze({ Leftward: 'leftward', Rightward: 'rightward' });
+
+const START_RADIUS = 7, SMALLEST_GAP = 34, LABEL_MARGIN = 10, END_SPACING = 9, LOOP_FLANK = 6;
+const LANE_GAP = 8, LABEL_CLEARANCE = 4, FIRST_Y = 2, LAST_MARGIN = 2;
+
+const largestOf = (numbers) => Math.max(0, ...numbers);
+
+/** The columns are the start dot, where there is one, then the statuses. */
+function coursesOf(diagram) {
+  const hasStart = diagram.arrows.some((arrow) => arrow.fromStatus === null);
+  const columnNames = (hasStart ? [null] : []).concat(diagram.statuses.map((status) => status.name));
+  const courses = diagram.arrows.map((arrow) => {
+    const fromColumn = columnNames.indexOf(arrow.fromStatus), toColumn = columnNames.indexOf(arrow.toStatus);
+    const course = toColumn === fromColumn ? ArrowCourse.ToItself : toColumn < fromColumn ? ArrowCourse.Under : toColumn === fromColumn + 1 ? ArrowCourse.AlongRow : ArrowCourse.Above;
+    return { arrow, course, fromColumn, toColumn, firstColumn: Math.min(fromColumn, toColumn), lastColumn: Math.max(fromColumn, toColumn), lane: 0, gap: null };
+  });
+  return { hasStart, columnNames, courses };
+}
+
+const spanOf = (arrowCourse) => arrowCourse.lastColumn - arrowCourse.firstColumn;
+const byLength = (one, other) => spanOf(one) - spanOf(other) || one.firstColumn - other.firstColumn;
+
+/** Gives each arrow the first lane that no arrow runs in over the same columns; gives the number of lanes. */
+function assignLanes(arrowCourses, firstLane) {
+  const lanes = [];
+  [...arrowCourses].sort(byLength).forEach((arrowCourse) => {
+    const isFree = (others) => others.every((other) => Math.max(other.firstColumn, arrowCourse.firstColumn) >= Math.min(other.lastColumn, arrowCourse.lastColumn));
+    let lane = lanes.findIndex(isFree);
+    if (lane < 0) lane = lanes.push([]) - 1;
+    lanes[lane].push(arrowCourse);
+    arrowCourse.lane = firstLane + lane;
+  });
+  return firstLane + lanes.length;
+}
+
+/** The widths of the spaces between columns, each wide enough for the names that stand in it. */
+function gapWidths(columnCount, courses, labelSizes) {
+  const widths = Array.from({ length: Math.max(0, columnCount - 1) }, () => SMALLEST_GAP);
+  const alongRow = courses.filter((arrowCourse) => arrowCourse.course === ArrowCourse.AlongRow);
+  const overColumns = courses.filter((arrowCourse) => arrowCourse.course === ArrowCourse.Above || arrowCourse.course === ArrowCourse.Under).sort(byLength);
+  [...alongRow, ...overColumns].forEach((arrowCourse) => {
+    // The widest space there is already, so that the drawing grows as little as it can; else the one in the middle.
+    const middle = (arrowCourse.firstColumn + arrowCourse.lastColumn - 1) / 2;
+    const gapsPassed = Array.from({ length: spanOf(arrowCourse) }, (_, index) => arrowCourse.firstColumn + index);
+    arrowCourse.gap = gapsPassed.sort((one, other) => widths[other] - widths[one] || Math.abs(one - middle) - Math.abs(other - middle))[0];
+    widths[arrowCourse.gap] = Math.max(widths[arrowCourse.gap], labelSizes.get(arrowCourse.arrow.id).width + 2 * LABEL_MARGIN);
+  });
+  return widths;
+}
+
+/**
+ * The ends of the arrows that leave or reach a column from above or from under: first those of arrows going left, then
+ * right, and the one that runs furthest from the row innermost, so that arrows of one side do not cross.
+ */
+function endsAt(columnIndex, courses, course) {
+  const ends = courses.filter((arrowCourse) => arrowCourse.course === course && (arrowCourse.fromColumn === columnIndex || arrowCourse.toColumn === columnIndex)).map((arrowCourse) => {
+    const otherColumn = arrowCourse.fromColumn === columnIndex ? arrowCourse.toColumn : arrowCourse.fromColumn;
+    return { arrowCourse, side: otherColumn < columnIndex ? EndSide.Leftward : EndSide.Rightward };
+  });
+  const leftward = ends.filter((end) => end.side === EndSide.Leftward).sort((one, other) => one.arrowCourse.lane - other.arrowCourse.lane);
+  const rightward = ends.filter((end) => end.side === EndSide.Rightward).sort((one, other) => other.arrowCourse.lane - one.arrowCourse.lane);
+  return { leftward, rightward };
+}
+
+const roomForEnds = (endCount) => (endCount + 1) * END_SPACING;
+
+/** What a status box must be at least, for the ends of its arrows and for the names of one that leads back to it. */
+function widthOfStatus(columnIndex, courses, measuredWidth, labelSizes) {
+  const endsOfSides = [ArrowCourse.Above, ArrowCourse.Under].map((course) => endsAt(columnIndex, courses, course));
+  const toItself = courses.find((arrowCourse) => arrowCourse.course === ArrowCourse.ToItself && arrowCourse.fromColumn === columnIndex);
+  if (!toItself) return Math.max(measuredWidth, ...endsOfSides.map(({ leftward, rightward }) => roomForEnds(leftward.length + rightward.length)));
+  const mostOnOneSide = largestOf(endsOfSides.flatMap(({ leftward, rightward }) => [leftward.length, rightward.length]));
+  return Math.max(measuredWidth, labelSizes.get(toItself.arrow.id).width + 2 * LOOP_FLANK + 2 * roomForEnds(mostOnOneSide));
+}
+
+/** Where the two ends of an arrow from a status to itself stand: on both sides of its names. */
+function loopEnds(box, labelWidth) {
+  const middle = box.x + box.width / 2;
+  return { leftX: middle - labelWidth / 2 - LOOP_FLANK, rightX: middle + labelWidth / 2 + LOOP_FLANK };
+}
+
+/** The x of each end: Map(arrow course -> Map(column -> x)). */
+function endPositions(columnBoxes, courses, labelSizes) {
+  const positions = new Map(courses.map((arrowCourse) => [arrowCourse, new Map()]));
+  const spread = (ends, fromX, toX, columnIndex) => ends.forEach(({ arrowCourse }, index) => positions.get(arrowCourse).set(columnIndex, fromX + (toX - fromX) * (index + 1) / (ends.length + 1)));
+  columnBoxes.forEach((box, columnIndex) => {
+    const toItself = courses.find((arrowCourse) => arrowCourse.course === ArrowCourse.ToItself && arrowCourse.fromColumn === columnIndex);
+    [ArrowCourse.Above, ArrowCourse.Under].forEach((course) => {
+      const { leftward, rightward } = endsAt(columnIndex, courses, course);
+      if (!toItself) { spread([...leftward, ...rightward], box.x, box.x + box.width, columnIndex); return; }
+      const { leftX, rightX } = loopEnds(box, labelSizes.get(toItself.arrow.id).width);
+      spread(leftward, box.x, leftX, columnIndex); spread(rightward, rightX, box.x + box.width, columnIndex);
+    });
+  });
+  return positions;
+}
+
+/** The height of the names of each lane, from the one nearest the row. */
+function laneHeights(arrowCourses, laneCount, labelSizes) {
+  return Array.from({ length: laneCount }, (_, lane) => largestOf(arrowCourses.filter((arrowCourse) => arrowCourse.lane === lane).map(({ arrow }) => labelSizes.get(arrow.id).height)));
+}
+
+function placeProcess(diagram, sizes) {
+  const { hasStart, columnNames, courses } = coursesOf(diagram);
+  const coursesOfKind = (course) => courses.filter((arrowCourse) => arrowCourse.course === course);
+  const labelHeight = ({ arrow }) => sizes.labels.get(arrow.id).height;
+  const above = coursesOfKind(ArrowCourse.Above), under = coursesOfKind(ArrowCourse.Under), toItself = coursesOfKind(ArrowCourse.ToItself);
+  const aboveLaneCount = assignLanes(above, 0);
+  const underLaneCount = assignLanes(under, toItself.length ? 1 : 0);
+  const widths = gapWidths(columnNames.length, courses, sizes.labels);
+
+  const boxHeight = Math.max(2 * START_RADIUS, largestOf(diagram.statuses.map((status) => sizes.statuses.get(status.name).height)));
+  const heightOverRowLine = Math.max(boxHeight / 2, largestOf(coursesOfKind(ArrowCourse.AlongRow).map((arrowCourse) => labelHeight(arrowCourse) + LABEL_CLEARANCE)));
+  const aboveHeights = laneHeights(above, aboveLaneCount, sizes.labels);
+  const rowY = FIRST_Y + aboveHeights.reduce((sum, height) => sum + height + LABEL_CLEARANCE + LANE_GAP, 0) + heightOverRowLine;
+
+  const columnBoxes = [];
+  let x = 0;
+  columnNames.forEach((statusName, columnIndex) => {
+    const width = statusName === null ? 2 * START_RADIUS : widthOfStatus(columnIndex, courses, sizes.statuses.get(statusName).width, sizes.labels);
+    // The dot is as high as a status, for the arrows that leave it upwards.
+    const height = statusName === null ? 2 * START_RADIUS : boxHeight;
+    columnBoxes.push({ x, y: rowY - height / 2, width, height });
+    x += width + (widths[columnIndex] ?? 0);
+  });
+
+  const aboveLineYs = [];
+  aboveHeights.reduce((bottom, height, lane) => { aboveLineYs[lane] = bottom - LANE_GAP; return aboveLineYs[lane] - height - LABEL_CLEARANCE; }, rowY - heightOverRowLine);
+  const underHeights = laneHeights([...toItself, ...under], underLaneCount, sizes.labels), underLineYs = [];
+  const bottomOfDrawing = underHeights.reduce((top, height, lane) => { underLineYs[lane] = top + LANE_GAP + height + LABEL_CLEARANCE; return underLineYs[lane]; }, rowY + boxHeight / 2);
+
+  const positions = endPositions(columnBoxes, courses, sizes.labels);
+  const labelBoxes = new Map();
+  const arrowLines = courses.map((arrowCourse) => {
+    const { arrow, course, fromColumn, toColumn } = arrowCourse, from = columnBoxes[fromColumn], to = columnBoxes[toColumn], label = sizes.labels.get(arrow.id);
+    const placeLabel = (middleX, lineY) => labelBoxes.set(arrow.id, { x: middleX - label.width / 2, y: lineY - LABEL_CLEARANCE - label.height, width: label.width, height: label.height });
+    const middleOfGap = () => columnBoxes[arrowCourse.gap].x + columnBoxes[arrowCourse.gap].width + widths[arrowCourse.gap] / 2;
+    const line = (stretches, direction) => { const [headX, headY] = stretches[stretches.length - 1][1]; return { arrowId: arrow.id, course, stretches, head: { x: headX, y: headY, direction } }; };
+    const detour = (fromX, fromY, lineY, toX, toY, direction) => line([[[fromX, fromY], [fromX, lineY]], [[fromX, lineY], [toX, lineY]], [[toX, lineY], [toX, toY]]], direction);
+    if (course === ArrowCourse.AlongRow) { placeLabel(middleOfGap(), rowY); return line([[[from.x + from.width, rowY], [to.x, rowY]]], HeadDirection.Right); }
+    if (course === ArrowCourse.ToItself) {
+      const { leftX, rightX } = loopEnds(from, label.width), lineY = underLineYs[0];
+      placeLabel(from.x + from.width / 2, lineY);
+      return detour(rightX, from.y + from.height, lineY, leftX, from.y + from.height, HeadDirection.Up);
+    }
+    const isAbove = course === ArrowCourse.Above, lineY = (isAbove ? aboveLineYs : underLineYs)[arrowCourse.lane];
+    const edgeOf = (box) => (isAbove ? box.y : box.y + box.height);
+    placeLabel(middleOfGap(), lineY);
+    // The dot has no side to leave from: its lines start at its middle.
+    const xAt = (columnIndex) => (columnNames[columnIndex] === null ? columnBoxes[columnIndex].x + START_RADIUS : positions.get(arrowCourse).get(columnIndex));
+    return detour(xAt(fromColumn), edgeOf(from), lineY, xAt(toColumn), edgeOf(to), isAbove ? HeadDirection.Down : HeadDirection.Up);
+  });
+
+  const statusBoxes = new Map(columnNames.map((statusName, columnIndex) => [statusName, columnBoxes[columnIndex]]).filter(([statusName]) => statusName !== null));
+  const last = columnBoxes[columnBoxes.length - 1];
+  return {
+    width: last ? last.x + last.width + LAST_MARGIN : 0, height: bottomOfDrawing + FIRST_Y,
+    startDot: hasStart ? { x: START_RADIUS, y: rowY, radius: START_RADIUS } : null, statusBoxes, labelBoxes, arrowLines,
+  };
+}
+return { HeadDirection, placeProcess };
+})();
 // What the drawing of the rules shows: one row for each rule of a model with the variables it reads and what
 // covers it. A rule is an invariant, or what must happen sooner or later (graph format, "The model"). What covers a
 // rule is a check of TLC, a test that states it or the code that enforces it; the `cover` of the graph says only the
@@ -2259,11 +2523,12 @@ return { ruleColumns, placeModelRules };
 // its drawings in the one Model tab.
 // The page has this code put in by build-review-app.py; node --test imports it.
 
-var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Rules: 'rules' });
+var ModelMode = Object.freeze({ ByVariable: 'byVariable', Full: 'full', Contract: 'contract', Processes: 'processes', Rules: 'rules' });
 /** For each tab, its modes with the name each has on the switch. The first is the one it opens on. */
 var MODE_NAMES_BY_TAB = Object.freeze({
   [ReviewTab.State]: Object.freeze({ [ModelMode.ByVariable]: 'One variable', [ModelMode.Full]: 'All' }),
   [ReviewTab.Contract]: Object.freeze({ [ModelMode.Contract]: 'Contract' }),
+  [ReviewTab.Processes]: Object.freeze({ [ModelMode.Processes]: 'Processes' }),
   [ReviewTab.Rules]: Object.freeze({ [ModelMode.Rules]: 'Rules' }),
   [ReviewTab.Model]: Object.freeze({ [ModelMode.ByVariable]: 'By variable', [ModelMode.Full]: 'Full', [ModelMode.Rules]: 'Rules' })
 });
@@ -2271,14 +2536,14 @@ var MODE_NAMES_BY_TAB = Object.freeze({
 function modesOfTab(tab) { return Object.keys(MODE_NAMES_BY_TAB[tab]); }
 function tabOfMode(mode, isModelInTla) {
   if (!isModelInTla) return ReviewTab.Model;
-  return [ReviewTab.State, ReviewTab.Contract, ReviewTab.Rules].find(function (tab) { return modesOfTab(tab).indexOf(mode) >= 0; });
+  return [ReviewTab.State, ReviewTab.Contract, ReviewTab.Processes, ReviewTab.Rules].find(function (tab) { return modesOfTab(tab).indexOf(mode) >= 0; });
 }
-// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract and Rules
-// share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
+// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract,
+// Processes and Rules share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
 // It draws what the models keep: the variables of one model, each opening into the class diagram of its parts
 // (variable-parts.html), or all of them with their parts in one picture (full-state.html), a variable that keeps one
 // part being drawn as that part (kept-part.js); what is reached of the models over HTTP (http-contract.html), where the
-// graph has a contract; and what covers each rule of the model (model-rules.html), where it has one. For what is
+// graph has a contract; the lives of what has a status (processes.html), where it has processes; and what covers each rule of the model (model-rules.html), where it has one. For what is
 // selected, its sentence and the code or the test behind it. The actions, the state functions and the invariants are
 // not drawn with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
 // what compares two fields that match. What a variable says of itself names the actions that change it and what must
@@ -2292,9 +2557,9 @@ function tabOfMode(mode, isModelInTla) {
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
   };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
+  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), processesHost = document.getElementById('mv-processes'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, processes = [], processesDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -2309,25 +2574,26 @@ function tabOfMode(mode, isModelInTla) {
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
     graph = newGraph; nodesById = {}; isModelInTla = statesModelInTla(graph); modelMode = ModelMode.ByVariable; lastModeByTab = {}; movedPlacesModelId = null; contract = httpContractRows(graph);
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
+    processes = processDiagrams(graph);
     models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
     shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
     show();
   }
   function show() {
-    clearSelection(); fullState = null; contractDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
+    clearSelection(); fullState = null; contractDrawing = null; processesDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, processesHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
     bar.hidden = true; if (!shownModel) return;
     modelRules = modelRulesRows(graph, shownModel);
     // The model picked while the rules of another were shown may have none.
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
     lastModeByTab[tabOfMode(modelMode, isModelInTla)] = modelMode;
     var isFull = modelMode === ModelMode.Full;
-    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
+    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; processesHost.hidden = modelMode !== ModelMode.Processes; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
     variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
-    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
+    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Processes) drawProcesses(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
   function drawBar() {
-    // The contract is that of all the models together.
-    if (models.length > 1 && modelMode !== ModelMode.Contract) {
+    // The contract and the processes are those of all the models together.
+    if (models.length > 1 && modelMode !== ModelMode.Contract && modelMode !== ModelMode.Processes) {
       var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
       models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
       picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); RV.modelChanged(); };
@@ -2349,7 +2615,7 @@ function tabOfMode(mode, isModelInTla) {
   function modelTabs() {
     if (!shownModel) return [];
     if (!isModelInTla) return [ReviewTab.Model];
-    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], modelRules ? ReviewTab.Rules : []);
+    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], processes.length ? ReviewTab.Processes : [], modelRules ? ReviewTab.Rules : []);
   }
   /** One of the tabs of the model was opened: it shows what it showed last, unless its drawing is there already. */
   function tabShown(tab) {
@@ -2388,10 +2654,12 @@ function tabOfMode(mode, isModelInTla) {
     shown();
   }
   function drawContract() { contractDrawing = RV.drawHttpContract(contractHost, contract, { select: toggleSelection }); shown(); }
+  function drawProcesses() { processesDrawing = RV.drawProcesses(processesHost, processes, { select: toggleSelection }); shown(); }
   function drawRules() { rulesDrawing = RV.drawModelRules(rulesHost, modelRules, { select: toggleSelection }); shown(); }
   /** The tab is shown, or the window has another size. */
   function shown() {
     if (contractDrawing) contractDrawing.resized();
+    if (processesDrawing) processesDrawing.resized();
     if (rulesDrawing) rulesDrawing.resized();
     if (!fullState) return;
     try { fullState.resized(); } catch (error) {
@@ -2418,7 +2686,7 @@ function tabOfMode(mode, isModelInTla) {
   }
   function markSelected() {
     var selectedIds = idsOfSelected();
-    [variablesHost, variableHost, contractHost, rulesHost].forEach(function (host) {
+    [variablesHost, variableHost, contractHost, processesHost, rulesHost].forEach(function (host) {
       [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', selectedIds.indexOf(element.dataset.element) >= 0 && element.dataset.match === selectedMatchId); });
     });
     if (fullState) fullState.showSelected(selectedIds, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);
@@ -3022,6 +3290,74 @@ function tabOfMode(mode, isModelInTla) {
       },
       /** Marks the lines of the actor selected; the boxes are marked with those of the other drawings. */
       showSelected: function (id) { selectedId = id; markLines(); },
+    };
+  };
+})();
+// The processes of the model, one state diagram under the other: the statuses of a field of a part, and the actions
+// that move a member from one to the next. What is drawn is worked out by process-steps.js, where it stands by
+// process-layout.js from the sizes of the boxes and names. A tap on the name of an action or on the title selects it.
+// RV.drawProcesses(host, diagrams, { select }) -> { resized }.
+(function () {
+  var HEAD_LENGTH = 7, HEAD_HALF_WIDTH = 4;
+
+  function headPath(head) {
+    var tip = head.x + ' ' + head.y;
+    if (head.direction === HeadDirection.Right) return 'M' + tip + ' l' + -HEAD_LENGTH + ' ' + -HEAD_HALF_WIDTH + ' v' + 2 * HEAD_HALF_WIDTH + ' Z';
+    var back = head.direction === HeadDirection.Down ? -HEAD_LENGTH : HEAD_LENGTH;
+    return 'M' + tip + ' l' + -HEAD_HALF_WIDTH + ' ' + back + ' h' + 2 * HEAD_HALF_WIDTH + ' Z';
+  }
+  function sizesOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], { width: idAndBox[1].offsetWidth, height: idAndBox[1].offsetHeight }]; })); }
+
+  function drawProcess(host, diagram, actions) {
+    var section = addElement(host, 'div', 'pr-process'), title = addElement(section, 'button', 'pr-title');
+    addName(title, diagram.title); title.dataset.element = diagram.part.id; title.onclick = function () { actions.select(diagram.part.id); };
+    var frame = addElement(section, 'div', 'pr-frame'), drawing = addElement(frame, 'div', 'pr-drawing'), svg = addSvgElement(drawing, 'svg');
+    var statusBoxes = new Map(), labelBoxes = new Map();
+
+    diagram.statuses.forEach(function (status) {
+      var box = addElement(drawing, 'div', 'pr-status' + (status.isNeverReached ? ' pr-never-reached' : ''));
+      addElement(box, 'span', '', status.name);
+      if (status.isNeverReached) addElement(box, 'small', '', 'never reached');
+      statusBoxes.set(status.name, box);
+    });
+    diagram.arrows.forEach(function (arrow) {
+      var label = addElement(drawing, 'div', 'pr-label');
+      arrow.actions.forEach(function (taking) {
+        var block = addElement(label, 'div', 'pr-taking'), name = addElement(block, 'button', 'pr-action', taking.action.name);
+        name.dataset.element = taking.action.id; name.onclick = function () { actions.select(taking.action.id); };
+        taking.routes.forEach(function (route) { addHttpRoute(addElement(block, 'div', 'pr-route'), route); });
+        if (taking.actorNames.length) addElement(block, 'div', 'pr-actors', taking.actorNames.join(', '));
+      });
+      labelBoxes.set(arrow.id, label);
+    });
+
+    return function place() {
+      var placed = placeProcess(diagram, { statuses: sizesOf(statusBoxes), labels: sizesOf(labelBoxes) });
+      drawing.style.width = placed.width + 'px'; drawing.style.height = placed.height + 'px';
+      placed.statusBoxes.forEach(function (statusPlace, statusName) { var box = statusBoxes.get(statusName); setPlace(box, statusPlace); box.style.height = statusPlace.height + 'px'; });
+      // The names keep the width they were measured with.
+      placed.labelBoxes.forEach(function (labelPlace, arrowId) { var label = labelBoxes.get(arrowId); label.style.left = labelPlace.x + 'px'; label.style.top = labelPlace.y + 'px'; });
+      svg.textContent = ''; svg.setAttribute('width', placed.width); svg.setAttribute('height', placed.height);
+      if (placed.startDot) {
+        var dot = addSvgElement(svg, 'circle', 'pr-start');
+        dot.setAttribute('cx', placed.startDot.x); dot.setAttribute('cy', placed.startDot.y); dot.setAttribute('r', placed.startDot.radius);
+      }
+      placed.arrowLines.forEach(function (arrowLine) {
+        addLine(svg, 'pr-line', arrowLine.stretches);
+        addSvgElement(svg, 'path', 'pr-head').setAttribute('d', headPath(arrowLine.head));
+      });
+    };
+  }
+
+  window.RV.drawProcesses = function (host, diagrams, actions) {
+    var placings = diagrams.map(function (diagram) { return drawProcess(host, diagram, actions); }), drawnWidth = 0;
+    return {
+      /** Measures and places once the tab is shown, and again when the width there is has changed. */
+      resized: function () {
+        if (!host.clientWidth || host.clientWidth === drawnWidth) return;
+        drawnWidth = host.clientWidth;
+        placings.forEach(function (place) { place(); });
+      },
     };
   };
 })();

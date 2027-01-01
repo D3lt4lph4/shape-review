@@ -2,8 +2,8 @@
 
 use crate::extract::functional_model::{FunctionalModel, StatedModel};
 use crate::model::{
-    Actor, HttpContract, Link, ModelFault, ModelRefusal, Node, PartMatch, RefusedCommit, Status,
-    UnfollowedComparison,
+    Actor, HttpContract, Link, ModelFault, ModelRefusal, Node, PartMatch, Process, RefusedCommit,
+    Status, UnfollowedComparison,
 };
 
 /// The part of a comparison that comes from the models the two commits state.
@@ -16,6 +16,8 @@ pub(super) struct FunctionalModelComparison {
     pub actors: Vec<Actor>,
     /// The one that follows from the head.
     pub http_contract: Option<HttpContract>,
+    /// Those of the head.
+    pub processes: Option<Vec<Process>>,
     /// Those of the head, whichever commit brought them.
     pub faults: Vec<ModelFault>,
     /// Those of the head: a match says nothing by itself that its state function does not.
@@ -121,6 +123,7 @@ fn compare_models(base: &FunctionalModel, head: &FunctionalModel) -> FunctionalM
         refusal: None,
         actors: head.actors.clone(),
         http_contract: head.http_contract.clone(),
+        processes: head.processes.clone(),
         faults: head.faults.clone(),
         matches: head.matches.clone(),
         unfollowed_comparisons: head.unfollowed_comparisons.clone(),

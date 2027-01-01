@@ -13,7 +13,7 @@ use crate::extract::functional_model::element_kind::ElementKind;
 use crate::model::{ModelFault, ModelFaultKind, TlaPlace};
 use std::collections::{BTreeMap, BTreeSet};
 
-const NEXT: &str = "Next";
+pub(super) const NEXT: &str = "Next";
 const INIT: &str = "Init";
 /// The definitions that TLA+ needs and that say nothing of the model themselves.
 const LEFT_OUT_NAMES: [&str; 3] = [INIT, NEXT, "vars"];

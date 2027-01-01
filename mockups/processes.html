@@ -1,0 +1,90 @@
+<title>The processes</title>
+<style>
+  .pr-process + .pr-process { margin-top: 26px; }
+  .mv .pr-title { min-height: 34px; padding: 0 0 6px; border: 0; background: none; text-align: left; font: 600 15px var(--mono); color: var(--text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  /* A process is wider than a phone: its drawing moves sideways in its frame. */
+  .pr-frame { overflow-x: auto; }
+  .pr-drawing { position: relative; }
+  .pr-drawing svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .pr-status, .pr-label { position: absolute; left: 0; top: 0; width: max-content; white-space: nowrap; text-align: center; }
+  .pr-status { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: 6px 12px; border: 1.5px solid var(--pale); border-radius: 6px; background: var(--panel); font: 600 13px/18px var(--mono); }
+  .pr-status.pr-never-reached { border-color: var(--removed); }
+  .pr-never-reached small { font: 11px/15px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--removed); }
+  .pr-taking + .pr-taking { margin-top: 5px; }
+  .mv .pr-action { display: block; width: 100%; min-height: 22px; padding: 0 4px; border: 0; border-radius: 4px; background: none; font: 600 12px/18px var(--mono); color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .mv .pr-action.selected { box-shadow: inset 0 0 0 2px var(--text); }
+  .pr-route { display: flex; justify-content: center; align-items: center; gap: 6px; font: 11px/16px var(--mono); }
+  .pr-actors { font: 11px/15px var(--mono); color: var(--muted); }
+  .pr-line { fill: none; stroke: var(--pale); stroke-width: 1.4; }
+  .pr-head, .pr-start { fill: var(--pale); }
+</style>
+<script>
+// The processes of the model, one state diagram under the other: the statuses of a field of a part, and the actions
+// that move a member from one to the next. What is drawn is worked out by process-steps.js, where it stands by
+// process-layout.js from the sizes of the boxes and names. A tap on the name of an action or on the title selects it.
+// RV.drawProcesses(host, diagrams, { select }) -> { resized }.
+(function () {
+  var HEAD_LENGTH = 7, HEAD_HALF_WIDTH = 4;
+
+  function headPath(head) {
+    var tip = head.x + ' ' + head.y;
+    if (head.direction === HeadDirection.Right) return 'M' + tip + ' l' + -HEAD_LENGTH + ' ' + -HEAD_HALF_WIDTH + ' v' + 2 * HEAD_HALF_WIDTH + ' Z';
+    var back = head.direction === HeadDirection.Down ? -HEAD_LENGTH : HEAD_LENGTH;
+    return 'M' + tip + ' l' + -HEAD_HALF_WIDTH + ' ' + back + ' h' + 2 * HEAD_HALF_WIDTH + ' Z';
+  }
+  function sizesOf(boxes) { return new Map(Array.from(boxes, function (idAndBox) { return [idAndBox[0], { width: idAndBox[1].offsetWidth, height: idAndBox[1].offsetHeight }]; })); }
+
+  function drawProcess(host, diagram, actions) {
+    var section = addElement(host, 'div', 'pr-process'), title = addElement(section, 'button', 'pr-title');
+    addName(title, diagram.title); title.dataset.element = diagram.part.id; title.onclick = function () { actions.select(diagram.part.id); };
+    var frame = addElement(section, 'div', 'pr-frame'), drawing = addElement(frame, 'div', 'pr-drawing'), svg = addSvgElement(drawing, 'svg');
+    var statusBoxes = new Map(), labelBoxes = new Map();
+
+    diagram.statuses.forEach(function (status) {
+      var box = addElement(drawing, 'div', 'pr-status' + (status.isNeverReached ? ' pr-never-reached' : ''));
+      addElement(box, 'span', '', status.name);
+      if (status.isNeverReached) addElement(box, 'small', '', 'never reached');
+      statusBoxes.set(status.name, box);
+    });
+    diagram.arrows.forEach(function (arrow) {
+      var label = addElement(drawing, 'div', 'pr-label');
+      arrow.actions.forEach(function (taking) {
+        var block = addElement(label, 'div', 'pr-taking'), name = addElement(block, 'button', 'pr-action', taking.action.name);
+        name.dataset.element = taking.action.id; name.onclick = function () { actions.select(taking.action.id); };
+        taking.routes.forEach(function (route) { addHttpRoute(addElement(block, 'div', 'pr-route'), route); });
+        if (taking.actorNames.length) addElement(block, 'div', 'pr-actors', taking.actorNames.join(', '));
+      });
+      labelBoxes.set(arrow.id, label);
+    });
+
+    return function place() {
+      var placed = placeProcess(diagram, { statuses: sizesOf(statusBoxes), labels: sizesOf(labelBoxes) });
+      drawing.style.width = placed.width + 'px'; drawing.style.height = placed.height + 'px';
+      placed.statusBoxes.forEach(function (statusPlace, statusName) { var box = statusBoxes.get(statusName); setPlace(box, statusPlace); box.style.height = statusPlace.height + 'px'; });
+      // The names keep the width they were measured with.
+      placed.labelBoxes.forEach(function (labelPlace, arrowId) { var label = labelBoxes.get(arrowId); label.style.left = labelPlace.x + 'px'; label.style.top = labelPlace.y + 'px'; });
+      svg.textContent = ''; svg.setAttribute('width', placed.width); svg.setAttribute('height', placed.height);
+      if (placed.startDot) {
+        var dot = addSvgElement(svg, 'circle', 'pr-start');
+        dot.setAttribute('cx', placed.startDot.x); dot.setAttribute('cy', placed.startDot.y); dot.setAttribute('r', placed.startDot.radius);
+      }
+      placed.arrowLines.forEach(function (arrowLine) {
+        addLine(svg, 'pr-line', arrowLine.stretches);
+        addSvgElement(svg, 'path', 'pr-head').setAttribute('d', headPath(arrowLine.head));
+      });
+    };
+  }
+
+  window.RV.drawProcesses = function (host, diagrams, actions) {
+    var placings = diagrams.map(function (diagram) { return drawProcess(host, diagram, actions); }), drawnWidth = 0;
+    return {
+      /** Measures and places once the tab is shown, and again when the width there is has changed. */
+      resized: function () {
+        if (!host.clientWidth || host.clientWidth === drawnWidth) return;
+        drawnWidth = host.clientWidth;
+        placings.forEach(function (place) { place(); });
+      },
+    };
+  };
+})();
+</script>

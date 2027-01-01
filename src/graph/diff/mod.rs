@@ -17,7 +17,8 @@ pub use self::sources::{keep_sources, SourceMode};
 use crate::extract::Snapshot;
 use crate::hosting::git::LineCounts;
 use crate::model::{
-    Actor, HttpContract, Link, ModelFault, ModelRefusal, Node, PartMatch, UnfollowedComparison,
+    Actor, HttpContract, Link, ModelFault, ModelRefusal, Node, PartMatch, Process,
+    UnfollowedComparison,
 };
 use std::collections::HashMap;
 
@@ -32,6 +33,8 @@ pub struct Comparison {
     pub actors: Vec<Actor>,
     /// The routes that follow from the TLA+ model at head.
     pub http_contract: Option<HttpContract>,
+    /// The processes of the TLA+ model at head.
+    pub processes: Option<Vec<Process>>,
     /// What the reader of the TLA+ model does not classify at head.
     pub model_faults: Vec<ModelFault>,
     /// The fields of parts that the state functions of the model compare, at head.
@@ -65,6 +68,7 @@ pub fn compare(
         model_refusal: functional_model.refusal,
         actors: functional_model.actors,
         http_contract: functional_model.http_contract,
+        processes: functional_model.processes,
         model_faults: functional_model.faults,
         matches: functional_model.matches,
         unfollowed_comparisons: functional_model.unfollowed_comparisons,

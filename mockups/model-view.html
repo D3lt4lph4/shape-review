@@ -51,14 +51,14 @@
   .mv-sheet .mv-back { display: block; min-height: 32px; margin: -4px 0 2px; padding: 0 12px 0 0; border: 0; background: none; color: var(--pale); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .mv-sheet .mv-close { position: absolute; right: 8px; top: 6px; width: 38px; height: 38px; border: 0; background: none; color: var(--muted); font-size: 22px; }
 </style>
-<div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
+<div class="mv"><div class="mv-bar" id="mv-bar" hidden></div><div class="mv-variables" id="mv-variables"></div><div id="mv-variable" hidden></div><div id="mv-full" hidden></div><div id="mv-contract" hidden></div><div id="mv-processes" hidden></div><div id="mv-rules" hidden></div><div class="mv-sheet" id="mv-sheet" hidden></div></div>
 <script>
-// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract and Rules
-// share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
+// The pane of the functional models of one graph (graph format, "The model"), which the tabs State, Contract,
+// Processes and Rules share, or the one Model tab where the model is not written in TLA+ (model-mode.js says which drawing is in which).
 // It draws what the models keep: the variables of one model, each opening into the class diagram of its parts
 // (variable-parts.html), or all of them with their parts in one picture (full-state.html), a variable that keeps one
 // part being drawn as that part (kept-part.js); what is reached of the models over HTTP (http-contract.html), where the
-// graph has a contract; and what covers each rule of the model (model-rules.html), where it has one. For what is
+// graph has a contract; the lives of what has a status (processes.html), where it has processes; and what covers each rule of the model (model-rules.html), where it has one. For what is
 // selected, its sentence and the code or the test behind it. The actions, the state functions and the invariants are
 // not drawn with the state; an invariant shows there only as what a reference between two parts rests on, a state function as
 // what compares two fields that match. What a variable says of itself names the actions that change it and what must
@@ -72,9 +72,9 @@
     [Cover.Tested]: 'a Rust test checks it against the code', [Cover.Declared]: 'only written down'
   };
   var STATUS_NAMES = { added: 'new', changed: 'changed', removed: 'removed' };
-  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
+  var pane = document.querySelector('.mv'), bar = document.getElementById('mv-bar'), variablesHost = document.getElementById('mv-variables'), variableHost = document.getElementById('mv-variable'), fullHost = document.getElementById('mv-full'), contractHost = document.getElementById('mv-contract'), processesHost = document.getElementById('mv-processes'), rulesHost = document.getElementById('mv-rules'), sheet = document.getElementById('mv-sheet');
   var shownLinkKinds = linkKindsShownAtOpening(), movedPlaces = movedBoxPlaces(), movedPlacesModelId = null;
-  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
+  var graph = null, nodesById = {}, models = [], shownModel = null, isModelInTla = false, modelMode = ModelMode.ByVariable, lastModeByTab = {}, fullState = null, contract = null, contractDrawing = null, processes = [], processesDrawing = null, modelRules = null, rulesDrawing = null, selectedId = null, selectedMatchId, openedVariable = null, scrollBeforeVariable = 0;
 
   // Those that several models share are shown once, with the first of them.
   function variablesOf(model) { return graph.nodes.filter(function (node) { return node.kind === NodeKind.Variable && node.models[0] === model.id; }); }
@@ -89,25 +89,26 @@
     if (graph && graph.repo === newGraph.repo && graph.head.commit === newGraph.head.commit && JSON.stringify(graph.base) === JSON.stringify(newGraph.base)) return;
     graph = newGraph; nodesById = {}; isModelInTla = statesModelInTla(graph); modelMode = ModelMode.ByVariable; lastModeByTab = {}; movedPlacesModelId = null; contract = httpContractRows(graph);
     graph.nodes.forEach(function (node) { nodesById[node.id] = node; });
+    processes = processDiagrams(graph);
     models = graph.nodes.filter(function (node) { return node.kind === NodeKind.Model; });
     shownModel = models.reduce(function (largest, model) { return largest && partCountOf(largest) >= partCountOf(model) ? largest : model; }, null);
     show();
   }
   function show() {
-    clearSelection(); fullState = null; contractDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
+    clearSelection(); fullState = null; contractDrawing = null; processesDrawing = null; rulesDrawing = null; [variablesHost, fullHost, contractHost, processesHost, rulesHost, bar].forEach(function (host) { host.textContent = ''; });
     bar.hidden = true; if (!shownModel) return;
     modelRules = modelRulesRows(graph, shownModel);
     // The model picked while the rules of another were shown may have none.
     if (modelMode === ModelMode.Rules && !modelRules) modelMode = ModelMode.ByVariable;
     lastModeByTab[tabOfMode(modelMode, isModelInTla)] = modelMode;
     var isFull = modelMode === ModelMode.Full;
-    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
+    drawBar(); bar.hidden = !bar.firstChild; variablesHost.hidden = modelMode !== ModelMode.ByVariable; fullHost.hidden = !isFull; contractHost.hidden = modelMode !== ModelMode.Contract; processesHost.hidden = modelMode !== ModelMode.Processes; rulesHost.hidden = modelMode !== ModelMode.Rules; pane.classList.toggle('mv-whole', isFull);
     variableHost.hidden = true; variableHost.textContent = ''; openedVariable = null;
-    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
+    if (isFull) drawFull(); else if (modelMode === ModelMode.Contract) drawContract(); else if (modelMode === ModelMode.Processes) drawProcesses(); else if (modelMode === ModelMode.Rules) drawRules(); else variablesOf(shownModel).forEach(drawVariable);
   }
   function drawBar() {
-    // The contract is that of all the models together.
-    if (models.length > 1 && modelMode !== ModelMode.Contract) {
+    // The contract and the processes are those of all the models together.
+    if (models.length > 1 && modelMode !== ModelMode.Contract && modelMode !== ModelMode.Processes) {
       var picker = addElement(bar, 'select'); picker.setAttribute('aria-label', 'Model');
       models.forEach(function (model) { addElement(picker, 'option', '', model.name).value = model.id; });
       picker.value = shownModel.id; picker.onchange = function () { shownModel = nodesById[picker.value]; window.scrollTo(0, 0); show(); RV.modelChanged(); };
@@ -129,7 +130,7 @@
   function modelTabs() {
     if (!shownModel) return [];
     if (!isModelInTla) return [ReviewTab.Model];
-    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], modelRules ? ReviewTab.Rules : []);
+    return [ReviewTab.State].concat(contract ? ReviewTab.Contract : [], processes.length ? ReviewTab.Processes : [], modelRules ? ReviewTab.Rules : []);
   }
   /** One of the tabs of the model was opened: it shows what it showed last, unless its drawing is there already. */
   function tabShown(tab) {
@@ -168,10 +169,12 @@
     shown();
   }
   function drawContract() { contractDrawing = RV.drawHttpContract(contractHost, contract, { select: toggleSelection }); shown(); }
+  function drawProcesses() { processesDrawing = RV.drawProcesses(processesHost, processes, { select: toggleSelection }); shown(); }
   function drawRules() { rulesDrawing = RV.drawModelRules(rulesHost, modelRules, { select: toggleSelection }); shown(); }
   /** The tab is shown, or the window has another size. */
   function shown() {
     if (contractDrawing) contractDrawing.resized();
+    if (processesDrawing) processesDrawing.resized();
     if (rulesDrawing) rulesDrawing.resized();
     if (!fullState) return;
     try { fullState.resized(); } catch (error) {
@@ -198,7 +201,7 @@
   }
   function markSelected() {
     var selectedIds = idsOfSelected();
-    [variablesHost, variableHost, contractHost, rulesHost].forEach(function (host) {
+    [variablesHost, variableHost, contractHost, processesHost, rulesHost].forEach(function (host) {
       [].forEach.call(host.querySelectorAll('[data-element]'), function (element) { element.classList.toggle('selected', selectedIds.indexOf(element.dataset.element) >= 0 && element.dataset.match === selectedMatchId); });
     });
     if (fullState) fullState.showSelected(selectedIds, selectedMatchId, sheet.hidden ? 0 : sheet.offsetHeight);

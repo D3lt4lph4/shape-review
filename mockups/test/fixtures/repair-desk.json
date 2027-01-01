@@ -1,0 +1,513 @@
+{
+  "version": 17,
+  "repo": "repair-desk",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "2950ba6"
+  },
+  "nodes": [
+    {
+      "kind": "model",
+      "id": "model:RepairDesk",
+      "name": "RepairDesk",
+      "status": "unchanged",
+      "sentence": "A desk that takes in broken tools, where each repair goes through a status.",
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 1
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "variable:RepairDesk/repairs",
+      "name": "repairs",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "Every repair ever asked for.",
+      "cover": "declared",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 10
+      },
+      "heldParts": [
+        {
+          "part": "part:RepairDesk/Repair",
+          "multiplicity": "many"
+        }
+      ],
+      "served": true,
+      "readers": [
+        "owner",
+        "repairer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:RepairDesk/Repair",
+      "name": "Repair",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "One repair of one tool. Whether it is urgent is said when it is asked for, and stays.",
+      "cover": "declared",
+      "definition": "[id : Nat, tool : Tools, urgent : {\"true\", \"false\"}, status : {\"waiting\", \"in_repair\", \"repaired\", \"given_up\"}]",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 13
+      },
+      "fields": [
+        {
+          "name": "id",
+          "set": "Nat"
+        },
+        {
+          "name": "tool",
+          "set": "Tools"
+        },
+        {
+          "name": "urgent",
+          "set": "{\"true\", \"false\"}"
+        },
+        {
+          "name": "status",
+          "set": "{\"waiting\", \"in_repair\", \"repaired\", \"given_up\"}"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:RepairDesk/TakeInTool",
+      "name": "TakeInTool",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The owner brings a broken tool.",
+      "cover": "declared",
+      "definition": "\\E newRepair \\in Repair : /\\ newRepair.status = \"waiting\" /\\ \\A repair \\in repairs : repair.id # newRepair.id /\\ repairs' = repairs \\cup {newRepair}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 26
+      },
+      "actors": [
+        "owner"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:RepairDesk/StartRepair",
+      "name": "StartRepair",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The repairer starts a repair that waits.",
+      "cover": "declared",
+      "definition": "\\E repair \\in repairs : /\\ repair.status = \"waiting\" /\\ repairs' = (repairs \\ {repair}) \\cup {[repair EXCEPT !.status = \"in_repair\"]}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 34
+      },
+      "actors": [
+        "repairer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:RepairDesk/EndRepair",
+      "name": "EndRepair",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The repairer ends a repair: the tool works again, or cannot be repaired.",
+      "cover": "declared",
+      "definition": "\\E repair \\in repairs, endStatus \\in {\"repaired\", \"given_up\"} : /\\ repair.status = \"in_repair\" /\\ repairs' = (repairs \\ {repair}) \\cup {[repair EXCEPT !.status = endStatus]}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 41
+      },
+      "actors": [
+        "repairer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:RepairDesk/ReopenRepair",
+      "name": "ReopenRepair",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The owner asks for a repair that ended to be done again.",
+      "cover": "declared",
+      "definition": "\\E repair \\in repairs : /\\ repair.status \\in {\"repaired\", \"given_up\"} /\\ repairs' = (repairs \\ {repair}) \\cup {[repair EXCEPT !.status = \"waiting\"]}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 48
+      },
+      "actors": [
+        "owner"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:RepairDesk/GiveUpOldRepairs",
+      "name": "GiveUpOldRepairs",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The program gives up every repair that nobody has started.",
+      "cover": "declared",
+      "definition": "/\\ WaitingRepairs # {} /\\ repairs' = (repairs \\ WaitingRepairs) \\cup {[repair EXCEPT !.status = \"given_up\"] : repair \\in WaitingRepairs}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 55
+      },
+      "actors": [
+        "program"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:RepairDesk/WaitingRepairs",
+      "name": "WaitingRepairs",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "The repairs that nobody has started.",
+      "cover": "declared",
+      "definition": "{repair \\in repairs : repair.status = \"waiting\"}",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 20
+      },
+      "code": []
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:RepairDesk/TypeOk",
+      "name": "TypeOk",
+      "status": "unchanged",
+      "models": [
+        "model:RepairDesk"
+      ],
+      "sentence": "What is kept has its shape.",
+      "cover": "declared",
+      "definition": "repairs \\subseteq Repair",
+      "section": {
+        "file": "RepairDesk"
+      },
+      "place": {
+        "file": "model/tla/RepairDesk.tla",
+        "line": 69
+      },
+      "statedBy": []
+    }
+  ],
+  "links": [
+    {
+      "from": "variable:RepairDesk/repairs",
+      "to": "part:RepairDesk/Repair",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/TakeInTool",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/TakeInTool",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/StartRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/StartRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/EndRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/EndRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/ReopenRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/ReopenRepair",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/GiveUpOldRepairs",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:RepairDesk/GiveUpOldRepairs",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:RepairDesk/WaitingRepairs",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "variable:RepairDesk/repairs",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "action:RepairDesk/TakeInTool",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "action:RepairDesk/StartRepair",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "action:RepairDesk/EndRepair",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "action:RepairDesk/ReopenRepair",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:RepairDesk/TypeOk",
+      "to": "action:RepairDesk/GiveUpOldRepairs",
+      "kind": "keptBy",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [
+    {
+      "kind": "invariantWithoutTest",
+      "text": "No test states 1 invariant.",
+      "element": "invariant:RepairDesk/TypeOk",
+      "evidence": [
+        {
+          "text": "TypeOk: What is kept has its shape.",
+          "element": "invariant:RepairDesk/TypeOk"
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "name": "owner",
+      "kind": "person",
+      "sentence": "Brings the broken tools and decides which are repaired again.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 4
+      }
+    },
+    {
+      "name": "repairer",
+      "kind": "person",
+      "sentence": "Repairs the tools.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 5
+      }
+    },
+    {
+      "name": "program",
+      "kind": "program",
+      "sentence": "Gives up what nobody started to repair.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 6
+      }
+    }
+  ],
+  "httpContract": {
+    "routes": [
+      {
+        "method": "POST",
+        "address": "/api/repairs",
+        "element": "action:RepairDesk/TakeInTool"
+      },
+      {
+        "method": "POST",
+        "address": "/api/repairs",
+        "element": "action:RepairDesk/StartRepair"
+      },
+      {
+        "method": "POST",
+        "address": "/api/repairs",
+        "element": "action:RepairDesk/EndRepair"
+      },
+      {
+        "method": "POST",
+        "address": "/api/repairs",
+        "element": "action:RepairDesk/ReopenRepair"
+      },
+      {
+        "method": "GET",
+        "address": "/api/repairs/{id}",
+        "element": "variable:RepairDesk/repairs"
+      }
+    ],
+    "elementsWithoutRoute": [
+      {
+        "element": "stateFunction:RepairDesk/WaitingRepairs",
+        "reason": "notServed"
+      },
+      {
+        "element": "action:RepairDesk/GiveUpOldRepairs",
+        "reason": "doneByProgramOnly"
+      }
+    ],
+    "warnings": [
+      {
+        "kind": "sharedRoute",
+        "text": "POST /api/repairs: action TakeInTool, action StartRepair, action EndRepair and action ReopenRepair give the same route; the convention cannot tell them apart yet",
+        "elements": [
+          "action:RepairDesk/TakeInTool",
+          "action:RepairDesk/StartRepair",
+          "action:RepairDesk/EndRepair",
+          "action:RepairDesk/ReopenRepair"
+        ]
+      }
+    ]
+  },
+  "processes": [
+    {
+      "part": "part:RepairDesk/Repair",
+      "field": "status",
+      "statuses": [
+        "waiting",
+        "in_repair",
+        "repaired",
+        "given_up"
+      ],
+      "steps": [
+        {
+          "action": "action:RepairDesk/TakeInTool",
+          "kind": "creates",
+          "from": [],
+          "to": [
+            "waiting"
+          ]
+        },
+        {
+          "action": "action:RepairDesk/StartRepair",
+          "kind": "moves",
+          "from": [
+            "waiting"
+          ],
+          "to": [
+            "in_repair"
+          ]
+        },
+        {
+          "action": "action:RepairDesk/EndRepair",
+          "kind": "moves",
+          "from": [
+            "in_repair"
+          ],
+          "to": [
+            "repaired",
+            "given_up"
+          ]
+        },
+        {
+          "action": "action:RepairDesk/ReopenRepair",
+          "kind": "moves",
+          "from": [
+            "repaired",
+            "given_up"
+          ],
+          "to": [
+            "waiting"
+          ]
+        },
+        {
+          "action": "action:RepairDesk/GiveUpOldRepairs",
+          "kind": "moves",
+          "from": [
+            "waiting"
+          ],
+          "to": [
+            "given_up"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-# Graph file format (version 16)
+# Graph file format (version 17)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 16,
+  "version": 17,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -49,6 +49,8 @@ Version 14 adds `actors` on the graph: the actors, which the model now declares 
 Version 15 adds `httpContract` on the graph: the routes that follow from the TLA+ model (see "The HTTP contract"). Nothing else changed.
 
 Version 16 adds `readers` on served variables and state functions: the names of the actors that read each, which `@served` now gives. It also adds the kinds `servedWithoutReader`, `programAsReader` and `readerNamedTwice` of `modelFaults`; `undeclaredActor` and `noActorsModule` now tell of readers too, and `actorWithoutAction` no longer tells of an actor that only reads. The routes did not change.
+
+Version 17 adds `processes` on the graph: the lives of the members of kept collections through a status, read from the TLA+ model (see "Processes"). Nothing else changed.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -463,6 +465,30 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
 `elementsWithoutRoute`, `faults` and `warnings` are each absent when there is none.
 
 On an `eventually`, `keptByRuns` are the `.cfg` files that list it and are expected to pass, and `brokenByRuns` those marked `@expected_to_fail`, which show that it can be broken. An `assumption` with a `code` is enforced by it; the others are taken on trust.
+
+### Processes
+
+```json
+"processes": [
+  { "part": "part:RepairDesk/Repair", "field": "status",
+    "statuses": ["waiting", "in_repair", "repaired", "given_up"],
+    "steps": [
+      { "action": "action:RepairDesk/TakeInTool", "kind": "creates", "from": [], "to": ["waiting"] },
+      { "action": "action:RepairDesk/EndRepair", "kind": "moves", "from": ["in_repair"], "to": ["repaired", "given_up"] } ] } ]
+```
+
+A process is the life of a member of a kept collection through a status. `processes` stands on the graph, beside `nodes`; it is absent without a TLA+ model and empty when the model has no process. No mark says a process: it is read from the formulas. In a comparison of two commits the processes are those of the head, and they have no status.
+
+- `part` and `field` are the status field: a field of a part whose set is an enumeration of at least two texts and nothing else, written in place or through a named definition. It is a process only when at least one action moves it;
+- `statuses` are those texts, in the order the model writes them;
+- `steps` are what the actions do to the field, in the order of the actions in the graph. One action has at most one step of each `kind`, `creates` first; the steps of an action of `actions_in_steps` are not told.
+
+| `kind` | the action | `from` | `to` |
+|---|---|---|---|
+| `creates` | puts a new member of the part in a variable: any member of the set of the part, or a record written in place | empty | the statuses that the conditions leave to the new member |
+| `moves` | puts in a variable a kept member with the field changed by `EXCEPT` | the statuses that the conditions on the member, or the set it is taken from, leave to it | the text it is given, or each text that a name given to it is bound over |
+
+`from` and `to` are in the order of `statuses`. What the reader cannot follow never narrows them: with no condition it can read, or a new value it cannot tell, they hold every status. An action whose whole body is written in a way the reader does not read has no step. A step that the conditions leave no status for cannot happen and is not told.
 
 ### Without TLA+ files
 

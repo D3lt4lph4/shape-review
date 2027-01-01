@@ -2,7 +2,9 @@
 //! and its lists of conditions aligned one under the other. A body written in a way that is not known
 //! here gives nothing.
 
-use super::expression::{Bound, Expression, LocalDefinition, RecordValue, COMPARISON_SIGNS};
+use super::expression::{
+    Bound, Expression, LocalDefinition, RecordValue, Replacement, ReplacementStep, COMPARISON_SIGNS,
+};
 use super::module::Definition;
 use super::token::{closing_index, split_outside_brackets, written_on_one_line, Token, TokenKind};
 
@@ -54,11 +56,16 @@ const NOT_BETWEEN_OPERANDS: [&str; 30] = [
 /// The words of the language that are no names of values.
 const WORDS_OF_LANGUAGE: [&str; 6] = ["IN", "THEN", "ELSE", "EXCEPT", "RECURSIVE", "INSTANCE"];
 
+/// The expression that these tokens write, all of them.
+pub(super) fn written_expression<'a>(tokens: &[Token<'a>]) -> Option<Expression<'a>> {
+    ExpressionReader::new(tokens).read_whole()
+}
+
 /// The body of a definition; that of `Name[key \in Set] == value` gives a value for each key.
 pub(super) fn body_expression<'a>(definition: &Definition<'a>) -> Option<Expression<'a>> {
     let (bounds, value): (&[Token], &[Token]) =
         definition.body.split_at(definition.bound_token_count);
-    let value: Expression = ExpressionReader::new(value).read_whole()?;
+    let value: Expression = written_expression(value)?;
     let [_, inside @ .., _] = bounds else {
         return Some(value);
     };
@@ -151,14 +158,15 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                     field_name: self.read_name()?.written,
                 };
             } else if self.next_is("[") {
-                let opening: usize = self.position;
-                let keys: Vec<Expression> = self.read_in_brackets(Self::read_list)?;
+                let (keys, written_keys): (Vec<Expression>, String) = self.read_keys()?;
                 operand = Expression::Lookup {
                     function: Box::new(operand),
                     keys,
-                    written_keys: written_on_one_line(&self.tokens[opening + 1..self.position - 1]),
+                    written_keys,
                 };
-            } else if self.pass("'").is_none() {
+            } else if self.pass("'").is_some() {
+                operand = Expression::Primed(Box::new(operand));
+            } else {
                 return Some(operand);
             }
         }
@@ -177,9 +185,17 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
             });
         }
         match (token.kind, token.written) {
-            (TokenKind::Number | TokenKind::Text, _) | (TokenKind::Operator, "@") => {
+            (TokenKind::Text, written) => {
                 self.position += 1;
-                Some(Expression::Literal)
+                Some(Expression::Text(written.trim_matches('"')))
+            }
+            (TokenKind::Number, _) => {
+                self.position += 1;
+                Some(Expression::Number)
+            }
+            (TokenKind::Operator, "@") => {
+                self.position += 1;
+                Some(Expression::ReplacedValue)
             }
             (TokenKind::Operator, "(") => self
                 .read_in_brackets(|reader: &mut Self| reader.read_expression(LOOSEST_PRECEDENCE)),
@@ -362,11 +378,9 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                 .map(Expression::Record);
         }
         if second_is(":") {
-            let sets: Vec<RecordValue> =
-                self.read_in_brackets(|reader: &mut Self| reader.read_fields(":"))?;
-            return Some(Expression::Unfollowed(
-                sets.into_iter().map(|set: RecordValue| set.value).collect(),
-            ));
+            return self
+                .read_in_brackets(|reader: &mut Self| reader.read_fields(":"))
+                .map(Expression::RecordSet);
         }
         if holds("|->") {
             return self.read_in_brackets(|reader: &mut Self| {
@@ -378,21 +392,25 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                 })
             });
         }
-        let expressions: Vec<Expression> = self.read_in_brackets(|reader: &mut Self| {
-            let mut expressions: Vec<Expression> =
-                vec![reader.read_expression(LOOSEST_PRECEDENCE)?];
+        let in_brackets: Expression = self.read_in_brackets(|reader: &mut Self| {
+            let first: Expression = reader.read_expression(LOOSEST_PRECEDENCE)?;
+            if reader.pass("EXCEPT").is_some() {
+                return Some(Expression::WithReplacements {
+                    changed: Box::new(first),
+                    replacements: reader.read_replacements()?,
+                });
+            }
+            let mut expressions: Vec<Expression> = vec![first];
             if reader.pass("->").is_some() {
                 expressions.push(reader.read_expression(LOOSEST_PRECEDENCE)?);
-            } else if reader.pass("EXCEPT").is_some() {
-                expressions.extend(reader.read_replacements()?);
             }
-            Some(expressions)
+            Some(Expression::Unfollowed(expressions))
         })?;
         // `[Next]_vars`.
         if self.pass("_").is_some() {
             self.read_operand()?;
         }
-        Some(Expression::Unfollowed(expressions))
+        Some(in_brackets)
     }
 
     /// `field |-> value, ...`, or the same with `:`.
@@ -411,25 +429,39 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
         }
     }
 
-    /// `!.field[key] = value, ...` after an `EXCEPT`: the keys and the values.
-    fn read_replacements(&mut self) -> Option<Vec<Expression<'a>>> {
-        let mut expressions: Vec<Expression> = Vec::new();
+    /// `!.field[key] = value, ...` after an `EXCEPT`.
+    fn read_replacements(&mut self) -> Option<Vec<Replacement<'a>>> {
+        let mut replacements: Vec<Replacement> = Vec::new();
         loop {
             self.pass("!")?;
+            let mut path: Vec<ReplacementStep> = Vec::new();
             while !self.next_is("=") {
-                if self.next_is("[") {
-                    expressions.extend(self.read_in_brackets(Self::read_list)?);
+                path.push(if self.next_is("[") {
+                    let (keys, written_keys): (Vec<Expression>, String) = self.read_keys()?;
+                    ReplacementStep::Keys { keys, written_keys }
                 } else {
                     self.pass(".")?;
-                    self.read_name()?;
-                }
+                    ReplacementStep::Field(self.read_name()?.written)
+                });
             }
             self.pass("=")?;
-            expressions.push(self.read_expression(LOOSEST_PRECEDENCE)?);
+            replacements.push(Replacement {
+                path,
+                value: self.read_expression(LOOSEST_PRECEDENCE)?,
+            });
             if self.pass(",").is_none() {
-                return Some(expressions);
+                return Some(replacements);
             }
         }
+    }
+
+    /// `[key, ...]`: the keys, and how they are written.
+    fn read_keys(&mut self) -> Option<(Vec<Expression<'a>>, String)> {
+        let opening: usize = self.position;
+        let keys: Vec<Expression> = self.read_in_brackets(Self::read_list)?;
+        let written_keys: String =
+            written_on_one_line(&self.tokens[opening + 1..self.position - 1]);
+        Some((keys, written_keys))
     }
 
     fn read_with_definitions(&mut self) -> Option<Expression<'a>> {
