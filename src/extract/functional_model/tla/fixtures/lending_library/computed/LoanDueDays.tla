@@ -9,7 +9,7 @@ DueDayOfLoan(loan) == loan.dayLent + lendingRule.loanDayCount
 \* For each loan, its book and the day it is due.
 \* @code backend/crates/domain/src/computed/loan_due_days.rs::loan_due_days
 \* @code backend/crates/application/src/use_cases/queries/loan_due_days.rs::loan_due_days
-\* @served
+\* @served owner
 LoanDueDays == {[loanId |-> loan.id, book |-> loan.book, dueDay |-> DueDayOfLoan(loan)] : loan \in loans}
 
 \* The loans whose due day is past.

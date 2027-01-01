@@ -110,6 +110,7 @@ fn a_comparison_has_the_contract_of_the_head_with_its_faults() {
     let repo: PathBuf = reading_room_repository(&folder);
     let module_at_head: String = READING_ROOM_MODULE
         .replace("\r\n", "\n")
+        .replace("@served librarian gate", "@served librarian")
         .replace("\\* @actor librarian\nChangeHours", "ChangeHours")
         .replace("\\* @actor gate\n", "\\* @actor door\n");
     write(&repo, READING_ROOM_PATH, &module_at_head);
@@ -130,7 +131,7 @@ fn a_comparison_has_the_contract_of_the_head_with_its_faults() {
             },
             {
                 "kind": "actorWithoutAction",
-                "text": "the actor gate does no action",
+                "text": "the actor gate does no action and reads nothing",
                 "place": { "file": ACTORS_PATH, "line": 5 }
             }
         ])

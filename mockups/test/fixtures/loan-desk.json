@@ -1,10 +1,10 @@
 {
-  "version": 15,
+  "version": 16,
   "repo": "loan-desk",
   "base": null,
   "head": {
     "ref": "main",
-    "commit": "d5f578e"
+    "commit": "51fa8f8"
   },
   "nodes": [
     {
@@ -36,6 +36,10 @@
         "line": 8
       },
       "served": true,
+      "readers": [
+        "librarian",
+        "self_checkout"
+      ],
       "code": []
     },
     {
@@ -122,6 +126,9 @@
         "line": 25
       },
       "served": true,
+      "readers": [
+        "librarian"
+      ],
       "code": []
     },
     {
@@ -143,6 +150,9 @@
         "line": 16
       },
       "served": true,
+      "readers": [
+        "self_checkout"
+      ],
       "code": []
     },
     {

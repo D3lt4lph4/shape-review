@@ -6,13 +6,13 @@ CONSTANT None
 
 VARIABLES
     \* How long a tool may be out, and whether the shed is open.
-    \* @served
+    \* @served keeper
     shedRule,
     \* How many tools the shed owns.
-    \* @served
+    \* @served keeper
     toolCount,
     \* The tools that are out.
-    \* @served
+    \* @served keeper
     toolLoans
 
 \* The rule of the shed.
@@ -22,7 +22,7 @@ ShedRule == [longestLoan : Nat, isOpen : BOOLEAN]
 ToolLoan == [id : Nat, days : Nat]
 
 \* How many tools are in the shed.
-\* @served
+\* @served keeper
 ToolCount == toolCount - Cardinality(toolLoans)
 
 Init ==

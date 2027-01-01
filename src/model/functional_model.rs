@@ -93,7 +93,19 @@ pub struct Variable {
     /// Whether a page may read it (`@served`).
     #[serde(rename = "served", default, skip_serializing_if = "std::ops::Not::not")]
     pub is_served: bool,
+    /// The names of the declared actors that read it, each once, in the order they are declared; empty
+    /// when it is not served.
+    #[serde(rename = "readers", default, skip_serializing_if = "Vec::is_empty")]
+    pub reader_names: Vec<String>,
     pub code: Vec<CodeReference>,
+}
+
+impl Variable {
+    /// Forgets where it stands in the TLA+ files, and the order its readers are declared in.
+    pub(super) fn remove_place(&mut self) {
+        self.element.remove_place();
+        self.reader_names.sort();
+    }
 }
 
 /// What a variable is made of: a set of records with these fields.
@@ -279,7 +291,19 @@ pub struct StateFunction {
     /// Whether a page may read it (`@served`).
     #[serde(rename = "served", default, skip_serializing_if = "std::ops::Not::not")]
     pub is_served: bool,
+    /// The names of the declared actors that read it, each once, in the order they are declared; empty
+    /// when it is not served.
+    #[serde(rename = "readers", default, skip_serializing_if = "Vec::is_empty")]
+    pub reader_names: Vec<String>,
     pub code: Vec<CodeReference>,
+}
+
+impl StateFunction {
+    /// Forgets where it stands in the TLA+ files, and the order its readers are declared in.
+    pub(super) fn remove_place(&mut self) {
+        self.element.remove_place();
+        self.reader_names.sort();
+    }
 }
 
 /// What must hold in every state the actions can reach.
@@ -436,15 +460,21 @@ pub enum ModelFaultKind {
     StepsWithoutGuard,
     /// An action that does not say who does it, where actors are declared or others do.
     ActionWithoutActor,
-    /// An actor of an action that is not declared.
+    /// Something served that does not say who reads it.
+    ServedWithoutReader,
+    /// The program named as a reader: it reads its own state without a route.
+    ProgramAsReader,
+    /// A reader named several times by one mark.
+    ReaderNamedTwice,
+    /// An actor of an action, or a reader, that is not declared.
     UndeclaredActor,
-    /// A declared actor that no action names.
+    /// A declared actor that does no action and reads nothing served.
     ActorWithoutAction,
     /// A second declaration of an actor.
     ActorDeclaredTwice,
     /// A declaration of an actor that does not say what it is.
     ActorWithoutSentence,
-    /// Actions that name actors, without the module that declares them.
+    /// Marks that name actors, without the module that declares them.
     NoActorsModule,
     /// An invariant that compares fields of two parts and is not read as a reference.
     InvariantOverTwoParts,

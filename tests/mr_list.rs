@@ -130,7 +130,7 @@ fn lists_builds_reuses_and_removes_merge_requests() {
     let index = read_json(&out.join("index.json"));
     assert_eq!(index["version"], 4);
     assert_eq!(index["lang"], "rust");
-    assert_eq!(index["graphVersion"], 15);
+    assert_eq!(index["graphVersion"], 16);
     assert_eq!(index["target"]["ref"], "main");
     let branches: Vec<&str> = index["mrs"]
         .as_array()

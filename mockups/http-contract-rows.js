@@ -22,9 +22,10 @@ function routesByResource(routes) {
   return Array.from(routesOfResources.values()).flat();
 }
 
-/** Who does an action, in the order the actors are declared. */
+/** Who does an action, or who reads what is served, in the order the actors are declared. */
 function actorsOf(actors, element) {
-  return actors.filter(function (actor) { return (element.actors || []).indexOf(actor.name) >= 0; });
+  var actorNames = element.actors || element.readers || [];
+  return actors.filter(function (actor) { return actorNames.indexOf(actor.name) >= 0; });
 }
 
 /**
@@ -41,18 +42,18 @@ function httpContractRows(graph) {
   var nodesById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
   var actors = (graph.actors || []).map(function (actor) { return Object.assign({ id: 'actor:' + actor.name }, actor); });
   var sharedRouteWarnings = (contract.warnings || []).filter(function (warning) { return warning.kind === ContractWarningKind.SharedRoute; });
-  function whoIsDrawnDoing(element) {
+  function whoIsDrawnReaching(element) {
     var actorsOfElement = actorsOf(actors, element), callers = actorsOfElement.filter(function (actor) { return actor.kind !== ActorKind.Program; });
     var isAlsoDoneByProgram = callers.length > 0 && callers.length < actorsOfElement.length;
     return { actorIds: (isAlsoDoneByProgram ? callers : actorsOfElement).map(function (actor) { return actor.id; }), isAlsoDoneByProgram: isAlsoDoneByProgram };
   }
   function rowOfRoute(route) {
     var element = nodesById.get(route.element), warning = sharedRouteWarnings.find(function (candidate) { return candidate.elements.indexOf(route.element) >= 0; });
-    return Object.assign({ id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, sharedRouteText: warning ? warning.text : null }, whoIsDrawnDoing(element));
+    return Object.assign({ id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, sharedRouteText: warning ? warning.text : null }, whoIsDrawnReaching(element));
   }
   function rowWithoutRoute(elementWithoutRoute) {
     var element = nodesById.get(elementWithoutRoute.element);
-    return Object.assign({ id: 'without route:' + element.id, route: null, resource: null, element: element, sharedRouteText: null }, whoIsDrawnDoing(element));
+    return Object.assign({ id: 'without route:' + element.id, route: null, resource: null, element: element, sharedRouteText: null }, whoIsDrawnReaching(element));
   }
   var doneByProgramOnly = (contract.elementsWithoutRoute || []).filter(function (elementWithoutRoute) { return elementWithoutRoute.reason === ReasonWithoutRoute.DoneByProgramOnly; });
   return { actors: actors, rows: routesByResource(contract.routes).map(rowOfRoute).concat(doneByProgramOnly.map(rowWithoutRoute)), faults: contract.faults || [] };

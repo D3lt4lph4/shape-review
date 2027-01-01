@@ -67,7 +67,7 @@ fn a_served_state_function_is_read_at_its_name() {
 fn a_served_state_function_without_a_body_is_read_at_its_name() {
     let http_contract: HttpContract = http_contract_with(
         "CONSTANT None\n",
-        "CONSTANT None\n\n\\* What to read next.\n\\* @served\n\\* @state_function\n\\* @reads bookLoans\nCONSTANT ReadingAdvice(_)\n",
+        "CONSTANT None\n\n\\* What to read next.\n\\* @served librarian\n\\* @state_function\n\\* @reads bookLoans\nCONSTANT ReadingAdvice(_)\n",
     );
     assert_eq!(http_contract.faults, []);
     assert_eq!(

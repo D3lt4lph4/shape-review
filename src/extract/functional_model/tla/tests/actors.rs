@@ -47,6 +47,17 @@ fn loan_desk_without_marks() -> String {
         .replace("\\* @actor clock\n", "")
 }
 
+/// The module of the desk where the librarian lends nothing: what she read, the kiosk reads.
+fn loan_desk_without_librarian() -> String {
+    loan_desk()
+        .replace("\\* @actor librarian\n", "")
+        .replace(
+            "@served self_checkout librarian\n",
+            "@served self_checkout\n",
+        )
+        .replace("@served librarian\n", "@served self_checkout\n")
+}
+
 #[test]
 fn the_declared_actors_have_a_kind_a_sentence_and_a_place() {
     let model: FunctionalModel = loan_desk_of(&loan_desk(), &actors_of_loan_desk());
@@ -95,7 +106,7 @@ fn an_action_has_the_actors_of_its_marks_each_once_in_the_order_they_are_declare
 
 #[test]
 fn a_service_can_be_the_only_actor_of_an_action() {
-    let module: String = loan_desk().replace("\\* @actor librarian\n", "");
+    let module: String = loan_desk_without_librarian();
     let actors_module: String = actors_of_loan_desk().replace(
         "\\* @person librarian   Lends books and sets the lending rule.\n",
         "",
@@ -120,13 +131,20 @@ fn an_actor_that_is_not_declared_is_reported_once_with_those_that_are() {
 }
 
 #[test]
-fn a_declared_actor_that_no_action_names_is_reported() {
-    let model: FunctionalModel = loan_desk_with("\\* @actor librarian\n", "");
+fn a_declared_actor_that_no_mark_names_is_reported() {
+    let model: FunctionalModel =
+        loan_desk_of(&loan_desk_without_librarian(), &actors_of_loan_desk());
     assert_eq!(
         faults(&model, ModelFaultKind::ActorWithoutAction),
-        ["actors/Actors.tla:4 the actor librarian does no action"]
+        ["actors/Actors.tla:4 the actor librarian does no action and reads nothing"]
     );
     assert_eq!(model.faults.len(), 1);
+}
+
+#[test]
+fn an_actor_that_only_reads_is_no_fault() {
+    let model: FunctionalModel = loan_desk_with("\\* @actor librarian\n", "");
+    assert_eq!(model.faults, []);
 }
 
 #[test]
@@ -202,11 +220,11 @@ fn an_action_without_actor_is_reported_where_another_has_one() {
 }
 
 #[test]
-fn actors_of_actions_without_the_module_that_declares_them_are_reported_once() {
+fn actors_without_the_module_that_declares_them_are_reported_once() {
     let model: FunctionalModel = loan_desk_without_actors(&loan_desk());
     assert_eq!(
         faults(&model, ModelFaultKind::NoActorsModule),
-        ["LoanDesk.tla:32 @actor names an actor, and there is no module model/tla/actors/Actors.tla to declare it"]
+        ["LoanDesk.tla:7 @served names an actor, and there is no module model/tla/actors/Actors.tla to declare it"]
     );
     assert_eq!(model.faults.len(), 1);
     assert_eq!(model.actors, []);
@@ -237,7 +255,11 @@ fn an_actor_declared_outside_the_module_of_the_actors_is_misplaced() {
 
 #[test]
 fn a_model_without_any_actor_is_asked_for_none() {
-    let model: FunctionalModel = loan_desk_without_actors(&loan_desk_without_marks());
+    let module: String = loan_desk_without_marks()
+        .replace("    \\* @served self_checkout librarian\n", "")
+        .replace("\\* @served self_checkout\n", "")
+        .replace("\\* @served librarian\n", "");
+    let model: FunctionalModel = loan_desk_without_actors(&module);
     assert_eq!(model.faults, []);
     assert_eq!(model.actors, []);
 }

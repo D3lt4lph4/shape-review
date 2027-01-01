@@ -4,7 +4,7 @@ EXTENDS Naturals, FiniteSets
 
 VARIABLES
     \* The books that are out.
-    \* @served
+    \* @served self_checkout librarian
     loans,
     \* How many loans were forgotten.
     forgotten
@@ -12,14 +12,14 @@ VARIABLES
 vars == <<loans, forgotten>>
 
 \* How many books are out.
-\* @served
+\* @served self_checkout
 LoanCount == Cardinality(loans)
 
 \* Whether nothing is out.
 IsEmpty == LoanCount = 0
 
 \* What could be asked of a page.
-\* @served
+\* @served librarian
 \* @state_function
 \* @reads loans
 CONSTANT LateLoans(_)

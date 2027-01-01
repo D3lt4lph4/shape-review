@@ -25,7 +25,10 @@ pub fn faults_of_model(
 
 fn prevents_http_contract(module_set: &ModuleSet, model_fault: &ModelFault) -> bool {
     match model_fault.kind {
-        ModelFaultKind::UndeclaredActor
+        ModelFaultKind::ServedWithoutReader
+        | ModelFaultKind::ProgramAsReader
+        | ModelFaultKind::ReaderNamedTwice
+        | ModelFaultKind::UndeclaredActor
         | ModelFaultKind::ActorWithoutAction
         | ModelFaultKind::ActorDeclaredTwice
         | ModelFaultKind::ActorWithoutSentence

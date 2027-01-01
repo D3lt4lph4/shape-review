@@ -137,6 +137,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
             ),
             held_parts: vec![],
             is_served: false,
+            reader_names: vec![],
             code: code_references(&variable.code)?,
         }));
     }
@@ -165,6 +166,7 @@ fn nodes(declaration: &ModelFileDeclaration, code: &CodeAtCommit) -> Result<Vec<
                 &state_function.sentence,
             ),
             is_served: false,
+            reader_names: vec![],
             code: code_references(&state_function.code)?,
         }));
     }

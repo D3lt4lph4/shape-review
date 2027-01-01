@@ -40,8 +40,9 @@ enum MarkContent {
     OptionalName,
     /// One name, then a sentence.
     NameAndReason,
-    /// The name of an actor; whether it is declared is checked with the declared actors.
-    ActorName,
+    /// The name of an actor, or several between spaces: what is wrong with them is told with the
+    /// declared actors.
+    ActorNames,
 }
 
 impl MarkKind {
@@ -107,15 +108,14 @@ impl MarkKind {
             | MarkKind::ComputedOnly
             | MarkKind::ExpectedToFail
             | MarkKind::StateFunction
-            | MarkKind::Action
-            | MarkKind::Served => MarkContent::Nothing,
+            | MarkKind::Action => MarkContent::Nothing,
             MarkKind::Reads | MarkKind::Changes | MarkKind::BuiltFrom => MarkContent::Names,
             MarkKind::Precondition | MarkKind::OneStep => MarkContent::Sentence,
             MarkKind::Assumption => MarkContent::OptionalName,
             MarkKind::CoveredBy | MarkKind::Person | MarkKind::Service | MarkKind::Program => {
                 MarkContent::NameAndReason
             }
-            MarkKind::Actor => MarkContent::ActorName,
+            MarkKind::Actor | MarkKind::Served => MarkContent::ActorNames,
         }
     }
 
@@ -160,7 +160,7 @@ impl Mark {
         let written: &str = self.kind.written();
         let is_right: bool = match self.kind.content() {
             MarkContent::Nothing => self.content.is_empty(),
-            MarkContent::ActorName => true,
+            MarkContent::ActorNames => true,
             MarkContent::Names | MarkContent::Sentence => !self.content.is_empty(),
             MarkContent::OptionalName => !self.content.contains(char::is_whitespace),
             MarkContent::NameAndReason => self.name_and_reason().is_some(),
@@ -176,7 +176,7 @@ impl Mark {
             return None;
         }
         Some(match self.kind.content() {
-            MarkContent::ActorName => return None,
+            MarkContent::ActorNames => return None,
             MarkContent::Nothing => format!(
                 "{written} is followed by \"{}\", and nothing may follow it",
                 self.content

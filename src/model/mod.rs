@@ -27,7 +27,7 @@ pub use self::language::Language;
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 15;
+pub const FORMAT_VERSION: u32 = 16;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -199,10 +199,10 @@ impl Node {
         match &mut self {
             Node::Package { .. } | Node::Class { .. } | Node::Library { .. } => {}
             Node::Model(model) => model.place = None,
-            Node::Variable(variable) => variable.element.remove_place(),
+            Node::Variable(variable) => variable.remove_place(),
             Node::Part(part) => part.element.remove_place(),
             Node::Action(action) => action.remove_place(),
-            Node::StateFunction(state_function) => state_function.element.remove_place(),
+            Node::StateFunction(state_function) => state_function.remove_place(),
             Node::Invariant(invariant) => invariant.element.remove_place(),
             Node::Eventually(eventually) => eventually.element.remove_place(),
             Node::Assumption(assumption) => {

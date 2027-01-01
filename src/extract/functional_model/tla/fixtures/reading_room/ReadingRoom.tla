@@ -6,10 +6,10 @@ CONSTANT None
 
 VARIABLES
     \* The hours the room is open.
-    \* @served
+    \* @served librarian gate
     openingHours,
     \* The books that are out.
-    \* @served
+    \* @served librarian
     bookLoans,
     \* How many visitors came.
     visitorCount
@@ -21,7 +21,7 @@ OpeningHours == [opensAt : Nat, closesAt : Nat]
 BookLoan == [id : Nat, isLate : BOOLEAN]
 
 \* The loans that are late.
-\* @served
+\* @served librarian
 LateLoans == {bookLoan \in bookLoans : bookLoan.isLate}
 
 \* Whether the room has hours.

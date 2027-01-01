@@ -371,7 +371,7 @@ fn a_changed_actor_or_served_mark_changes_its_element() {
             "\\* A customer pays.\n",
             "\\* A customer pays.\n\\* @actor cashier\n",
         )
-        .replace("VARIABLE amount ", "\\* @served\nVARIABLE amount ");
+        .replace("VARIABLE amount ", "\\* @served cashier\nVARIABLE amount ");
     write(&repo, TILL_PATH, &module);
     write(&repo, ACTORS_PATH, ACTORS_MODULE);
     let graph: Value = diff_of_new_commit(&folder, &repo);
@@ -383,12 +383,13 @@ fn a_changed_actor_or_served_mark_changes_its_element() {
     assert_eq!(node(&graph, "variable:Till/amount")["status"], "changed");
     assert_eq!(node(&graph, "variable:Till/amount")["served"], true);
     assert_eq!(
-        node(&graph, "variable:Till/payments")["status"],
-        "unchanged"
+        node(&graph, "variable:Till/amount")["readers"],
+        json!(["cashier"])
     );
-    assert!(node(&graph, "variable:Till/payments")
-        .get("served")
-        .is_none());
+    let not_served: &Value = node(&graph, "variable:Till/payments");
+    assert_eq!(not_served["status"], "unchanged");
+    assert!(not_served.get("served").is_none());
+    assert!(not_served.get("readers").is_none());
 }
 
 /// The module of the till whose one action is done by a card terminal and a cashier.
@@ -431,10 +432,14 @@ fn the_graph_lists_the_declared_actors() {
 }
 
 #[test]
-fn an_action_whose_actors_are_only_declared_in_another_order_is_unchanged() {
+fn an_element_whose_actors_are_only_declared_in_another_order_is_unchanged() {
     let folder: TempDir = TempDir::new("tla-actors-order");
     let repo: PathBuf = till_repository(&folder);
-    write(&repo, TILL_PATH, &till_module_with_actors());
+    let module: String = till_module_with_actors().replace(
+        "VARIABLE amount ",
+        "\\* @served cashier card_terminal\nVARIABLE amount ",
+    );
+    write(&repo, TILL_PATH, &module);
     write(&repo, ACTORS_PATH, ACTORS_MODULE);
     commit(&repo);
     let in_another_order: &str = r"---- MODULE Actors ----
@@ -447,4 +452,7 @@ fn an_action_whose_actors_are_only_declared_in_another_order_is_unchanged() {
     let action: &Value = node(&graph, "action:Till/PayIn");
     assert_eq!(action["actors"], json!(["card_terminal", "cashier"]));
     assert_eq!(action["status"], "unchanged");
+    let variable: &Value = node(&graph, "variable:Till/amount");
+    assert_eq!(variable["readers"], json!(["card_terminal", "cashier"]));
+    assert_eq!(variable["status"], "unchanged");
 }

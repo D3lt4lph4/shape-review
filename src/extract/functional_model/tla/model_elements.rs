@@ -1,7 +1,7 @@
 //! The nodes and links of the graph that the classified statements become.
 
 use super::actions_in_steps::{ActionsInSteps, StepsModule};
-use super::actors::{actors_of, DeclaredActors};
+use super::actors::{actors_of, readers_of, DeclaredActors};
 use super::classification::{fault_at, Classification, ClassifiedStatements};
 use super::configured_check::ConfiguredCheck;
 use super::cover::CoveredStatements;
@@ -147,6 +147,7 @@ impl ModelElements<'_, '_> {
                 element,
                 held_parts: self.parts_held_by_variable(id),
                 is_served: heading.comment.has_mark(MarkKind::Served),
+                reader_names: readers_of(heading.comment, self.declared_actors),
                 code,
             }),
             ElementKind::Part => Node::Part(Part {
@@ -174,6 +175,7 @@ impl ModelElements<'_, '_> {
             ElementKind::StateFunction => Node::StateFunction(StateFunction {
                 element,
                 is_served: heading.comment.has_mark(MarkKind::Served),
+                reader_names: readers_of(heading.comment, self.declared_actors),
                 code,
             }),
             ElementKind::Invariant => Node::Invariant(Invariant {

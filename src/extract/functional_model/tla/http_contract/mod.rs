@@ -1,5 +1,5 @@
-//! Works out the HTTP contract of the models: the routes that follow from what they serve (`@served`)
-//! and from the actions that a person or a service does (`@actor`). No route is written in a model.
+//! Works out the HTTP contract of the models: the routes that follow from what a person or a service
+//! reads (`@served`) and from the actions that one does (`@actor`). No route is written in a model.
 //!
 //! | In the model | Route |
 //! |---|---|

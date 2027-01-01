@@ -317,8 +317,8 @@
     describeTlaPlaces([element]);
   }
   /**
-   * Who does an action, and the routes an element is reached by. What is not served says nothing: most elements are
-   * not; and that only the program does an action is what its actors already say.
+   * Who does an action or reads what is served, and the routes an element is reached by. What is not served says
+   * nothing: most elements are not; and that only the program does an action is what its actors already say.
    */
   function describeWhoAndOverHttp(element) {
     var actors = actorsOf(contract.actors, element), rows = contract.rows.filter(function (candidate) { return candidate.route && candidate.element.id === element.id; });

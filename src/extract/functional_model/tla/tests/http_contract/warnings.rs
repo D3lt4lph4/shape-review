@@ -91,11 +91,11 @@ fn three_actions_on_one_variable_give_one_warning() {
 fn a_served_state_function_named_as_a_served_variable_gives_the_same_route() {
     let module: String = replaced(
         &reading_room_with(
-            &["\\* The visitors, with the librarian.\n\\* @served\nVisitorCount == visitorCount + 1"],
+            &["\\* The visitors, with the librarian.\n\\* @served librarian\nVisitorCount == visitorCount + 1"],
             &[],
         ),
         "    \\* How many visitors came.\n",
-        "    \\* How many visitors came.\n    \\* @served\n",
+        "    \\* How many visitors came.\n    \\* @served librarian\n",
     );
     assert_eq!(
         warnings_of(&module),
@@ -112,7 +112,7 @@ fn a_served_state_function_named_as_a_served_variable_gives_the_same_route() {
 #[test]
 fn a_served_state_function_named_as_a_collection_has_a_route_of_its_own() {
     let module: String = reading_room_with(
-        &["\\* The loans, all together.\n\\* @served\nBookLoans == bookLoans"],
+        &["\\* The loans, all together.\n\\* @served librarian\nBookLoans == bookLoans"],
         &[],
     );
     assert_eq!(warnings_of(&module), []);

@@ -4,7 +4,7 @@ use super::address::{address_of, reading_address_of_variable};
 use super::faults::{faults_of_model, marks_outside_models};
 use super::shared_routes::warnings_of_shared_routes;
 use crate::extract::functional_model::element_kind::{element_id, ElementKind};
-use crate::extract::functional_model::tla::actors::{actors_of, DeclaredActors};
+use crate::extract::functional_model::tla::actors::{actors_of, readers_of, DeclaredActors};
 use crate::extract::functional_model::tla::aggregates::{
     held_aggregates, HeldAggregates, NoAggregate,
 };
@@ -126,14 +126,15 @@ impl HttpContractDerivation<'_, '_> {
         aggregates_by_variable
     }
 
-    /// A served variable is read. One whose aggregates cannot be told is reported already.
+    /// A served variable is read. One whose aggregates cannot be told, or whose readers are wrong, is
+    /// reported already.
     fn add_variable(
         &self,
         http_contract: &mut HttpContract,
         id: StatementId,
         aggregates_by_variable: &BTreeMap<StatementId, HeldAggregates>,
     ) {
-        if !self.is_served(id) {
+        if !self.has_reader(id) {
             return;
         }
         if let Some(held_aggregates) = aggregates_by_variable.get(&id) {
@@ -147,13 +148,13 @@ impl HttpContractDerivation<'_, '_> {
 
     fn add_state_function(&self, http_contract: &mut HttpContract, id: StatementId) {
         let element_id: String = self.element_id(id, ElementKind::StateFunction);
-        if self.is_served(id) {
+        if self.has_reader(id) {
             http_contract.routes.push(HttpRoute {
                 method: HttpMethod::Get,
                 address: address_of(self.name(id)),
                 element_id,
             });
-        } else {
+        } else if !self.is_served(id) {
             http_contract
                 .elements_without_route
                 .push(ElementWithoutRoute {
@@ -263,6 +264,11 @@ impl HttpContractDerivation<'_, '_> {
             .heading(id)
             .comment
             .has_mark(MarkKind::Served)
+    }
+
+    /// Whether a declared person or service reads it: a route without one would lead nobody anywhere.
+    fn has_reader(&self, id: StatementId) -> bool {
+        !readers_of(self.module_set.heading(id).comment, self.declared_actors).is_empty()
     }
 
     /// The id of its node in the graph.

@@ -1,4 +1,4 @@
-# Graph file format (version 15)
+# Graph file format (version 16)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 15,
+  "version": 16,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -47,6 +47,8 @@ Version 13 adds `actors` on actions and `served` on variables and state function
 Version 14 adds `actors` on the graph: the actors, which the model now declares itself. The `actors` of an action are the names of declared actors, no longer `owner` and `program`. It also adds the kinds `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence` and `noActorsModule` of `modelFaults`.
 
 Version 15 adds `httpContract` on the graph: the routes that follow from the TLA+ model (see "The HTTP contract"). Nothing else changed.
+
+Version 16 adds `readers` on served variables and state functions: the names of the actors that read each, which `@served` now gives. It also adds the kinds `servedWithoutReader`, `programAsReader` and `readerNamedTwice` of `modelFaults`; `undeclaredActor` and `noActorsModule` now tell of readers too, and `actorWithoutAction` no longer tells of an actor that only reads. The routes did not change.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -232,10 +234,10 @@ A repository may state its functional model in TLA+, in the `.tla` files of `mod
 | kind | id | extra fields |
 |---|---|---|
 | `model` | `model:<name>` | `sentence` |
-| `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some, `served` when it is |
+| `variable` | `variable:<module>/<name>` | `code`, `heldParts` when it holds some, `served` and `readers` when it is served |
 | `part` | `part:<module>/<name>` | `code`, `fields` |
 | `action` | `action:<module>/<name>` | `code`, and when it has them `precondition`, `area`, `inSteps`, `oneStepReason`, `actors` |
-| `stateFunction` | `stateFunction:<module>/<name>` | `code`, `served` when it is |
+| `stateFunction` | `stateFunction:<module>/<name>` | `code`, `served` and `readers` when it is served |
 | `invariant` | `invariant:<module>/<name>` | `statedBy`, `code` when it has some |
 | `eventually` | `eventually:<module>/<name>` | `statedBy`, `code` when it has some, `keptByRuns`, `brokenByRuns` |
 | `assumption` | `assumption:<module>/<name>`, or its sentence when it has no name | `name`, `code` and `testedBy` when it has them |
@@ -252,7 +254,8 @@ All but `model` also have `models`, the ids of the models the element belongs to
 Two marks say how the program around the model reaches it. A model written in `model.toml` has neither.
 
 - `actors`, on an action, are who does it: the names of declared actors, one `@actor <name>` line for each, in the order they are declared. Absent when the model does not say, and a name that is not declared is left out and reported;
-- `served`, on a variable or a state function, is `true` when a page may read it (`@served`, with nothing after it), and absent otherwise.
+- `served`, on a variable or a state function, is `true` when a person or a service may read it (`@served <name> [<name> ...]`), and absent otherwise;
+- `readers`, on what is served, are who reads it: the names of declared actors of the kind `person` or `service`, those after `@served` with spaces between them, in the order they are declared. Two `@served` lines on one element give the readers of both. A name that is not declared, or that is the program's, is left out and reported; `readers` is absent when no other is left.
 
 The actors are declared in one module, `model/tla/actors/Actors.tla`, for all the models of the repository. A comment line of it declares each: the mark that says its kind, its name (one word of letters, digits and `_`) and a sentence saying what it is, which may go on over the next lines.
 
@@ -266,7 +269,7 @@ The actors are declared in one module, `model/tla/actors/Actors.tla`, for all th
 "actors": [ { "name": "librarian", "kind": "person", "sentence": "Lends books and sets the lending rule.", "place": { "file": "model/tla/actors/Actors.tla", "line": 4 } } ]
 ```
 
-`actors` stands on the graph, beside `nodes`, in the order of the declarations, and is absent when none is declared. `kind` is `person` (a human, through a page), `service` (another system, which calls the API) or `program` (the program the model describes). In a comparison of two commits the actors are those of the head; an action whose actors only changed their order is `unchanged`.
+`actors` stands on the graph, beside `nodes`, in the order of the declarations, and is absent when none is declared. `kind` is `person` (a human, through a page), `service` (another system, which calls the API) or `program` (the program the model describes). In a comparison of two commits the actors are those of the head; an element whose actors or readers only changed their order is `unchanged`.
 
 ```json
 "cover": "checked", "definition": "Sum(payments)", "place": { "file": "model/tla/computed/Amounts.tla", "line": 63 }, "section": { "folder": "computed", "file": "Amounts" }
@@ -376,11 +379,14 @@ What the reader cannot classify in the TLA+ files of the head, it reports and ne
 | `stepsWithoutAction` | a module of `actions_in_steps` that is not named `<Action>InSteps` after an action |
 | `stepsWithoutGuard` | a module of `actions_in_steps` with no definition marked `@guard` |
 | `actionWithoutActor` | an action without `@actor`, where actors are declared or another action of the model has one |
-| `undeclaredActor` | an `@actor` that names no declared actor |
-| `actorWithoutAction` | a declared actor that no action names |
+| `servedWithoutReader` | an `@served` with no name after it |
+| `programAsReader` | an `@served` that names an actor of the kind `program`, which reads its own state without a route |
+| `readerNamedTwice` | one `@served` line that names an actor several times: reported once for each such actor |
+| `undeclaredActor` | an `@actor` or an `@served` that names no declared actor |
+| `actorWithoutAction` | a declared actor that neither an `@actor` nor an `@served` names |
 | `actorDeclaredTwice` | a second declaration of an actor; the first one is kept |
 | `actorWithoutSentence` | an actor declared without a sentence |
-| `noActorsModule` | `@actor` on actions, and no `model/tla/actors/Actors.tla`: reported once, at the first |
+| `noActorsModule` | an `@actor`, or an `@served` with a name, and no `model/tla/actors/Actors.tla`: reported once, at the first of them |
 | `noModel` | a module that belongs to no model and defines something without `@checking`, or a `.cfg` that belongs to no module |
 | `invariantOverTwoParts` | an invariant that compares a field of one part to a field of another and states no reference by it |
 | `unreadText` | text at the top level of a module that is not read, such as an `INSTANCE` |
@@ -424,7 +430,7 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
   "warnings": [ { "kind": "sharedRoute", "text": "PUT /api/shed-rule: action ChangeLongestLoan and action CloseShed give the same route; the convention cannot tell them apart yet", "elements": [ "action:ToolShed/ChangeLongestLoan", "action:ToolShed/CloseShed" ] } ] }
 ```
 
-`httpContract` stands on the graph, beside `nodes`, and is absent without a TLA+ model. No route is written in a model: each follows from what the model serves (`@served`) and from who does its actions (`@actor`). An `element` is the id of a node, which has the name and the rest; the node does not repeat its routes. In a comparison of two commits the contract is that of the head, and its routes have no status.
+`httpContract` stands on the graph, beside `nodes`, and is absent without a TLA+ model. No route is written in a model: each follows from what the model serves (`@served`) and from who does its actions (`@actor`). An `element` is the id of a node, which has the name and the rest; the node does not repeat its routes. Who reaches a route is on that node: the `readers` of what is served, the `actors` of an action. Every route has at least one person or service among them. In a comparison of two commits the contract is that of the head, and its routes have no status.
 
 `routes` are in the order of their addresses, then of their methods. In an address, a name is in lower case with a hyphen between its words, and `{id}` stands for the id of one member of a collection:
 
@@ -445,7 +451,7 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
 | `markOutsideModels` | `@served` or `@actor` on something that is in no model |
 | `variableWithoutAggregate` | a variable that is neither one aggregate nor a collection of aggregates of one kind |
 | `actionNotOnOneVariable` | an action of a person or a service that changes no variable, or several |
-| `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence`, `noActorsModule` | the same fault of `modelFaults` |
+| `servedWithoutReader`, `programAsReader`, `readerNamedTwice`, `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence`, `noActorsModule` | the same fault of `modelFaults` |
 | `unknownMark`, `misplacedMark` | the same fault of `modelFaults`, when the mark is `@served`, `@actor`, `@person`, `@service` or `@program` |
 
 `warnings` do not prevent it. They are in the order of the routes, and `elements` are the ids of the elements each is about.

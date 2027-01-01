@@ -66,12 +66,6 @@ fn an_action_of_the_program_on_two_variables_is_no_fault() {
 
 #[test]
 fn an_action_without_actor_is_told_once() {
-    let http_contract: HttpContract = http_contract_with("\\* @actor gate\n", "\\* @actor clock\n");
-    assert_only_fault(
-        &http_contract,
-        HttpContractFaultKind::FaultOfModel(ModelFaultKind::ActorWithoutAction),
-        "actors/Actors.tla:5 the actor gate does no action",
-    );
     let module: String = replaced(
         &reading_room(),
         "\\* @actor clock\nForgetLateLoans",
@@ -85,8 +79,28 @@ fn an_action_without_actor_is_told_once() {
 }
 
 #[test]
+fn an_actor_that_does_nothing_and_reads_nothing_is_a_fault_of_the_contract() {
+    let module: String = replaced(&reading_room(), "@actor gate", "@actor clock");
+    assert_eq!(
+        http_contract_of(&module, &actors_of_reading_room()).faults,
+        []
+    );
+    assert_only_fault(
+        &http_contract_of(
+            &replaced(&module, "@served librarian gate", "@served librarian"),
+            &actors_of_reading_room(),
+        ),
+        HttpContractFaultKind::FaultOfModel(ModelFaultKind::ActorWithoutAction),
+        "actors/Actors.tla:5 the actor gate does no action and reads nothing",
+    );
+}
+
+#[test]
 fn a_model_that_says_nothing_of_actors_has_no_contract_though_it_has_no_fault() {
     let module: String = reading_room()
+        .replace("    \\* @served librarian gate\n", "")
+        .replace("    \\* @served librarian\n", "")
+        .replace("\\* @served librarian\n", "")
         .replace("\\* @actor librarian\n", "")
         .replace("\\* @actor clock\n", "")
         .replace("\\* @actor gate\n", "")
@@ -97,10 +111,10 @@ fn a_model_that_says_nothing_of_actors_has_no_contract_though_it_has_no_fault() 
     assert_eq!(
         written_faults(&http_contract),
         [
-            "ReadingRoom.tla:36 ChangeHours has no @actor saying who does it",
-            "ReadingRoom.tla:39 LendBook has no @actor saying who does it",
-            "ReadingRoom.tla:44 CountVisitor has no @actor saying who does it",
-            "ReadingRoom.tla:47 ForgetLateLoans has no @actor saying who does it",
+            "ReadingRoom.tla:33 ChangeHours has no @actor saying who does it",
+            "ReadingRoom.tla:36 LendBook has no @actor saying who does it",
+            "ReadingRoom.tla:41 CountVisitor has no @actor saying who does it",
+            "ReadingRoom.tla:44 ForgetLateLoans has no @actor saying who does it",
         ]
     );
 }
@@ -157,7 +171,7 @@ fn actors_without_the_module_that_declares_them_are_a_fault_of_the_contract() {
     assert_only_fault(
         &model.http_contract.expect("the room is a model"),
         HttpContractFaultKind::FaultOfModel(ModelFaultKind::NoActorsModule),
-        "ReadingRoom.tla:36 @actor names an actor, and there is no module model/tla/actors/Actors.tla to declare it",
+        "ReadingRoom.tla:9 @served names an actor, and there is no module model/tla/actors/Actors.tla to declare it",
     );
 }
 
@@ -179,11 +193,51 @@ fn a_misplaced_mark_of_the_contract_is_a_fault_of_the_contract() {
 }
 
 #[test]
-fn an_address_written_after_served_is_a_fault_of_the_contract() {
+fn what_nobody_may_read_is_a_fault_and_has_no_route() {
+    for (mark, kind, fault_text) in [
+        (
+            "@served",
+            ModelFaultKind::ServedWithoutReader,
+            "LateLoans has a @served that does not say who reads it: the declared actors are librarian, gate, clock",
+        ),
+        (
+            "@served clock",
+            ModelFaultKind::ProgramAsReader,
+            "@served names the program actor clock: the program reads its own state without a route",
+        ),
+        (
+            "@served /api/late",
+            ModelFaultKind::UndeclaredActor,
+            "@served /api/late names no declared actor: the declared actors are librarian, gate, clock",
+        ),
+    ] {
+        let http_contract: HttpContract = http_contract_with(
+            "\\* @served librarian\nLateLoans",
+            &format!("\\* {mark}\nLateLoans"),
+        );
+        assert_only_fault(
+            &http_contract,
+            HttpContractFaultKind::FaultOfModel(kind),
+            &format!("ReadingRoom.tla:24 {fault_text}"),
+        );
+        let id: &str = "stateFunction:ReadingRoom/LateLoans";
+        assert_eq!(routes_from(&http_contract, id), []);
+        assert!(http_contract
+            .elements_without_route
+            .iter()
+            .all(|without_route: &ElementWithoutRoute| without_route.element_id != id));
+    }
+}
+
+#[test]
+fn a_reader_named_twice_is_a_fault_of_the_contract() {
     assert_only_fault(
-        &http_contract_with("\\* @served\nLateLoans", "\\* @served /api/late\nLateLoans"),
-        HttpContractFaultKind::FaultOfModel(ModelFaultKind::UnknownMark),
-        "ReadingRoom.tla:24 @served is followed by \"/api/late\", and nothing may follow it",
+        &http_contract_with(
+            "\\* @served librarian\nLateLoans",
+            "\\* @served librarian librarian\nLateLoans",
+        ),
+        HttpContractFaultKind::FaultOfModel(ModelFaultKind::ReaderNamedTwice),
+        "ReadingRoom.tla:24 @served names the actor librarian 2 times",
     );
 }
 

@@ -87,9 +87,9 @@ test('an actor named after its kind is said once', () => {
   assert.deepEqual(overHttp(graph, 'action:ReadingRoom/ForgetLateLoans'), ['program']);
 });
 
-test('a served variable says its own route, not those of the actions at the same address', () => {
-  assert.deepEqual(overHttp(readingRoom, 'variable:ReadingRoom/openingHours'), ['GET/api/opening-hours']);
-  assert.deepEqual(overHttp(readingRoom, 'stateFunction:ReadingRoom/LateLoans'), ['GET/api/late-loans']);
+test('what is served says who reads it and its own route, not those of the actions at the same address', () => {
+  assert.deepEqual(overHttp(readingRoom, 'variable:ReadingRoom/openingHours'), ['librarian, person', 'gate, service', 'GET/api/opening-hours']);
+  assert.deepEqual(overHttp(readingRoom, 'stateFunction:ReadingRoom/LateLoans'), ['librarian, person', 'GET/api/late-loans']);
 });
 
 test('what is not served says nothing of HTTP', () => {
@@ -100,7 +100,7 @@ test('what is not served says nothing of HTTP', () => {
 test('a shared route has the text of its warning under it', () => {
   const [, line] = overHttp(toolShed, 'action:ToolShed/CloseShed');
   assert.match(line, /^PUT\/api\/shed-rulePUT \/api\/shed-rule: action ChangeLongestLoan and action CloseShed give the same route/);
-  assert.equal(overHttp(toolShed, 'variable:ToolShed/shedRule').join(), 'GET/api/shed-rule');
+  assert.equal(overHttp(toolShed, 'variable:ToolShed/shedRule').join(), 'keeper, person,GET/api/shed-rule');
 });
 
 test('the sheets of a graph without a contract are unchanged', () => {

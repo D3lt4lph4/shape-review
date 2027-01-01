@@ -6,12 +6,12 @@ VARIABLES
     \* The lending rule in force. It holds for every loan, those that began under another rule included.
     \* @code backend/crates/infrastructure/postgres/migrations/0001_lending_rule.sql::lending_rule
     \* @code backend/crates/application/src/use_cases/queries/lending_rule.rs::lending_rule
-    \* @served
+    \* @served owner
     lendingRule,
     \* The loans that last: a loan that ended is not kept.
     \* @code backend/crates/infrastructure/postgres/migrations/0002_loan.sql::loan
     \* @code backend/crates/application/src/use_cases/queries/loan.rs::loan
-    \* @served
+    \* @served owner
     loans
 
 vars == <<lendingRule, loans>>

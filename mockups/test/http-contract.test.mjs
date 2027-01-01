@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { httpContractRows } from '../http-contract-rows.js';
+import { ActorKind, httpContractRows } from '../http-contract-rows.js';
 import { contractColumns, placeHttpContract } from '../http-contract-layout.js';
 import { startReviewPage } from './review-page.mjs';
 
@@ -17,16 +17,31 @@ const written = (row) => [row.route ? row.route.method + ' ' + row.route.address
 
 // ---- the rows ----
 
-test('a row for each route with its element and who does it, then what only the program does', () => {
+test('a row for each route with its element and who does or reads it, then what only the program does', () => {
   assert.deepEqual(httpContractRows(readingRoom).rows.map(written), [
     'POST /api/book-loans | LendBook | librarian',
-    'GET /api/book-loans/{id} | bookLoans | ',
-    'GET /api/late-loans | LateLoans | ',
-    'GET /api/opening-hours | openingHours | ',
+    'GET /api/book-loans/{id} | bookLoans | librarian',
+    'GET /api/late-loans | LateLoans | librarian',
+    'GET /api/opening-hours | openingHours | librarian, gate',
     'PUT /api/opening-hours | ChangeHours | librarian',
     'PUT /api/visitor-count | CountVisitor | gate',
     'no route | ForgetLateLoans | clock',
   ]);
+});
+
+test('every route is reached by a person or a service, and has a line from each', () => {
+  GRAPHS.forEach((graph) => {
+    const { contract, placed } = draw(graph, COMPUTER_WIDTH), kindOf = (actorId) => contract.actors.find((actor) => actor.id === actorId).kind;
+    contract.rows.filter((row) => row.route).forEach((row) => {
+      assert.ok(row.actorIds.length > 0, row.id);
+      const routeBox = placed.routeBoxes.get(row.id);
+      row.actorIds.forEach((actorId) => {
+        assert.notEqual(kindOf(actorId), ActorKind.Program);
+        const { stretches } = placed.actorLines.find((line) => line.actorId === actorId);
+        assert.ok(stretches.some(([, [x, y]]) => x === routeBox.x && y > routeBox.y && y < routeBox.y + routeBox.height), row.id + ' ' + actorId);
+      });
+    });
+  });
 });
 
 test('what a person and the program do has no line from the program, and says so', () => {
