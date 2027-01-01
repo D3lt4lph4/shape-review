@@ -14,6 +14,11 @@ pub enum HttpContractFaultKind {
     VariableWithoutAggregate,
     /// An action of a person or a service that changes no variable, or several.
     ActionNotOnOneVariable,
+    /// A served state function that gives one record per member of a collection that is not served.
+    JoinsUnservedCollection,
+    /// A served state function that gives one record per member of a collection, and that somebody
+    /// reads who does not read the collection.
+    JoinedForOtherReaders,
     /// A fault of the model itself, in who does its actions or in what it serves. The graph writes the
     /// kind that it has there.
     #[serde(untagged)]
@@ -28,7 +33,7 @@ mod tests {
 
     #[test]
     fn every_kind_is_written_as_one_word_and_read_back() {
-        let kinds_as_written: [(HttpContractFaultKind, &str); 3] = [
+        let kinds_as_written: [(HttpContractFaultKind, &str); 5] = [
             (
                 HttpContractFaultKind::ActionWithoutActor,
                 "actionWithoutActor",
@@ -36,6 +41,14 @@ mod tests {
             (
                 HttpContractFaultKind::ActionNotOnOneVariable,
                 "actionNotOnOneVariable",
+            ),
+            (
+                HttpContractFaultKind::JoinsUnservedCollection,
+                "joinsUnservedCollection",
+            ),
+            (
+                HttpContractFaultKind::JoinedForOtherReaders,
+                "joinedForOtherReaders",
             ),
             (
                 HttpContractFaultKind::FaultOfModel(ModelFaultKind::UndeclaredActor),

@@ -91,10 +91,10 @@ impl<'e, 's, 'a> ValueReader<'e, 's, 'a> {
             Expression::Operation { operator, operands } => {
                 self.read_operation(operator, operands, scope)
             }
-            Expression::Selection { bound, condition } => {
-                self.read_selection(bound, condition, scope)
-            }
-            Expression::ValuePerMember { bounds, value } => {
+            Expression::Selection {
+                bound, condition, ..
+            } => self.read_selection(bound, condition, scope),
+            Expression::ValuePerMember { bounds, value, .. } => {
                 let inside: Scope = self.with_bounds(bounds, scope);
                 self.read(value, &inside)
             }

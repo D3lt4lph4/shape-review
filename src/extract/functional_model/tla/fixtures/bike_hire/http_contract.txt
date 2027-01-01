@@ -1,0 +1,15 @@
+GET    /api/hire-price                      variable hirePrice
+PUT    /api/hire-price                      action ChangeHirePrice
+GET    /api/hire-price?only=price-to-pay    computed PriceToPay
+GET    /api/hires                           variable hires, joined by computed HireCosts
+POST   /api/hires                           action HireBike
+GET    /api/hires?only=latest-running-hire  computed LatestRunningHire
+GET    /api/hires?only=running-hires        computed RunningHires
+GET    /api/hires-lasting                   computed HiresLasting
+DELETE /api/hires/{id}                      action CancelHire
+GET    /api/hires/{id}                      variable hires, joined by computed HireCosts
+PATCH  /api/hires/{id}                      action ExtendHire
+PATCH  /api/hires/{id}                      action EndHire
+
+no route
+  action ForgetEndedHires: of the program only

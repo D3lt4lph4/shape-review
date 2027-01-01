@@ -1,10 +1,11 @@
-//! The address that the name of an element gives: `syncRuns` is at `/api/sync-runs`.
-
-use crate::extract::functional_model::tla::aggregates::HeldAggregates;
+//! The address and the query that the name of an element gives: `syncRuns` is at `/api/sync-runs`, and
+//! its selection `LatestSyncRun` at the query `only=latest-sync-run` of that address.
 
 const ADDRESS_START: &str = "/api/";
 /// What stands for the id of one member of a collection.
 const MEMBER_ID: &str = "/{id}";
+/// What the query that asks for a selection starts with.
+const ONLY: &str = "only=";
 
 pub fn address_of(element_name: &str) -> String {
     format!(
@@ -13,13 +14,14 @@ pub fn address_of(element_name: &str) -> String {
     )
 }
 
-/// Where a variable is read: a collection is read one member at a time.
-pub fn reading_address_of_variable(variable_name: &str, held_aggregates: HeldAggregates) -> String {
-    let address: String = address_of(variable_name);
-    match held_aggregates {
-        HeldAggregates::One => address,
-        HeldAggregates::Collection => format!("{address}{MEMBER_ID}"),
-    }
+/// Where one member of a collection is.
+pub fn address_of_member(collection_name: &str) -> String {
+    format!("{}{MEMBER_ID}", address_of(collection_name))
+}
+
+/// What asks the address of a variable for this selection of it.
+pub fn query_of_selection(selection_name: &str) -> String {
+    format!("{ONLY}{}", in_lower_case_with_hyphens(selection_name))
 }
 
 fn in_lower_case_with_hyphens(name: &str) -> String {
@@ -51,7 +53,7 @@ fn starts_word(signs: &[char], index: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::address_of;
+    use super::{address_of, address_of_member, query_of_selection};
 
     #[test]
     fn each_word_of_a_name_is_told_by_a_hyphen() {
@@ -59,6 +61,12 @@ mod tests {
         assert_eq!(address_of("syncRuns"), "/api/sync-runs");
         assert_eq!(address_of("LoanDueDays"), "/api/loan-due-days");
         assert_eq!(address_of("top10Books"), "/api/top10-books");
+    }
+
+    #[test]
+    fn a_member_is_told_by_its_id_and_a_selection_by_a_query() {
+        assert_eq!(address_of_member("syncRuns"), "/api/sync-runs/{id}");
+        assert_eq!(query_of_selection("LatestSyncRun"), "only=latest-sync-run");
     }
 
     #[test]

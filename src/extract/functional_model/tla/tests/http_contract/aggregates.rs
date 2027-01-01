@@ -1,5 +1,5 @@
 //! Whether a variable is one aggregate or a collection, read from its shape in `TypeOk`: a collection
-//! is read at an address that ends with the id of a member.
+//! is read as a list, and at an address that ends with the id of a member.
 
 use super::{
     actors_of_reading_room, http_contract_of, http_contract_with, reading_room, routes_from,
@@ -16,21 +16,23 @@ fn http_contract_with_shape(conjunct: &str) -> HttpContract {
     http_contract_with(SHAPE_OF_BOOK_LOANS, &format!("{conjunct}\n"))
 }
 
-/// The address `bookLoans` is read at, and the method of the action that changes it.
-fn address_and_method(conjunct: &str) -> (String, HttpMethod) {
+/// The addresses `bookLoans` is read at, and the method of the action that adds to it.
+fn addresses_and_method(conjunct: &str) -> (Vec<String>, HttpMethod) {
     let http_contract: HttpContract = http_contract_with_shape(conjunct);
     assert_eq!(http_contract.faults, [], "{conjunct}");
-    let [(HttpMethod::Get, address)] =
-        routes_from(&http_contract, "variable:ReadingRoom/bookLoans")[..]
-    else {
-        panic!("one route reads bookLoans");
-    };
+    let addresses: Vec<String> = routes_from(&http_contract, "variable:ReadingRoom/bookLoans")
+        .into_iter()
+        .map(|(method, address): (HttpMethod, &str)| {
+            assert_eq!(method, HttpMethod::Get);
+            address.to_string()
+        })
+        .collect();
     let [(method, "/api/book-loans")] =
         routes_from(&http_contract, "action:ReadingRoom/LendBook")[..]
     else {
         panic!("one route changes bookLoans");
     };
-    (address.to_string(), method)
+    (addresses, method)
 }
 
 #[test]
@@ -47,8 +49,14 @@ fn a_set_a_sequence_and_a_function_are_collections() {
         "bookLoans \\in [Nat -> SUBSET Nat]",
     ] {
         assert_eq!(
-            address_and_method(conjunct),
-            ("/api/book-loans/{id}".to_string(), HttpMethod::Post),
+            addresses_and_method(conjunct),
+            (
+                vec![
+                    "/api/book-loans".to_string(),
+                    "/api/book-loans/{id}".to_string()
+                ],
+                HttpMethod::Post
+            ),
             "{conjunct}"
         );
     }
@@ -66,8 +74,8 @@ fn a_part_and_a_plain_value_are_one_aggregate() {
         "bookLoans \\in [lent : SUBSET BookLoan, givenBack : Seq(BookLoan), limit : Nat]",
     ] {
         assert_eq!(
-            address_and_method(conjunct),
-            ("/api/book-loans".to_string(), HttpMethod::Put),
+            addresses_and_method(conjunct),
+            (vec!["/api/book-loans".to_string()], HttpMethod::Put),
             "{conjunct}"
         );
     }
@@ -85,7 +93,10 @@ fn a_name_is_followed_to_its_definition() {
     assert_eq!(http_contract.faults, []);
     assert_eq!(
         routes_from(&http_contract, "variable:ReadingRoom/bookLoans"),
-        [(HttpMethod::Get, "/api/book-loans/{id}")]
+        [
+            (HttpMethod::Get, "/api/book-loans"),
+            (HttpMethod::Get, "/api/book-loans/{id}")
+        ]
     );
 }
 

@@ -14,20 +14,19 @@
   .hc-method { flex: none; min-width: 38px; padding: 0 5px; border: 1px solid var(--pale); border-radius: 4px; text-align: center; font: 600 10px/16px var(--mono); letter-spacing: .04em; color: var(--pale); }
   /* What changes something is filled, what only reads is not. */
   .hc-method.hc-changes { background: var(--pale); color: var(--ground); }
-  .mv .hc-route.hc-shared { border-color: var(--removed); }
-  .hc-shared-mark { flex: none; margin-left: auto; font-size: 11px; color: var(--removed); }
-  .hc-narrow .hc-route { flex-wrap: wrap; gap: 2px 7px; padding: 5px 7px; font-size: 12px; } .hc-narrow .hc-address { order: 1; flex-basis: 100%; }
+  .hc-narrow .hc-route { flex-wrap: wrap; align-content: center; gap: 2px 7px; padding: 5px 7px; font-size: 12px; } .hc-narrow .hc-address { order: 1; flex-basis: 100%; }
   .hc-narrow .hc-box .vp-heading { padding: 4px 7px; } .hc-narrow .hc-actor .vp-heading { padding: 4px 5px; } .hc-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .hc-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .hc-line.hc-program { stroke-dasharray: 6 4; } .hc-line.selected { stroke: var(--text); stroke-width: 2.4; }
   .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
   .hc-faults p { margin: 0; font-weight: 600; color: var(--removed); } .hc-faults ul { margin: 0; padding: 0; list-style: none; } .hc-faults li { padding-top: 6px; overflow-wrap: anywhere; } .hc-faults small { font: 11.5px var(--mono); color: var(--muted); }
 </style>
 <script>
-// The HTTP contract of the model in one drawing: who acts, the routes, and the element each route comes from. What is
+// The HTTP contract of the model in one drawing: who acts, the routes, and the elements behind each route. What is
 // drawn is worked out by http-contract-rows.js, where it stands by http-contract-layout.js for the width there is. A
 // line of the program is dashed: it does the action itself, without a route. Where a person or a service calls the
-// route of an action that the program does too, the box of the action says so in place of that line. A tap on a box
-// selects what it is about.
+// route of an action that the program does too, the box of the action says so in place of that line. Where the actors
+// of a route do not all do an element behind it, the box of the element names those who do. A tap on a box selects
+// what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
@@ -51,16 +50,16 @@
       addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', actor.kind); box.title = actor.sentence;
       actorBoxes.set(actor.id, box);
     }
-    function drawRoute(row) {
-      var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = row.id; box.onclick = function () { actions.select(row.id); };
-      addHttpRoute(box, row.route);
-      if (row.sharedRouteText) { box.classList.add('hc-shared'); box.title = row.sharedRouteText; addElement(box, 'span', 'hc-shared-mark', 'shared'); }
-      routeBoxes.set(row.id, box);
+    function drawRoute(route) {
+      var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = route.id; box.onclick = function () { actions.select(route.id); };
+      addHttpRoute(box, route);
+      routeBoxes.set(route.id, box);
     }
     function drawElement(row) {
       var box = addPartBox(drawing, Object.assign({}, row.element, { cover: null }), 'hc-box' + (row.element.kind === ContractElementKind.Variable ? ' vp-variable' : ''), actions.select);
       var heading = box.querySelector('.vp-heading');
       addElement(heading, 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      if (row.actorNamesOnBox.length) addElement(heading, 'span', 'hc-kind hc-done-by', 'by ' + row.actorNamesOnBox.join(', '));
       if (row.isAlsoDoneByProgram) addElement(heading, 'span', 'hc-kind hc-also-program', 'also ' + ActorKind.Program);
       elementBoxes.set(row.id, box);
     }
@@ -70,9 +69,12 @@
       var columns = contractColumns(drawnWidth, contract.actors.length);
       drawing.classList.toggle('hc-narrow', columns.isNarrow);
       setWidths(actorBoxes, columns.actors.width); setWidths(routeBoxes, columns.routes.width); setWidths(elementBoxes, columns.elements.width);
+      // A route is measured at its own height, not at the one an earlier placing gave it.
+      routeBoxes.forEach(function (box) { box.style.height = ''; });
       var placed = placeHttpContract(contract, columns, { actors: heightsOf(actorBoxes), routes: heightsOf(routeBoxes), elements: heightsOf(elementBoxes) });
       drawing.style.height = placed.height + 'px';
       setPlaces(actorBoxes, placed.actorBoxes); setPlaces(routeBoxes, placed.routeBoxes); setPlaces(elementBoxes, placed.elementBoxes);
+      placed.routeBoxes.forEach(function (place, routeId) { routeBoxes.get(routeId).style.height = place.height + 'px'; });
       drawBlocks(placed.resourceBlocks); drawLines(placed);
     }
     function drawBlocks(resourceBlocks) {
@@ -93,7 +95,8 @@
     }
 
     contract.actors.forEach(drawActor);
-    contract.rows.forEach(function (row) { if (row.route) drawRoute(row); drawElement(row); });
+    // Each route before its elements, as a keyboard goes through them.
+    contract.rows.forEach(function (row) { if (row.route && !routeBoxes.has(row.route.id)) drawRoute(row.route); drawElement(row); });
     var selectedId = null;
     function markLines() { linesOfActors.forEach(function (line, actorId) { line.classList.toggle('selected', actorId === selectedId); }); }
     return {

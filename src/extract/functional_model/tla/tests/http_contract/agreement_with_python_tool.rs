@@ -1,7 +1,8 @@
 //! The contract is the one that `tools/model-file/http_contract.py` of the project code-maintainability
-//! prints. `fixtures/lending_library/` is the model of the starter of that project, and its
-//! `http_contract.txt` what the tool printed for it. `fixtures/tool_shed/` has the warnings; its
-//! `http_contract.txt` is written by hand, in the form both must have.
+//! prints: the `http_contract.txt` of each fixture is what the tool printed for it.
+//! `fixtures/lending_library/` is the model of the starter of that project, `fixtures/tool_shed/` has
+//! the warnings, `fixtures/repair_desk/` the actions that share one `PATCH`, and `fixtures/bike_hire/`
+//! every kind of route.
 
 use crate::extract::functional_model::tla::tests::{model_of, node};
 use crate::extract::functional_model::FunctionalModel;
@@ -93,6 +94,30 @@ const TOOL_SHED_FILES: [(&str, &str); 2] = [
 ];
 const CONTRACT_OF_TOOL_SHED: &str = include_str!("../../fixtures/tool_shed/http_contract.txt");
 
+const REPAIR_DESK_FILES: [(&str, &str); 2] = [
+    (
+        "RepairDesk.tla",
+        include_str!("../../fixtures/repair_desk/RepairDesk.tla"),
+    ),
+    (
+        "actors/Actors.tla",
+        include_str!("../../fixtures/repair_desk/actors/Actors.tla"),
+    ),
+];
+const CONTRACT_OF_REPAIR_DESK: &str = include_str!("../../fixtures/repair_desk/http_contract.txt");
+
+const BIKE_HIRE_FILES: [(&str, &str); 2] = [
+    (
+        "BikeHire.tla",
+        include_str!("../../fixtures/bike_hire/BikeHire.tla"),
+    ),
+    (
+        "actors/Actors.tla",
+        include_str!("../../fixtures/bike_hire/actors/Actors.tla"),
+    ),
+];
+const CONTRACT_OF_BIKE_HIRE: &str = include_str!("../../fixtures/bike_hire/http_contract.txt");
+
 /// The kind and the name of an element, which its node has.
 fn printed_element(model: &FunctionalModel, element_id: &str) -> String {
     match node(model, element_id) {
@@ -110,14 +135,41 @@ fn printed_reason(reason: ReasonWithoutRoute) -> &'static str {
     }
 }
 
+/// The element of a route, with those that join it.
+fn printed_elements(model: &FunctionalModel, route: &HttpRoute) -> String {
+    let element: String = printed_element(model, &route.element_id);
+    if route.joined_element_ids.is_empty() {
+        return element;
+    }
+    let joined_elements: Vec<String> = route
+        .joined_element_ids
+        .iter()
+        .map(|element_id: &String| printed_element(model, element_id))
+        .collect();
+    format!("{element}, joined by {}", joined_elements.join(", "))
+}
+
+fn printed_address(route: &HttpRoute) -> String {
+    match &route.query {
+        Some(query) => format!("{}?{query}", route.address),
+        None => route.address.clone(),
+    }
+}
+
 /// The contract of a model without fault, in the form in which the Python tool prints it.
 fn printed_contract(model: &FunctionalModel) -> String {
     let http_contract: &HttpContract = model.http_contract.as_ref().expect("there is a model");
     assert_eq!(http_contract.faults, []);
+    let method_width: usize = http_contract
+        .routes
+        .iter()
+        .map(|route: &HttpRoute| route.method.written().len())
+        .max()
+        .unwrap_or_default();
     let address_width: usize = http_contract
         .routes
         .iter()
-        .map(|route: &HttpRoute| route.address.chars().count())
+        .map(|route: &HttpRoute| printed_address(route).chars().count())
         .max()
         .unwrap_or_default();
     let mut lines: Vec<String> = http_contract
@@ -125,10 +177,10 @@ fn printed_contract(model: &FunctionalModel) -> String {
         .iter()
         .map(|route: &HttpRoute| {
             format!(
-                "{:<4} {:<address_width$}  {}",
+                "{:<method_width$} {:<address_width$}  {}",
                 route.method.written(),
-                route.address,
-                printed_element(model, &route.element_id)
+                printed_address(route),
+                printed_elements(model, route)
             )
         })
         .collect();
@@ -172,5 +224,25 @@ fn the_warnings_are_printed_after_the_elements_without_route() {
     assert_eq!(
         printed_contract(&model),
         CONTRACT_OF_TOOL_SHED.replace("\r\n", "\n")
+    );
+}
+
+#[test]
+fn actions_that_share_one_patch_are_printed_without_a_warning() {
+    let model: FunctionalModel = model_of(&REPAIR_DESK_FILES, &[]);
+    assert_eq!(model.faults, []);
+    assert_eq!(
+        printed_contract(&model),
+        CONTRACT_OF_REPAIR_DESK.replace("\r\n", "\n")
+    );
+}
+
+#[test]
+fn queries_and_joined_elements_are_printed_with_their_routes() {
+    let model: FunctionalModel = model_of(&BIKE_HIRE_FILES, &[]);
+    assert_eq!(model.faults, []);
+    assert_eq!(
+        printed_contract(&model),
+        CONTRACT_OF_BIKE_HIRE.replace("\r\n", "\n")
     );
 }

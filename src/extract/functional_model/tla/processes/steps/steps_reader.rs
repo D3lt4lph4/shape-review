@@ -71,7 +71,9 @@ impl<'e, 's, 'a> StepsReader<'e, 's, 'a> {
                     self.add_steps(operand, &inside, action_steps);
                 }
             }
-            Expression::Condition { bounds, condition } => {
+            Expression::Condition {
+                bounds, condition, ..
+            } => {
                 let inside: Scope = self.value_reader.with_bounds(bounds, scope);
                 self.add_steps(condition, &inside, action_steps);
             }

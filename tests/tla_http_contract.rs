@@ -16,8 +16,14 @@ const TOOL_SHED_MODULE: &str =
 const ACTORS_OF_TOOL_SHED: &str =
     include_str!("../src/extract/functional_model/tla/fixtures/tool_shed/actors/Actors.tla");
 
+const BIKE_HIRE_MODULE: &str =
+    include_str!("../src/extract/functional_model/tla/fixtures/bike_hire/BikeHire.tla");
+const ACTORS_OF_BIKE_HIRE: &str =
+    include_str!("../src/extract/functional_model/tla/fixtures/bike_hire/actors/Actors.tla");
+
 const READING_ROOM_PATH: &str = "model/tla/ReadingRoom.tla";
 const TOOL_SHED_PATH: &str = "model/tla/ToolShed.tla";
+const BIKE_HIRE_PATH: &str = "model/tla/BikeHire.tla";
 const ACTORS_PATH: &str = "model/tla/actors/Actors.tla";
 
 /// A repository whose one commit holds these files.
@@ -52,9 +58,10 @@ fn the_graph_has_the_routes_and_the_elements_without_route() {
         graph["httpContract"],
         json!({
             "routes": [
+                { "method": "GET", "address": "/api/book-loans", "element": "variable:ReadingRoom/bookLoans" },
                 { "method": "POST", "address": "/api/book-loans", "element": "action:ReadingRoom/LendBook" },
+                { "method": "GET", "address": "/api/book-loans", "query": "only=late-loans", "element": "stateFunction:ReadingRoom/LateLoans" },
                 { "method": "GET", "address": "/api/book-loans/{id}", "element": "variable:ReadingRoom/bookLoans" },
-                { "method": "GET", "address": "/api/late-loans", "element": "stateFunction:ReadingRoom/LateLoans" },
                 { "method": "GET", "address": "/api/opening-hours", "element": "variable:ReadingRoom/openingHours" },
                 { "method": "PUT", "address": "/api/opening-hours", "element": "action:ReadingRoom/ChangeHours" },
                 { "method": "PUT", "address": "/api/visitor-count", "element": "action:ReadingRoom/CountVisitor" }
@@ -64,6 +71,44 @@ fn the_graph_has_the_routes_and_the_elements_without_route() {
                 { "element": "action:ReadingRoom/ForgetLateLoans", "reason": "doneByProgramOnly" }
             ]
         })
+    );
+}
+
+#[test]
+fn the_graph_has_the_changes_of_one_member_and_what_joins_a_collection() {
+    let folder: TempDir = TempDir::new("tla-http-contract-members");
+    let repo: PathBuf = repository_with(
+        &folder,
+        &[
+            (BIKE_HIRE_PATH, BIKE_HIRE_MODULE),
+            (ACTORS_PATH, ACTORS_OF_BIKE_HIRE),
+        ],
+    );
+    let graph: Value = snapshot(&folder, &repo);
+    let http_contract: &Value = &graph["httpContract"];
+    assert!(http_contract.get("faults").is_none());
+    assert!(http_contract.get("warnings").is_none());
+    let joined: Value = json!(["stateFunction:BikeHire/HireCosts"]);
+    assert_eq!(
+        http_contract["routes"],
+        json!([
+            { "method": "GET", "address": "/api/hire-price", "element": "variable:BikeHire/hirePrice" },
+            { "method": "PUT", "address": "/api/hire-price", "element": "action:BikeHire/ChangeHirePrice" },
+            { "method": "GET", "address": "/api/hire-price", "query": "only=price-to-pay", "element": "stateFunction:BikeHire/PriceToPay" },
+            { "method": "GET", "address": "/api/hires", "element": "variable:BikeHire/hires", "joinedElements": joined },
+            { "method": "POST", "address": "/api/hires", "element": "action:BikeHire/HireBike" },
+            { "method": "GET", "address": "/api/hires", "query": "only=latest-running-hire", "element": "stateFunction:BikeHire/LatestRunningHire" },
+            { "method": "GET", "address": "/api/hires", "query": "only=running-hires", "element": "stateFunction:BikeHire/RunningHires" },
+            { "method": "GET", "address": "/api/hires-lasting", "element": "stateFunction:BikeHire/HiresLasting" },
+            { "method": "DELETE", "address": "/api/hires/{id}", "element": "action:BikeHire/CancelHire" },
+            { "method": "GET", "address": "/api/hires/{id}", "element": "variable:BikeHire/hires", "joinedElements": joined },
+            { "method": "PATCH", "address": "/api/hires/{id}", "element": "action:BikeHire/ExtendHire" },
+            { "method": "PATCH", "address": "/api/hires/{id}", "element": "action:BikeHire/EndHire" }
+        ])
+    );
+    assert_eq!(
+        http_contract["elementsWithoutRoute"],
+        json!([ { "element": "action:BikeHire/ForgetEndedHires", "reason": "doneByProgramOnly" } ])
     );
 }
 
@@ -92,8 +137,8 @@ fn the_graph_has_the_warnings_with_the_elements_they_are_about() {
     let graph: Value = snapshot(&folder, &repo);
     let http_contract: &Value = &graph["httpContract"];
     assert!(http_contract.get("faults").is_none());
-    assert_eq!(http_contract["routes"].as_array().map(Vec::len), Some(9));
-    assert_eq!(http_contract["warnings"].as_array().map(Vec::len), Some(3));
+    assert_eq!(http_contract["routes"].as_array().map(Vec::len), Some(10));
+    assert_eq!(http_contract["warnings"].as_array().map(Vec::len), Some(2));
     assert_eq!(
         http_contract["warnings"][0],
         json!({
@@ -136,7 +181,7 @@ fn a_comparison_has_the_contract_of_the_head_with_its_faults() {
             }
         ])
     );
-    assert_eq!(http_contract["routes"].as_array().map(Vec::len), Some(4));
+    assert_eq!(http_contract["routes"].as_array().map(Vec::len), Some(5));
 }
 
 #[test]

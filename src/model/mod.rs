@@ -29,7 +29,7 @@ pub use self::process::{Process, ProcessStep, ProcessStepKind};
 use serde::{Deserialize, Serialize};
 
 /// Version of the graph file format that this program writes.
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: u32 = 18;
 
 /// How a node or a link differs between the base commit and the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -1,8 +1,8 @@
-GET  /api/lending-rule   variable lendingRule
-PUT  /api/lending-rule   action ChangeLendingRule
-GET  /api/loan-due-days  computed LoanDueDays
-POST /api/loans          action LendBook
-GET  /api/loans/{id}     variable loans
+GET  /api/lending-rule  variable lendingRule
+PUT  /api/lending-rule  action ChangeLendingRule
+GET  /api/loans         variable loans, joined by computed LoanDueDays
+POST /api/loans         action LendBook
+GET  /api/loans/{id}    variable loans, joined by computed LoanDueDays
 
 no route
   action EndOldLoans: of the program only

@@ -246,9 +246,9 @@
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
     if (viewLeft) addElement(sheet, 'button', 'mv-back', 'back').onclick = function () { goBackTo(viewLeft); };
-    var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), row = contract && contract.rows.find(function (candidate) { return candidate.id === selectedId; });
+    var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), route = contract && contract.routes.find(function (candidate) { return candidate.id === selectedId; });
     var ruleCover = modelRules && modelRules.rows.flatMap(function (ruleRow) { return ruleRow.ruleCovers; }).find(function (candidate) { return candidate.id === selectedId; });
-    if (actor) describeActor(actor); else if (row) describeRoute(row); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
+    if (actor) describeActor(actor); else if (route) describeRoute(route); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
     // The whole state moves its drawing instead.
     if (modelMode !== ModelMode.Full) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
@@ -258,10 +258,10 @@
     addElementList('Does', graph.nodes.filter(function (node) { return node.kind === NodeKind.Action && (node.actors || []).indexOf(actor.name) >= 0; }));
     describeTlaPlaces([actor]);
   }
-  function describeRoute(row) {
-    addTitle(row.route.method + ' ' + row.route.address, 'route', '');
-    if (row.sharedRouteText) addElement(sheet, 'p', 'mv-missing', row.sharedRouteText);
-    addElementList('Comes from', [row.element]);
+  function describeRoute(route) {
+    addTitle(route.method + ' ' + route.address, 'route', '');
+    if (route.sharedRouteText) addElement(sheet, 'p', 'mv-missing', route.sharedRouteText);
+    addElementList('Comes from', contract.rows.filter(function (row) { return row.route === route; }).map(function (row) { return row.element; }));
   }
   /** What covers a rule, by its full path, which is also its place; a check of every state has only the place of the rule. */
   function describeRuleCover(ruleCover) {
@@ -335,8 +335,8 @@
     });
     rows.forEach(function (row) {
       var line = addElement(list, 'li'), button = addElement(line, 'button', 'mv-route');
-      addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.id); };
-      if (row.sharedRouteText) addElement(line, 'div', 'mv-missing', row.sharedRouteText);
+      addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.route.id); };
+      if (row.route.sharedRouteText) addElement(line, 'div', 'mv-missing', row.route.sharedRouteText);
     });
   }
   /** The actions that change a variable, and what must happen to it sooner or later; each opens in this sheet. */

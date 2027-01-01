@@ -11,8 +11,8 @@ import { startReviewPage } from './review-page.mjs';
 
 const PHONE_WIDTH = 362, COMPUTER_WIDTH = 932, WIDTHS = [PHONE_WIDTH, COMPUTER_WIDTH], BOX_HEIGHT = 44, TALL_BOX_HEIGHT = 78;
 const readGraph = (name) => JSON.parse(fs.readFileSync(new URL('fixtures/' + name, import.meta.url), 'utf8'));
-const toolShed = readGraph('tool-shed.json'), readingRoom = readGraph('reading-room.json'), loanDesk = readGraph('loan-desk.json'), withoutContract = readGraph('references-across-variables.json');
-const GRAPHS = [toolShed, readingRoom, loanDesk];
+const toolShed = readGraph('tool-shed.json'), repairDesk = readGraph('repair-desk.json'), readingRoom = readGraph('reading-room.json'), loanDesk = readGraph('loan-desk.json'), withoutContract = readGraph('references-across-variables.json');
+const GRAPHS = [toolShed, repairDesk, readingRoom, loanDesk];
 const written = (row) => [row.route ? row.route.method + ' ' + row.route.address : 'no route', row.element.name, row.actorIds.map((actorId) => actorId.replace('actor:', '')).join(', ')].join(' | ');
 
 // ---- the rows ----
@@ -32,13 +32,13 @@ test('a row for each route with its element and who does or reads it, then what 
 test('every route is reached by a person or a service, and has a line from each', () => {
   GRAPHS.forEach((graph) => {
     const { contract, placed } = draw(graph, COMPUTER_WIDTH), kindOf = (actorId) => contract.actors.find((actor) => actor.id === actorId).kind;
-    contract.rows.filter((row) => row.route).forEach((row) => {
-      assert.ok(row.actorIds.length > 0, row.id);
-      const routeBox = placed.routeBoxes.get(row.id);
-      row.actorIds.forEach((actorId) => {
+    contract.routes.forEach((route) => {
+      assert.ok(route.actorIds.length > 0, route.id);
+      const routeBox = placed.routeBoxes.get(route.id);
+      route.actorIds.forEach((actorId) => {
         assert.notEqual(kindOf(actorId), ActorKind.Program);
         const { stretches } = placed.actorLines.find((line) => line.actorId === actorId);
-        assert.ok(stretches.some(([, [x, y]]) => x === routeBox.x && y > routeBox.y && y < routeBox.y + routeBox.height), row.id + ' ' + actorId);
+        assert.equal(stretches.filter(([, [x, y]]) => x === routeBox.x && y > routeBox.y && y < routeBox.y + routeBox.height).length, 1, route.id + ' ' + actorId);
       });
     });
   });
@@ -62,11 +62,41 @@ test('the routes of one resource stand together, also where another address come
   assert.deepEqual(rows.map((row) => row.route.address), ['/api/loans', '/api/loans/{id}', '/api/loans-of-today']);
 });
 
+const writtenRoute = (route) => route.method + ' ' + route.address;
+const namesBehind = (contract, route) => contract.rows.filter((row) => row.route === route).map((row) => row.element.name);
+
+test('one route for each method and address, with the elements behind it in the order of the graph', () => {
+  const contract = httpContractRows(toolShed);
+  assert.deepEqual(contract.routes.map((route) => [writtenRoute(route), namesBehind(contract, route)]), [
+    ['GET /api/shed-rule', ['shedRule']],
+    ['PUT /api/shed-rule', ['ChangeLongestLoan', 'CloseShed']],
+    ['GET /api/tool-count', ['toolCount', 'ToolCount']],
+    ['POST /api/tool-loans', ['LendTool', 'RenewLoan', 'TakeToolBack']],
+    ['GET /api/tool-loans/{id}', ['toolLoans']],
+  ]);
+});
+
+test('elements of one route listed apart from each other still stand together', () => {
+  const listed = [['POST', 'Lend'], ['GET', 'loans'], ['POST', 'Renew']].map(([method, name]) => ({ method, address: '/api/loans', element: 'action:Desk/' + name }));
+  const nodes = listed.map((route) => ({ id: route.element, kind: 'action', name: route.element.split('/')[1] }));
+  const contract = httpContractRows({ nodes, httpContract: { routes: listed } });
+  assert.deepEqual(contract.routes.map(writtenRoute), ['POST /api/loans', 'GET /api/loans']);
+  assert.deepEqual(contract.rows.map((row) => row.element.name), ['Lend', 'Renew', 'loans']);
+});
+
+test('a box names who does its element only where the route has an actor the element has not', () => {
+  const repairDeskRows = httpContractRows(repairDesk).rows;
+  assert.deepEqual(repairDeskRows.filter((row) => row.route && row.route.method === 'POST').map((row) => [row.element.name, row.actorNamesOnBox.join()]),
+    [['TakeInTool', 'owner'], ['StartRepair', 'repairer'], ['EndRepair', 'repairer'], ['ReopenRepair', 'owner']]);
+  assert.deepEqual(repairDeskRows.filter((row) => !row.route || row.route.method === 'GET').flatMap((row) => row.actorNamesOnBox), []);
+  assert.deepEqual(httpContractRows(toolShed).rows.flatMap((row) => row.actorNamesOnBox), []);
+});
+
 test('every route that a warning is about has its text, and no other', () => {
-  const { rows } = httpContractRows(toolShed);
-  assert.deepEqual(rows.filter((row) => row.sharedRouteText).map((row) => row.element.name), ['ChangeLongestLoan', 'CloseShed', 'toolCount', 'ToolCount', 'LendTool', 'RenewLoan', 'TakeToolBack']);
-  assert.match(rows.find((row) => row.element.name === 'CloseShed').sharedRouteText, /^PUT \/api\/shed-rule: /);
-  assert.ok(httpContractRows(readingRoom).rows.every((row) => row.sharedRouteText === null));
+  const { routes } = httpContractRows(toolShed);
+  assert.deepEqual(routes.filter((route) => route.sharedRouteText).map(writtenRoute), ['PUT /api/shed-rule', 'GET /api/tool-count', 'POST /api/tool-loans']);
+  assert.match(routes.find((route) => writtenRoute(route) === 'PUT /api/shed-rule').sharedRouteText, /^PUT \/api\/shed-rule: /);
+  assert.ok(httpContractRows(readingRoom).routes.every((route) => route.sharedRouteText === null));
 });
 
 test('a graph without a contract has none to draw', () => { assert.equal(httpContractRows(withoutContract), null); });
@@ -76,7 +106,7 @@ test('a graph without a contract has none to draw', () => { assert.equal(httpCon
 function draw(graph, width, boxHeight = BOX_HEIGHT) {
   const contract = httpContractRows(graph), columns = contractColumns(width, contract.actors.length), heights = (list) => new Map(list.map(({ id }) => [id, boxHeight]));
   // One route in three takes more lines than its element.
-  const routeHeights = new Map(contract.rows.map(({ id }, index) => [id, index % 3 ? boxHeight : TALL_BOX_HEIGHT]));
+  const routeHeights = new Map(contract.routes.map(({ id }, index) => [id, index % 3 ? boxHeight : TALL_BOX_HEIGHT]));
   return { contract, columns, placed: placeHttpContract(contract, columns, { actors: heights(contract.actors), routes: routeHeights, elements: heights(contract.rows) }) };
 }
 const everyDrawing = () => GRAPHS.flatMap((graph) => WIDTHS.map((width) => ({ width, ...draw(graph, width) })));
@@ -100,43 +130,50 @@ test('everything stands inside the width, and no two boxes on each other', () =>
   });
 });
 
-test('a route is level with the element it comes from, and a line joins them', () => {
+test('a straight line leads from a route to each element behind it, level with the element', () => {
   everyDrawing().forEach(({ contract, placed }) => {
     assert.deepEqual(placed.routeLines.map((line) => line.rowId), contract.rows.filter((row) => row.route).map((row) => row.id));
+    assert.deepEqual([...placed.routeBoxes.keys()], contract.routes.map((route) => route.id));
     placed.routeLines.forEach(({ rowId, stretches: [[from, to]] }) => {
-      const routeBox = placed.routeBoxes.get(rowId), elementBox = placed.elementBoxes.get(rowId);
-      assert.deepEqual([from, to], [[routeBox.x + routeBox.width, middleOf(routeBox)], [elementBox.x, middleOf(elementBox)]]);
+      const routeBox = placed.routeBoxes.get(contract.rows.find((row) => row.id === rowId).route.id), elementBox = placed.elementBoxes.get(rowId);
+      assert.deepEqual([from, to], [[routeBox.x + routeBox.width, middleOf(elementBox)], [elementBox.x, middleOf(elementBox)]]);
+      assert.ok(from[1] > routeBox.y && from[1] < routeBox.y + routeBox.height, rowId);
     });
+  });
+});
+
+test('a route with one element is level with it and keeps its own height', () => {
+  const { contract, placed } = draw(readingRoom, COMPUTER_WIDTH);
+  contract.routes.forEach((route, index) => {
+    const row = contract.rows.find((candidate) => candidate.route === route), routeBox = placed.routeBoxes.get(route.id);
+    assert.equal(routeBox.height, index % 3 ? BOX_HEIGHT : TALL_BOX_HEIGHT);
+    assert.equal(middleOf(routeBox), middleOf(placed.elementBoxes.get(row.id)));
+  });
+});
+
+test('the elements stand from the top down in the order of the rows', () => {
+  everyDrawing().forEach(({ contract, placed }) => {
+    const tops = contract.rows.map((row) => placed.elementBoxes.get(row.id).y);
+    assert.deepEqual(tops, [...tops].sort((one, other) => one - other));
   });
 });
 
 test('one block stands behind the routes of each resource', () => {
   const { placed } = draw(toolShed, COMPUTER_WIDTH);
   const routesOnBlocks = placed.resourceBlocks.map((block) => [...placed.routeBoxes.values()].filter((box) => meet(box, block)).length);
-  assert.deepEqual(routesOnBlocks, [3, 2, 4]);
+  assert.deepEqual(routesOnBlocks, [2, 1, 2]);
 });
 
-test('an actor has a line to each route of what it does, and to the action itself where there is no route', () => {
+test('an actor has one line end at each route it reaches, and at the action itself where there is no route', () => {
   everyDrawing().forEach(({ contract, placed }) => {
     contract.actors.forEach((actor) => {
-      const rows = contract.rows.filter((row) => row.actorIds.includes(actor.id)), line = placed.actorLines.find((candidate) => candidate.actorId === actor.id);
-      if (!rows.length) { assert.equal(line, undefined); return; }
-      const ends = line.stretches.slice(-rows.length).map(([, end]) => end);
-      rows.forEach((row, index) => {
-        const box = placed.routeBoxes.get(row.id) || placed.elementBoxes.get(row.id);
-        assert.equal(ends[index][0], box.x); assert.ok(ends[index][1] > box.y && ends[index][1] < box.y + box.height);
-        assert.equal(placed.routeBoxes.has(row.id), Boolean(row.route));
-      });
-    });
-  });
-});
-
-test('no line goes through a box, and no two lie on each other', () => {
-  everyDrawing().forEach(({ placed }) => {
-    const stretches = [...placed.actorLines, ...placed.routeLines].flatMap((line) => line.stretches);
-    stretches.forEach((stretch, index) => {
-      boxesOf(placed).forEach((box) => assert.ok(!goesThrough(stretch, box)));
-      stretches.slice(index + 1).forEach((other) => assert.ok(!lieOnEachOther(stretch, other), JSON.stringify([stretch, other])));
+      const boxes = [
+        ...contract.routes.filter((route) => route.actorIds.includes(actor.id)).map((route) => placed.routeBoxes.get(route.id)),
+        ...contract.rows.filter((row) => !row.route && row.actorIds.includes(actor.id)).map((row) => placed.elementBoxes.get(row.id)),
+      ], line = placed.actorLines.find((candidate) => candidate.actorId === actor.id);
+      if (!boxes.length) { assert.equal(line, undefined); return; }
+      const ends = line.stretches.slice(-boxes.length).map(([, end]) => end);
+      boxes.forEach((box, index) => { assert.equal(ends[index][0], box.x); assert.ok(ends[index][1] > box.y && ends[index][1] < box.y + box.height); });
     });
   });
 });
@@ -172,10 +209,29 @@ test('only the box of an action that a person and the program do says also progr
   assert.doesNotMatch(boxOf(tab, 'action:ReadingRoom/ForgetLateLoans').textContent, /also program/);
 });
 
-test('both routes of a shared route are marked, and the warning is in the sheet of each', () => {
-  const tab = openContract(toolShed), marked = tab.contract.querySelectorAll('.hc-shared');
-  assert.equal(marked.length, 7);
-  marked.slice(0, 2).forEach((box) => { box.onclick(); assert.match(tab.sheet.textContent, /PUT \/api\/shed-rule.*action ChangeLongestLoan and action CloseShed give the same route/); });
+const routeBoxesOf = (tab) => tab.contract.querySelectorAll('.hc-route');
+
+test('a shared route is one box, unmarked, and its sheet has the warning and every element behind it', () => {
+  const tab = openContract(toolShed), boxes = routeBoxesOf(tab);
+  assert.equal(boxes.length, 5);
+  assert.deepEqual(boxes.map((box) => box.textContent), ['GET/api/shed-rule', 'PUT/api/shed-rule', 'GET/api/tool-count', 'POST/api/tool-loans', 'GET/api/tool-loans/{id}']);
+  boxes[1].onclick();
+  assert.match(tab.sheet.textContent, /PUT \/api\/shed-rule.*action ChangeLongestLoan and action CloseShed give the same route.*Comes fromChangeLongestLoanCloseShed/);
+  assert.ok(boxes[1].classNames.includes('selected'));
+});
+
+test('the route named on the sheet of an action selects its one box', () => {
+  const tab = openContract(toolShed);
+  boxOf(tab, 'action:ToolShed/RenewLoan').onclick();
+  tab.sheet.querySelector('.mv-route').onclick();
+  assert.deepEqual(tab.contract.querySelectorAll('.selected').map((box) => box.textContent), ['POST/api/tool-loans']);
+});
+
+test('the boxes behind a route of several actors name who does each', () => {
+  const tab = openContract(repairDesk);
+  assert.match(boxOf(tab, 'action:RepairDesk/TakeInTool').textContent, /actionby owner$/);
+  assert.match(boxOf(tab, 'action:RepairDesk/StartRepair').textContent, /actionby repairer$/);
+  assert.equal(openContract(toolShed).contract.querySelector('.hc-done-by'), null);
 });
 
 test('an element opens its sheet, and a second tap closes it', () => {

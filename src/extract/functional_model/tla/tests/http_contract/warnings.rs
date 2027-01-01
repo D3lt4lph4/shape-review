@@ -1,6 +1,11 @@
-//! The warnings of a contract: elements that give the same method at the same address.
+//! The warnings of a contract: elements that give the same method at the same address with the same
+//! query.
 
-use super::{actors_of_reading_room, http_contract_of, reading_room, replaced};
+use super::{
+    actors_of_reading_room, http_contract_of, reading_room, reading_room_with, replaced,
+    requests_from,
+};
+use crate::extract::functional_model::tla::tests::model_of;
 use crate::model::{HttpContract, HttpContractWarning, HttpContractWarningKind};
 
 const CLOSE_ROOM: &str = "\\* The librarian closes the room.\n\\* @actor librarian\nCloseRoom == openingHours' = None /\\ UNCHANGED <<bookLoans, visitorCount>>";
@@ -8,19 +13,14 @@ const TAKE_BOOK_BACK: &str = "\\* The librarian takes the books back.\n\\* @acto
 const COUNT_GROUP: &str = "\\* The gate counts a group.\n\\* @actor gate\nCountGroup == visitorCount' = visitorCount + 9 /\\ UNCHANGED <<openingHours, bookLoans>>";
 const COUNT_AGAIN: &str = "\\* The librarian starts the count again.\n\\* @actor librarian\nCountAgain == visitorCount' = 0 /\\ UNCHANGED <<openingHours, bookLoans>>";
 
-/// The room with these definitions before `Next`, which also names `action_names`.
-fn reading_room_with(definitions: &[&str], action_names: &[&str]) -> String {
-    let more_alternatives: String = action_names
-        .iter()
-        .map(|action_name: &&str| format!("{action_name} \\/ "))
-        .collect();
-    replaced(
-        &reading_room(),
-        "Next == ChangeHours",
-        &format!(
-            "{}\n\nNext == {more_alternatives}ChangeHours",
-            definitions.join("\n\n")
-        ),
+/// An action of the librarian that puts this in the place of one loan, or nothing.
+fn action_on_one_loan(action_name: &str, put_back: Option<&str>) -> String {
+    let next_loans: String = match put_back {
+        Some(put_back) => format!("(bookLoans \\ {{bookLoan}}) \\cup {{{put_back}}}"),
+        None => "bookLoans \\ {bookLoan}".to_string(),
+    };
+    format!(
+        "\\* @actor librarian\n{action_name} ==\n    /\\ \\E bookLoan \\in bookLoans : bookLoans' = {next_loans}\n    /\\ UNCHANGED <<openingHours, visitorCount>>"
     )
 }
 
@@ -110,12 +110,108 @@ fn a_served_state_function_named_as_a_served_variable_gives_the_same_route() {
 }
 
 #[test]
-fn a_served_state_function_named_as_a_collection_has_a_route_of_its_own() {
+fn a_served_state_function_named_as_a_collection_gives_the_route_of_its_list() {
     let module: String = reading_room_with(
         &["\\* The loans, all together.\n\\* @served librarian\nBookLoans == bookLoans"],
         &[],
     );
+    assert_eq!(
+        warnings_of(&module),
+        [shared_route(
+            "GET /api/book-loans: variable bookLoans and computed BookLoans give the same route; the convention cannot tell them apart yet",
+            &[
+                "variable:ReadingRoom/bookLoans",
+                "stateFunction:ReadingRoom/BookLoans",
+            ],
+        )]
+    );
+}
+
+#[test]
+fn actions_that_change_one_member_share_their_route_without_a_warning() {
+    let module: String = reading_room_with(
+        &[
+            &action_on_one_loan("MarkLate", Some("[bookLoan EXCEPT !.isLate = TRUE]")),
+            &action_on_one_loan("MarkOnTime", Some("[bookLoan EXCEPT !.isLate = FALSE]")),
+        ],
+        &["MarkLate", "MarkOnTime"],
+    );
+    let http_contract: HttpContract = http_contract_of(&module, &actors_of_reading_room());
+    for action_id in [
+        "action:ReadingRoom/MarkLate",
+        "action:ReadingRoom/MarkOnTime",
+    ] {
+        assert_eq!(
+            requests_from(&http_contract, action_id),
+            ["PATCH /api/book-loans/{id}"]
+        );
+    }
     assert_eq!(warnings_of(&module), []);
+}
+
+#[test]
+fn actions_that_remove_one_member_give_the_same_route() {
+    let module: String = reading_room_with(
+        &[
+            &action_on_one_loan("TakeBack", None),
+            &action_on_one_loan("CancelLoan", None),
+        ],
+        &["TakeBack", "CancelLoan"],
+    );
+    assert_eq!(
+        warnings_of(&module),
+        [shared_route(
+            "DELETE /api/book-loans/{id}: action TakeBack and action CancelLoan give the same route; the convention cannot tell them apart yet",
+            &["action:ReadingRoom/TakeBack", "action:ReadingRoom/CancelLoan"],
+        )]
+    );
+}
+
+#[test]
+fn members_of_two_collections_at_one_address_cannot_be_told_apart() {
+    let module: String = reading_room_with(
+        &[&action_on_one_loan(
+            "MarkLate",
+            Some("[bookLoan EXCEPT !.isLate = TRUE]"),
+        )],
+        &["MarkLate"],
+    );
+    let other_module: String = module.replace("MODULE ReadingRoom", "MODULE SecondRoom");
+    let http_contract: HttpContract = model_of(
+        &[
+            ("ReadingRoom.tla", &module),
+            ("SecondRoom.tla", &other_module),
+            ("actors/Actors.tla", &actors_of_reading_room()),
+        ],
+        &[],
+    )
+    .http_contract
+    .expect("the rooms are models");
+    assert!(http_contract.warnings.contains(&shared_route(
+        "PATCH /api/book-loans/{id}: action MarkLate and action MarkLate give the same route; the convention cannot tell them apart yet",
+        &["action:ReadingRoom/MarkLate", "action:SecondRoom/MarkLate"],
+    )));
+}
+
+#[test]
+fn selections_are_told_apart_by_their_query() {
+    let other_selection = |name: &str| -> String {
+        format!("\\* @served librarian\n{name} == {{bookLoan \\in bookLoans : bookLoan.id > 3}}")
+    };
+    assert_eq!(
+        warnings_of(&reading_room_with(&[&other_selection("NewLoans")], &[])),
+        []
+    );
+    assert_eq!(
+        warnings_of(&reading_room_with(&[&other_selection("lateLoans")], &[])),
+        [shared_route(
+            "GET /api/book-loans?only=late-loans: computed LateLoans and computed lateLoans give the same route; the convention cannot tell them apart yet",
+            &[
+                "stateFunction:ReadingRoom/LateLoans",
+                "stateFunction:ReadingRoom/lateLoans",
+            ],
+        )]
+    );
 }
 
 #[test]

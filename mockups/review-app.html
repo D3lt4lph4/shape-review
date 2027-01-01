@@ -508,9 +508,7 @@
   .hc-method { flex: none; min-width: 38px; padding: 0 5px; border: 1px solid var(--pale); border-radius: 4px; text-align: center; font: 600 10px/16px var(--mono); letter-spacing: .04em; color: var(--pale); }
   /* What changes something is filled, what only reads is not. */
   .hc-method.hc-changes { background: var(--pale); color: var(--ground); }
-  .mv .hc-route.hc-shared { border-color: var(--removed); }
-  .hc-shared-mark { flex: none; margin-left: auto; font-size: 11px; color: var(--removed); }
-  .hc-narrow .hc-route { flex-wrap: wrap; gap: 2px 7px; padding: 5px 7px; font-size: 12px; } .hc-narrow .hc-address { order: 1; flex-basis: 100%; }
+  .hc-narrow .hc-route { flex-wrap: wrap; align-content: center; gap: 2px 7px; padding: 5px 7px; font-size: 12px; } .hc-narrow .hc-address { order: 1; flex-basis: 100%; }
   .hc-narrow .hc-box .vp-heading { padding: 4px 7px; } .hc-narrow .hc-actor .vp-heading { padding: 4px 5px; } .hc-narrow .vp-name { font-size: 13px; line-height: 17px; }
   .hc-line { fill: none; stroke: var(--pale); stroke-width: 1.4; } .hc-line.hc-program { stroke-dasharray: 6 4; } .hc-line.selected { stroke: var(--text); stroke-width: 2.4; }
   .hc-faults { margin: 0 0 16px; padding: 9px 12px; border: 1.5px solid var(--removed); border-radius: 6px; }
@@ -2014,8 +2012,9 @@ function linesThroughLanes(startBoxes, lineEnds, column) {
 return { widthOfLanes, placeStartBoxes, linesThroughLanes };
 })();
 // What the Contract tab draws of the HTTP contract of a graph (graph format, "The HTTP contract"):
-// the actors, and one row for each route with the element it comes from, then one for each action that only the
-// program does, which has no route. What is not served is not drawn. Where a row stands: http-contract-layout.js.
+// the actors, one route for each method and address, and one row for each element behind a route, then one for each
+// action that only the program does, which has no route. What is not served is not drawn. Where all of it stands:
+// http-contract-layout.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
 var ActorKind = Object.freeze({ Person: 'person', Service: 'service', Program: 'program' });
 var HttpMethod = Object.freeze({ Get: 'GET', Post: 'POST', Put: 'PUT' });
@@ -2024,17 +2023,27 @@ var ReasonWithoutRoute = Object.freeze({ NotServed: 'notServed', DoneByProgramOn
 var ContractWarningKind = Object.freeze({ SharedRoute: 'sharedRoute' });
 
 /** The address without the id of one member: the routes of one resource have it in common. */
-function resourceOf(route) { return route.address.replace(/\/\{id\}$/, ''); }
+function resourceOf(address) { return address.replace(/\/\{id\}$/, ''); }
 
-/** The routes with those of one resource side by side, each resource where its first route stands. */
-function routesByResource(routes) {
-  var routesOfResources = new Map();
-  routes.forEach(function (route) {
-    var resource = resourceOf(route);
-    if (!routesOfResources.has(resource)) routesOfResources.set(resource, []);
-    routesOfResources.get(resource).push(route);
+/** The members of a list under the key each has, each key where its first member stands. */
+function groupedBy(members, keyOf) {
+  var groups = new Map();
+  members.forEach(function (member) {
+    var key = keyOf(member);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(member);
   });
-  return Array.from(routesOfResources.values()).flat();
+  return Array.from(groups.values());
+}
+
+/**
+ * The routes the graph lists, one for each element, put together where method and address are the same: a list for each
+ * route that is drawn. Those of one resource stand side by side.
+ */
+function listedRoutesByDrawnRoute(listedRoutes) {
+  return groupedBy(listedRoutes, function (listedRoute) { return resourceOf(listedRoute.address); }).flatMap(function (listedRoutesOfResource) {
+    return groupedBy(listedRoutesOfResource, function (listedRoute) { return listedRoute.method + ' ' + listedRoute.address; });
+  });
 }
 
 /** Who does an action, or who reads what is served, in the order the actors are declared. */
@@ -2046,11 +2055,15 @@ function actorsOf(actors, element) {
 /**
  * The contract as it is drawn, or null for a graph without one:
  *   { actors: [{ id, name, kind, sentence, place }],
- *     rows: [{ id, route, resource, element, actorIds, isAlsoDoneByProgram, sharedRouteText }], faults }
- * `route` and `resource` are null in the row of an action that only the program does, `sharedRouteText` is null unless
- * another element gives the same route. `element` is the node; its actors that are not declared are left out.
- * `actorIds` are those a line leads from. Where a person or a service does an action, the program does not call its
- * route: it has no line, and `isAlsoDoneByProgram` says that it does the action too.
+ *     routes: [{ id, method, address, resource, actorIds, sharedRouteText }],
+ *     rows: [{ id, route, element, actorIds, isAlsoDoneByProgram, actorNamesOnBox }], faults }
+ * A row is an element; `route` is the one of `routes` it stands behind, null for an action that only the program does.
+ * The rows of one route follow each other. `element` is the node; its actors that are not declared are left out.
+ * `actorIds` of a row are those who do or read its element, and where there is a route, a line leads to it from each
+ * actor of one of its rows. Where a person or a service does an action, the program does not call its route: it has no
+ * line, and `isAlsoDoneByProgram` says that it does the action too. `actorNamesOnBox` are the names the box of the
+ * element has to say, none where the lines say them: they are said where the route has an actor the element has not.
+ * `sharedRouteText` is null unless a warning says that several elements give the route.
  */
 function httpContractRows(graph) {
   var contract = graph.httpContract; if (!contract) return null;
@@ -2062,16 +2075,28 @@ function httpContractRows(graph) {
     var isAlsoDoneByProgram = callers.length > 0 && callers.length < actorsOfElement.length;
     return { actorIds: (isAlsoDoneByProgram ? callers : actorsOfElement).map(function (actor) { return actor.id; }), isAlsoDoneByProgram: isAlsoDoneByProgram };
   }
-  function rowOfRoute(route) {
-    var element = nodesById.get(route.element), warning = sharedRouteWarnings.find(function (candidate) { return candidate.elements.indexOf(route.element) >= 0; });
-    return Object.assign({ id: 'route:' + route.method + ' ' + route.address + ' ' + route.element, route: route, resource: resourceOf(route), element: element, sharedRouteText: warning ? warning.text : null }, whoIsDrawnReaching(element));
+  function rowOf(id, route, elementId) {
+    var element = nodesById.get(elementId);
+    return Object.assign({ id: id, route: route, element: element, actorNamesOnBox: [] }, whoIsDrawnReaching(element));
   }
-  function rowWithoutRoute(elementWithoutRoute) {
-    var element = nodesById.get(elementWithoutRoute.element);
-    return Object.assign({ id: 'without route:' + element.id, route: null, resource: null, element: element, sharedRouteText: null }, whoIsDrawnReaching(element));
+  function routeWithRows(listedRoutes) {
+    var method = listedRoutes[0].method, address = listedRoutes[0].address;
+    var warning = sharedRouteWarnings.find(function (candidate) { return listedRoutes.some(function (listedRoute) { return candidate.elements.indexOf(listedRoute.element) >= 0; }); });
+    var route = { id: 'route:' + method + ' ' + address, method: method, address: address, resource: resourceOf(address), actorIds: [], sharedRouteText: warning ? warning.text : null };
+    var rows = listedRoutes.map(function (listedRoute) { return rowOf(route.id + ' ' + listedRoute.element, route, listedRoute.element); });
+    route.actorIds = actors.map(function (actor) { return actor.id; }).filter(function (actorId) { return rows.some(function (row) { return row.actorIds.indexOf(actorId) >= 0; }); });
+    rows.forEach(function (row) {
+      if (row.actorIds.length < route.actorIds.length) row.actorNamesOnBox = actors.filter(function (actor) { return row.actorIds.indexOf(actor.id) >= 0; }).map(function (actor) { return actor.name; });
+    });
+    return { route: route, rows: rows };
   }
+  var routesWithRows = listedRoutesByDrawnRoute(contract.routes).map(routeWithRows);
   var doneByProgramOnly = (contract.elementsWithoutRoute || []).filter(function (elementWithoutRoute) { return elementWithoutRoute.reason === ReasonWithoutRoute.DoneByProgramOnly; });
-  return { actors: actors, rows: routesByResource(contract.routes).map(rowOfRoute).concat(doneByProgramOnly.map(rowWithoutRoute)), faults: contract.faults || [] };
+  var rowsWithoutRoute = doneByProgramOnly.map(function (elementWithoutRoute) { return rowOf('without route:' + elementWithoutRoute.element, null, elementWithoutRoute.element); });
+  return {
+    actors: actors, routes: routesWithRows.map(function (routeWithItsRows) { return routeWithItsRows.route; }),
+    rows: routesWithRows.flatMap(function (routeWithItsRows) { return routeWithItsRows.rows; }).concat(rowsWithoutRoute), faults: contract.faults || []
+  };
 }
 // A route as the HTTP contract and the sheet of an element both write it: the method as a badge, then the address.
 // Its look is in http-contract.html. build-review-app.py puts this code in the page.
@@ -2081,18 +2106,19 @@ function addHttpRoute(parent, route) {
 }
 var { contractColumns, placeHttpContract } = (function () {
 // Where everything stands in the drawing of the HTTP contract, for the width there is: the actors on the left, the
-// routes in the middle, the elements they come from on the right, on one row with their route. The lines of an
+// routes in the middle, the elements behind them on the right, one under the other beside their route. A route with
+// several elements is as high as they are together, and a straight line leads from it to each. The lines of an
 // actor leave it together and go up and down in a lane of its own before the routes; those to an action without a
-// route go on to the action. What the rows are: http-contract-rows.js. The lines: lines-through-lanes.js.
+// route go on to the action. What the routes and the rows are: http-contract-rows.js. The lines: lines-through-lanes.js.
 // The page has this code put in by build-review-app.py; node --test imports it.
 //
 //   contractColumns(width, actorCount) -> { actors, routes, elements: { x, width }, isNarrow }   before the boxes are measured
 //   placeHttpContract(contract, columns, heights) -> { height, actorBoxes, routeBoxes, elementBoxes, resourceBlocks, actorLines, routeLines }
-//     heights         { actors, routes, elements }: Map(id of the actor or of the row -> height of its box)
+//     heights         { actors, routes, elements }: Map(id of the actor, of the route or of the row -> height of its box)
 //     the boxes       Map(the same id -> { x, y, width, height })
 //     resourceBlocks  [{ x, y, width, height }], one behind the routes of each resource
 //     actorLines      [{ actorId, stretches: [[from, to]] }], a point is [x, y]; no two stretches of a line lie on each other
-//     routeLines      [{ rowId, stretches }]
+//     routeLines      [{ rowId, stretches }], one from a route to each element behind it
 
 const NARROW_WIDTH = 620, SPACE_BEFORE_ELEMENTS = { narrow: 14, wide: 56 };
 // On a phone each column just holds a long word, such as `configuration`, on one line.
@@ -2112,33 +2138,57 @@ function contractColumns(width, actorCount) {
   return { actors, routes, elements: { x: routes.x + routes.width + BLOCK_MARGIN + beforeElements, width: widthOf('elements') }, isNarrow };
 }
 
-/** Each route level with its element, from the top down, and a block behind the routes of each resource. */
+/** The rows of each route together, and each row without a route by itself. */
+function rowsBesideOneRoute(rows) {
+  const groups = [];
+  rows.forEach((row) => {
+    const groupAbove = groups[groups.length - 1];
+    if (groupAbove && row.route && groupAbove[0].route === row.route) groupAbove.push(row);
+    else groups.push([row]);
+  });
+  return groups;
+}
+
+/**
+ * Each route beside its elements, from the top down, and a block behind the routes of each resource. A route with one
+ * element is level with it; one with several takes the height they take.
+ */
 function placeRows(rows, columns, heights) {
   const routeBoxes = new Map(), elementBoxes = new Map(), resourceBlocks = [];
-  let y = 0, rowAbove = null, block = null;
-  rows.forEach((row) => {
-    const elementHeight = heights.elements.get(row.id), routeHeight = row.route ? heights.routes.get(row.id) : 0, height = Math.max(elementHeight, routeHeight);
-    const isFirstOfGroup = !rowAbove || rowAbove.resource !== row.resource;
-    if (!rowAbove) y = BLOCK_MARGIN; else y += isFirstOfGroup ? RESOURCE_GAP : ROW_GAP;
-    elementBoxes.set(row.id, { x: columns.elements.x, y: y + (height - elementHeight) / 2, width: columns.elements.width, height: elementHeight });
-    if (row.route) {
-      routeBoxes.set(row.id, { x: columns.routes.x, y: y + (height - routeHeight) / 2, width: columns.routes.width, height: routeHeight });
-      if (isFirstOfGroup) { block = { x: columns.routes.x - BLOCK_MARGIN, y: y - BLOCK_MARGIN, width: columns.routes.width + 2 * BLOCK_MARGIN, height: 0 }; resourceBlocks.push(block); }
+  let y = 0, resourceAbove, block = null;
+  rowsBesideOneRoute(rows).forEach((rowsOfRoute, index) => {
+    const route = rowsOfRoute[0].route, resource = route ? route.resource : null;
+    const elementHeights = rowsOfRoute.map((row) => heights.elements.get(row.id));
+    const heightOfElements = elementHeights.reduce((sum, elementHeight) => sum + elementHeight, ROW_GAP * (rowsOfRoute.length - 1));
+    const routeHeight = route ? heights.routes.get(route.id) : 0, height = Math.max(heightOfElements, routeHeight);
+    const isFirstOfResource = index === 0 || resourceAbove !== resource;
+    if (index === 0) y = BLOCK_MARGIN; else y += isFirstOfResource ? RESOURCE_GAP : ROW_GAP;
+    let elementY = y + (height - heightOfElements) / 2;
+    rowsOfRoute.forEach((row, place) => {
+      elementBoxes.set(row.id, { x: columns.elements.x, y: elementY, width: columns.elements.width, height: elementHeights[place] });
+      elementY += elementHeights[place] + ROW_GAP;
+    });
+    if (route) {
+      const heightOfBox = rowsOfRoute.length > 1 ? height : routeHeight;
+      routeBoxes.set(route.id, { x: columns.routes.x, y: y + (height - heightOfBox) / 2, width: columns.routes.width, height: heightOfBox });
+      if (isFirstOfResource) { block = { x: columns.routes.x - BLOCK_MARGIN, y: y - BLOCK_MARGIN, width: columns.routes.width + 2 * BLOCK_MARGIN, height: 0 }; resourceBlocks.push(block); }
       block.height = y + height + BLOCK_MARGIN - block.y;
     }
-    y += height; rowAbove = row;
+    y += height; resourceAbove = resource;
   });
   return { routeBoxes, elementBoxes, resourceBlocks, height: y + BLOCK_MARGIN };
 }
 
 function placeHttpContract(contract, columns, heights) {
   const { routeBoxes, elementBoxes, resourceBlocks, height: heightOfRows } = placeRows(contract.rows, columns, heights);
-  const lineEnds = contract.rows.map((row) => ({ box: routeBoxes.get(row.id) || elementBoxes.get(row.id), startIds: row.actorIds }));
+  const lineEnds = rowsBesideOneRoute(contract.rows).map(([row]) => (row.route
+    ? { box: routeBoxes.get(row.route.id), startIds: row.route.actorIds }
+    : { box: elementBoxes.get(row.id), startIds: row.actorIds }));
   const actorBoxes = placeStartBoxes(contract.actors.map(({ id }) => id), lineEnds, columns.actors, heights.actors, BLOCK_MARGIN);
   const actorLines = linesThroughLanes(actorBoxes, lineEnds, columns.actors).map(({ startId, stretches }) => ({ actorId: startId, stretches }));
   const routeLines = contract.rows.filter((row) => row.route).map((row) => {
-    const routeBox = routeBoxes.get(row.id), y = middleOf(routeBox);
-    return { rowId: row.id, stretches: [[[routeBox.x + routeBox.width, y], [elementBoxes.get(row.id).x, y]]] };
+    const routeBox = routeBoxes.get(row.route.id), elementBox = elementBoxes.get(row.id), y = middleOf(elementBox);
+    return { rowId: row.id, stretches: [[[routeBox.x + routeBox.width, y], [elementBox.x, y]]] };
   });
   const height = Math.max(heightOfRows, ...[...actorBoxes.values()].map((box) => box.y + box.height));
   return { height, actorBoxes, routeBoxes, elementBoxes, resourceBlocks, actorLines, routeLines };
@@ -2731,9 +2781,9 @@ function tabOfMode(mode, isModelInTla) {
     sheet.textContent = ''; sheet.hidden = false; sheet.scrollTop = 0;
     var close = addElement(sheet, 'button', 'mv-close', '×'); close.setAttribute('aria-label', 'Close'); close.onclick = clearSelection;
     if (viewLeft) addElement(sheet, 'button', 'mv-back', 'back').onclick = function () { goBackTo(viewLeft); };
-    var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), row = contract && contract.rows.find(function (candidate) { return candidate.id === selectedId; });
+    var actor = contract && contract.actors.find(function (candidate) { return candidate.id === selectedId; }), route = contract && contract.routes.find(function (candidate) { return candidate.id === selectedId; });
     var ruleCover = modelRules && modelRules.rows.flatMap(function (ruleRow) { return ruleRow.ruleCovers; }).find(function (candidate) { return candidate.id === selectedId; });
-    if (actor) describeActor(actor); else if (row) describeRoute(row); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
+    if (actor) describeActor(actor); else if (route) describeRoute(route); else if (ruleCover) describeRuleCover(ruleCover); else describeElement(nodesById[selectedId]);
     // The whole state moves its drawing instead.
     if (modelMode !== ModelMode.Full) pane.style.paddingBottom = sheet.offsetHeight + 40 + 'px';
   }
@@ -2743,10 +2793,10 @@ function tabOfMode(mode, isModelInTla) {
     addElementList('Does', graph.nodes.filter(function (node) { return node.kind === NodeKind.Action && (node.actors || []).indexOf(actor.name) >= 0; }));
     describeTlaPlaces([actor]);
   }
-  function describeRoute(row) {
-    addTitle(row.route.method + ' ' + row.route.address, 'route', '');
-    if (row.sharedRouteText) addElement(sheet, 'p', 'mv-missing', row.sharedRouteText);
-    addElementList('Comes from', [row.element]);
+  function describeRoute(route) {
+    addTitle(route.method + ' ' + route.address, 'route', '');
+    if (route.sharedRouteText) addElement(sheet, 'p', 'mv-missing', route.sharedRouteText);
+    addElementList('Comes from', contract.rows.filter(function (row) { return row.route === route; }).map(function (row) { return row.element; }));
   }
   /** What covers a rule, by its full path, which is also its place; a check of every state has only the place of the rule. */
   function describeRuleCover(ruleCover) {
@@ -2820,8 +2870,8 @@ function tabOfMode(mode, isModelInTla) {
     });
     rows.forEach(function (row) {
       var line = addElement(list, 'li'), button = addElement(line, 'button', 'mv-route');
-      addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.id); };
-      if (row.sharedRouteText) addElement(line, 'div', 'mv-missing', row.sharedRouteText);
+      addHttpRoute(button, row.route); button.onclick = function () { selectInContract(row.route.id); };
+      if (row.route.sharedRouteText) addElement(line, 'div', 'mv-missing', row.route.sharedRouteText);
     });
   }
   /** The actions that change a variable, and what must happen to it sooner or later; each opens in this sheet. */
@@ -3206,11 +3256,12 @@ function tabOfMode(mode, isModelInTla) {
     };
   };
 })();
-// The HTTP contract of the model in one drawing: who acts, the routes, and the element each route comes from. What is
+// The HTTP contract of the model in one drawing: who acts, the routes, and the elements behind each route. What is
 // drawn is worked out by http-contract-rows.js, where it stands by http-contract-layout.js for the width there is. A
 // line of the program is dashed: it does the action itself, without a route. Where a person or a service calls the
-// route of an action that the program does too, the box of the action says so in place of that line. A tap on a box
-// selects what it is about.
+// route of an action that the program does too, the box of the action says so in place of that line. Where the actors
+// of a route do not all do an element behind it, the box of the element names those who do. A tap on a box selects
+// what it is about.
 // RV.drawHttpContract(host, contract, { select }) -> { resized, showSelected }.
 (function () {
   var KIND_ON_BOX = { [ContractElementKind.Action]: 'action', [ContractElementKind.Variable]: 'variable', [ContractElementKind.StateFunction]: 'computed' };
@@ -3234,16 +3285,16 @@ function tabOfMode(mode, isModelInTla) {
       addElement(box.querySelector('.vp-heading'), 'span', 'hc-kind', actor.kind); box.title = actor.sentence;
       actorBoxes.set(actor.id, box);
     }
-    function drawRoute(row) {
-      var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = row.id; box.onclick = function () { actions.select(row.id); };
-      addHttpRoute(box, row.route);
-      if (row.sharedRouteText) { box.classList.add('hc-shared'); box.title = row.sharedRouteText; addElement(box, 'span', 'hc-shared-mark', 'shared'); }
-      routeBoxes.set(row.id, box);
+    function drawRoute(route) {
+      var box = addElement(drawing, 'button', 'hc-route'); box.dataset.element = route.id; box.onclick = function () { actions.select(route.id); };
+      addHttpRoute(box, route);
+      routeBoxes.set(route.id, box);
     }
     function drawElement(row) {
       var box = addPartBox(drawing, Object.assign({}, row.element, { cover: null }), 'hc-box' + (row.element.kind === ContractElementKind.Variable ? ' vp-variable' : ''), actions.select);
       var heading = box.querySelector('.vp-heading');
       addElement(heading, 'span', 'hc-kind', KIND_ON_BOX[row.element.kind]);
+      if (row.actorNamesOnBox.length) addElement(heading, 'span', 'hc-kind hc-done-by', 'by ' + row.actorNamesOnBox.join(', '));
       if (row.isAlsoDoneByProgram) addElement(heading, 'span', 'hc-kind hc-also-program', 'also ' + ActorKind.Program);
       elementBoxes.set(row.id, box);
     }
@@ -3253,9 +3304,12 @@ function tabOfMode(mode, isModelInTla) {
       var columns = contractColumns(drawnWidth, contract.actors.length);
       drawing.classList.toggle('hc-narrow', columns.isNarrow);
       setWidths(actorBoxes, columns.actors.width); setWidths(routeBoxes, columns.routes.width); setWidths(elementBoxes, columns.elements.width);
+      // A route is measured at its own height, not at the one an earlier placing gave it.
+      routeBoxes.forEach(function (box) { box.style.height = ''; });
       var placed = placeHttpContract(contract, columns, { actors: heightsOf(actorBoxes), routes: heightsOf(routeBoxes), elements: heightsOf(elementBoxes) });
       drawing.style.height = placed.height + 'px';
       setPlaces(actorBoxes, placed.actorBoxes); setPlaces(routeBoxes, placed.routeBoxes); setPlaces(elementBoxes, placed.elementBoxes);
+      placed.routeBoxes.forEach(function (place, routeId) { routeBoxes.get(routeId).style.height = place.height + 'px'; });
       drawBlocks(placed.resourceBlocks); drawLines(placed);
     }
     function drawBlocks(resourceBlocks) {
@@ -3276,7 +3330,8 @@ function tabOfMode(mode, isModelInTla) {
     }
 
     contract.actors.forEach(drawActor);
-    contract.rows.forEach(function (row) { if (row.route) drawRoute(row); drawElement(row); });
+    // Each route before its elements, as a keyboard goes through them.
+    contract.rows.forEach(function (row) { if (row.route && !routeBoxes.has(row.route.id)) drawRoute(row.route); drawElement(row); });
     var selectedId = null;
     function markLines() { linesOfActors.forEach(function (line, actorId) { line.classList.toggle('selected', actorId === selectedId); }); }
     return {

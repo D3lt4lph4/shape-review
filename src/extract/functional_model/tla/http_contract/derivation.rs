@@ -1,8 +1,10 @@
 //! Works the HTTP contract out from the models, once they are read.
 
-use super::address::{address_of, reading_address_of_variable};
+use super::address::{address_of, address_of_member, query_of_selection};
+use super::collection_changes::{ChangeReader, CollectionChange};
 use super::faults::{faults_of_model, marks_outside_models};
 use super::shared_routes::warnings_of_shared_routes;
+use super::state_function_readings::{reading_of_state_function, StateFunctionReading};
 use crate::extract::functional_model::element_kind::{element_id, ElementKind};
 use crate::extract::functional_model::tla::actors::{actors_of, readers_of, DeclaredActors};
 use crate::extract::functional_model::tla::aggregates::{
@@ -12,11 +14,12 @@ use crate::extract::functional_model::tla::classification::ClassifiedStatements;
 use crate::extract::functional_model::tla::mark::MarkKind;
 use crate::extract::functional_model::tla::module_set::{Heading, ModuleSet, StatementId};
 use crate::extract::functional_model::tla::named_statements::NamedStatements;
+use crate::extract::functional_model::tla::value_tracer::ReadBodies;
 use crate::model::{
     Actor, ActorKind, ElementWithoutRoute, HttpContract, HttpContractFault, HttpContractFaultKind,
     HttpMethod, HttpRoute, ModelFault, ReasonWithoutRoute, TlaPlace,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the HTTP contract follows from.
 pub struct HttpContractDerivation<'s, 'a> {
@@ -27,7 +30,16 @@ pub struct HttpContractDerivation<'s, 'a> {
     pub model_faults: &'s [ModelFault],
 }
 
-impl HttpContractDerivation<'_, '_> {
+/// What the formulas say that the routes follow from.
+struct ReadFormulas<'a> {
+    bodies: ReadBodies<'a>,
+    /// Without the variables whose aggregates cannot be told.
+    aggregates_by_variable: BTreeMap<StatementId, HeldAggregates>,
+    /// What each state function that somebody reads gives.
+    reading_by_state_function: BTreeMap<StatementId, StateFunctionReading>,
+}
+
+impl<'a> HttpContractDerivation<'_, 'a> {
     /// The contract of all the models together; `None` when there is no model.
     pub fn http_contract(&self) -> Option<HttpContract> {
         let has_model: bool = (0..self.module_set.modules().len())
@@ -42,33 +54,63 @@ impl HttpContractDerivation<'_, '_> {
         http_contract
             .faults
             .extend(marks_outside_models(self.module_set));
-        let aggregates_by_variable: BTreeMap<StatementId, HeldAggregates> =
-            self.aggregates_by_variable(&mut http_contract.faults);
+        let formulas: ReadFormulas = self.read_formulas(&mut http_contract.faults);
         for id in self.elements_in_order_of_files() {
             match self.classified_statements.element_kind(id) {
-                Some(ElementKind::Variable) => {
-                    self.add_variable(&mut http_contract, id, &aggregates_by_variable)
+                Some(ElementKind::Variable) => self.add_variable(&mut http_contract, id, &formulas),
+                Some(ElementKind::StateFunction) => {
+                    self.add_state_function(&mut http_contract, id, &formulas)
                 }
-                Some(ElementKind::StateFunction) => self.add_state_function(&mut http_contract, id),
-                Some(ElementKind::Action) => {
-                    self.add_action(&mut http_contract, id, &aggregates_by_variable)
-                }
+                Some(ElementKind::Action) => self.add_action(&mut http_contract, id, &formulas),
                 _ => {}
             }
         }
         http_contract
             .routes
             .sort_by(|one: &HttpRoute, other: &HttpRoute| {
-                (&one.address, one.method).cmp(&(&other.address, other.method))
+                (&one.address, &one.query, one.method).cmp(&(
+                    &other.address,
+                    &other.query,
+                    other.method,
+                ))
             });
         http_contract
             .faults
             .sort_by(|one: &HttpContractFault, other: &HttpContractFault| {
                 (&one.place.file, one.place.line).cmp(&(&other.place.file, other.place.line))
             });
-        http_contract.warnings =
-            warnings_of_shared_routes(&http_contract.routes, &self.written_element_by_id());
+        http_contract.warnings = warnings_of_shared_routes(
+            &http_contract.routes,
+            &self.written_element_by_id(),
+            &self.changed_ids_by_action(),
+        );
         Some(http_contract)
+    }
+
+    fn read_formulas(&self, faults: &mut Vec<HttpContractFault>) -> ReadFormulas<'a> {
+        let bodies: ReadBodies = ReadBodies::new(self.module_set);
+        let aggregates_by_variable: BTreeMap<StatementId, HeldAggregates> =
+            self.aggregates_by_variable(faults);
+        let reading_by_state_function: BTreeMap<StatementId, StateFunctionReading> = self
+            .classified_statements
+            .elements_of(ElementKind::StateFunction)
+            .into_iter()
+            .filter(|id: &StatementId| self.has_reader(*id))
+            .map(|id: StatementId| {
+                let reading: StateFunctionReading = reading_of_state_function(
+                    self.module_set,
+                    &bodies,
+                    &aggregates_by_variable,
+                    id,
+                );
+                (id, reading)
+            })
+            .collect();
+        ReadFormulas {
+            bodies,
+            aggregates_by_variable,
+            reading_by_state_function,
+        }
     }
 
     /// The elements that may have a route, as the text of the contract writes them: `action LendBook`.
@@ -88,6 +130,20 @@ impl HttpContractDerivation<'_, '_> {
             }
         }
         written_element_by_id
+    }
+
+    /// The variables that each action changes, by the id of its node.
+    fn changed_ids_by_action(&self) -> BTreeMap<String, BTreeSet<StatementId>> {
+        self.classified_statements
+            .elements_of(ElementKind::Action)
+            .into_iter()
+            .map(|id: StatementId| {
+                (
+                    self.element_id(id, ElementKind::Action),
+                    self.named_statements.variables_changed(id),
+                )
+            })
+            .collect()
     }
 
     fn elements_in_order_of_files(&self) -> Vec<StatementId> {
@@ -126,42 +182,133 @@ impl HttpContractDerivation<'_, '_> {
         aggregates_by_variable
     }
 
-    /// A served variable is read. One whose aggregates cannot be told, or whose readers are wrong, is
-    /// reported already.
+    /// A served variable is read: a collection as a list and one member at a time, both with what the
+    /// state functions that join it say of each member. One whose aggregates cannot be told, or whose
+    /// readers are wrong, is reported already.
     fn add_variable(
         &self,
         http_contract: &mut HttpContract,
         id: StatementId,
-        aggregates_by_variable: &BTreeMap<StatementId, HeldAggregates>,
+        formulas: &ReadFormulas,
     ) {
         if !self.has_reader(id) {
             return;
         }
-        if let Some(held_aggregates) = aggregates_by_variable.get(&id) {
+        let Some(held_aggregates) = formulas.aggregates_by_variable.get(&id) else {
+            return;
+        };
+        let name: &str = self.name(id);
+        let addresses: Vec<String> = match held_aggregates {
+            HeldAggregates::One => vec![address_of(name)],
+            HeldAggregates::Collection => vec![address_of(name), address_of_member(name)],
+        };
+        let joined_element_ids: Vec<String> = self.joined_element_ids(id, formulas);
+        for address in addresses {
             http_contract.routes.push(HttpRoute {
                 method: HttpMethod::Get,
-                address: reading_address_of_variable(self.name(id), *held_aggregates),
+                address,
+                query: None,
                 element_id: self.element_id(id, ElementKind::Variable),
+                joined_element_ids: joined_element_ids.clone(),
             });
         }
     }
 
-    fn add_state_function(&self, http_contract: &mut HttpContract, id: StatementId) {
+    /// The state functions that give one record per member of a collection, in the order of the files.
+    /// One that is at fault is left out.
+    fn joined_element_ids(
+        &self,
+        collection_id: StatementId,
+        formulas: &ReadFormulas,
+    ) -> Vec<String> {
+        let wanted_reading: StateFunctionReading =
+            StateFunctionReading::RecordPerMemberOf { collection_id };
+        formulas
+            .reading_by_state_function
+            .iter()
+            .filter(|(id, reading): &(&StatementId, &StateFunctionReading)| {
+                **reading == wanted_reading && self.fault_of_joining(**id, collection_id).is_none()
+            })
+            .map(|(id, _): (&StatementId, &StateFunctionReading)| {
+                self.element_id(*id, ElementKind::StateFunction)
+            })
+            .collect()
+    }
+
+    fn add_state_function(
+        &self,
+        http_contract: &mut HttpContract,
+        id: StatementId,
+        formulas: &ReadFormulas,
+    ) {
         let element_id: String = self.element_id(id, ElementKind::StateFunction);
-        if self.has_reader(id) {
-            http_contract.routes.push(HttpRoute {
-                method: HttpMethod::Get,
-                address: address_of(self.name(id)),
-                element_id,
-            });
-        } else if !self.is_served(id) {
-            http_contract
-                .elements_without_route
-                .push(ElementWithoutRoute {
-                    element_id,
-                    reason: ReasonWithoutRoute::NotServed,
-                });
+        let Some(reading) = formulas.reading_by_state_function.get(&id) else {
+            if !self.is_served(id) {
+                http_contract
+                    .elements_without_route
+                    .push(ElementWithoutRoute {
+                        element_id,
+                        reason: ReasonWithoutRoute::NotServed,
+                    });
+            }
+            return;
+        };
+        let (address, query): (String, Option<String>) = match reading {
+            StateFunctionReading::SelectionOf { variable_id } => (
+                address_of(self.name(*variable_id)),
+                Some(query_of_selection(self.name(id))),
+            ),
+            StateFunctionReading::RecordPerMemberOf { collection_id } => {
+                // It has no route of its own: those of the collection name it.
+                http_contract
+                    .faults
+                    .extend(self.fault_of_joining(id, *collection_id));
+                return;
+            }
+            StateFunctionReading::OfItsOwn => (address_of(self.name(id)), None),
+        };
+        http_contract.routes.push(HttpRoute {
+            method: HttpMethod::Get,
+            address,
+            query,
+            element_id,
+            joined_element_ids: vec![],
+        });
+    }
+
+    /// Why a state function cannot join the routes of a collection: nobody reads the collection, or
+    /// not everybody who reads the state function does. A collection whose `@served` names nobody who
+    /// may read it is reported already.
+    fn fault_of_joining(
+        &self,
+        id: StatementId,
+        collection_id: StatementId,
+    ) -> Option<HttpContractFault> {
+        let collection_name: &str = self.name(collection_id);
+        if !self.is_served(collection_id) {
+            return Some(self.fault_of_element(
+                id,
+                HttpContractFaultKind::JoinsUnservedCollection,
+                &format!("joins a collection that is not served: {collection_name}"),
+            ));
         }
+        let readers_of_collection: Vec<String> = self.reader_names(collection_id);
+        let other_readers: Vec<String> = self
+            .reader_names(id)
+            .into_iter()
+            .filter(|reader_name: &String| !readers_of_collection.contains(reader_name))
+            .collect();
+        if readers_of_collection.is_empty() || other_readers.is_empty() {
+            return None;
+        }
+        Some(self.fault_of_element(
+            id,
+            HttpContractFaultKind::JoinedForOtherReaders,
+            &format!(
+                "joins the collection {collection_name}, which is not served to all its readers: {}",
+                other_readers.join(", ")
+            ),
+        ))
     }
 
     /// An action that a person or a service does changes the variable at whose address it is.
@@ -169,7 +316,7 @@ impl HttpContractDerivation<'_, '_> {
         &self,
         http_contract: &mut HttpContract,
         id: StatementId,
-        aggregates_by_variable: &BTreeMap<StatementId, HeldAggregates>,
+        formulas: &ReadFormulas,
     ) {
         if !self
             .module_set
@@ -215,16 +362,46 @@ impl HttpContractDerivation<'_, '_> {
             ));
             return;
         };
-        if let Some(held_aggregates) = aggregates_by_variable.get(&variable_id) {
-            http_contract.routes.push(HttpRoute {
-                method: match held_aggregates {
-                    HeldAggregates::One => HttpMethod::Put,
-                    HeldAggregates::Collection => HttpMethod::Post,
-                },
-                address: address_of(self.name(variable_id)),
-                element_id,
-            });
+        let Some(held_aggregates) = formulas.aggregates_by_variable.get(&variable_id) else {
+            return;
+        };
+        let variable_name: &str = self.name(variable_id);
+        let (method, address): (HttpMethod, String) = match held_aggregates {
+            HeldAggregates::One => (HttpMethod::Put, address_of(variable_name)),
+            HeldAggregates::Collection => {
+                match self.change_of_collection(id, variable_id, formulas) {
+                    CollectionChange::ChangesOneMember => {
+                        (HttpMethod::Patch, address_of_member(variable_name))
+                    }
+                    CollectionChange::RemovesOneMember => {
+                        (HttpMethod::Delete, address_of_member(variable_name))
+                    }
+                    CollectionChange::Other => (HttpMethod::Post, address_of(variable_name)),
+                }
+            }
+        };
+        http_contract.routes.push(HttpRoute {
+            method,
+            address,
+            query: None,
+            element_id,
+            joined_element_ids: vec![],
+        });
+    }
+
+    fn change_of_collection(
+        &self,
+        action_id: StatementId,
+        collection_id: StatementId,
+        formulas: &ReadFormulas,
+    ) -> CollectionChange {
+        ChangeReader {
+            module_set: self.module_set,
+            named_statements: self.named_statements,
+            bodies: &formulas.bodies,
+            collection_id,
         }
+        .change_by(action_id)
     }
 
     /// What is wrong with an action that has no address, after its name.
@@ -268,7 +445,12 @@ impl HttpContractDerivation<'_, '_> {
 
     /// Whether a declared person or service reads it: a route without one would lead nobody anywhere.
     fn has_reader(&self, id: StatementId) -> bool {
-        !readers_of(self.module_set.heading(id).comment, self.declared_actors).is_empty()
+        !self.reader_names(id).is_empty()
+    }
+
+    /// The declared persons and services that read it.
+    fn reader_names(&self, id: StatementId) -> Vec<String> {
+        readers_of(self.module_set.heading(id).comment, self.declared_actors)
     }
 
     /// The id of its node in the graph.

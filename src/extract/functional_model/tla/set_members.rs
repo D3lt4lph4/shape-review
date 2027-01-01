@@ -116,13 +116,13 @@ impl<'a> SetReader<'_, '_, 'a> {
                 _ => None,
             },
             Expression::Operation { operator, operands } if operator.is(UNION) => {
-                let [Expression::ValuePerMember { bounds, value }] = &operands[..] else {
+                let [Expression::ValuePerMember { bounds, value, .. }] = &operands[..] else {
                     return None;
                 };
                 let bound_parts: BoundParts = self.bind(module_index, bounds, bound_parts)?;
                 self.set(module_index, value, &bound_parts)
             }
-            Expression::ValuePerMember { bounds, value } => {
+            Expression::ValuePerMember { bounds, value, .. } => {
                 let bound_parts: BoundParts = self.bind(module_index, bounds, bound_parts)?;
                 self.member(module_index, value, &bound_parts)
             }

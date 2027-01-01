@@ -3,7 +3,8 @@
 //! here gives nothing.
 
 use super::expression::{
-    Bound, Expression, LocalDefinition, RecordValue, Replacement, ReplacementStep, COMPARISON_SIGNS,
+    Bound, Expression, Gathering, LocalDefinition, Quantifier, RecordValue, Replacement,
+    ReplacementStep, SelectedMembers, COMPARISON_SIGNS,
 };
 use super::module::Definition;
 use super::token::{closing_index, split_outside_brackets, written_on_one_line, Token, TokenKind};
@@ -72,6 +73,7 @@ pub(super) fn body_expression<'a>(definition: &Definition<'a>) -> Option<Express
     let mut bounds_reader: ExpressionReader = ExpressionReader::new(inside);
     let bounds: Vec<Bound> = bounds_reader.read_bounds()?;
     Some(Expression::ValuePerMember {
+        gathering: Gathering::Function,
         bounds,
         value: Box::new(value),
     })
@@ -204,21 +206,15 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                 .map(Expression::Tuple),
             (TokenKind::Operator, "{") => self.read_in_brackets(Self::read_inside_braces),
             (TokenKind::Operator, "[") => self.read_square_brackets(),
-            (TokenKind::Operator, "\\A" | "\\E" | "\\AA" | "\\EE")
-            | (TokenKind::Name, "LAMBDA") => {
-                self.position += 1;
-                let bounds: Vec<Bound> = self.read_bounds()?;
-                self.pass(":")?;
-                Some(Expression::Condition {
-                    bounds,
-                    condition: Box::new(self.read_expression(LOOSEST_PRECEDENCE)?),
-                })
-            }
+            (TokenKind::Operator, "\\A" | "\\AA") => self.read_condition(Quantifier::ForAll),
+            (TokenKind::Operator, "\\E" | "\\EE") => self.read_condition(Quantifier::ThereIs),
+            (TokenKind::Name, "LAMBDA") => self.read_condition(Quantifier::Lambda),
             (TokenKind::Name, "CHOOSE") => {
                 self.position += 1;
                 let bound: Bound = self.read_bound()?;
                 self.pass(":")?;
                 Some(Expression::Selection {
+                    selected: SelectedMembers::One,
                     bound: Box::new(bound),
                     condition: Box::new(self.read_expression(LOOSEST_PRECEDENCE)?),
                 })
@@ -229,6 +225,18 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
             (TokenKind::Name, word) if !WORDS_OF_LANGUAGE.contains(&word) => self.read_named(),
             _ => None,
         }
+    }
+
+    /// `\E name \in Set : condition`, or the same with another quantifier.
+    fn read_condition(&mut self, quantifier: Quantifier) -> Option<Expression<'a>> {
+        self.position += 1;
+        let bounds: Vec<Bound> = self.read_bounds()?;
+        self.pass(":")?;
+        Some(Expression::Condition {
+            quantifier,
+            bounds,
+            condition: Box::new(self.read_expression(LOOSEST_PRECEDENCE)?),
+        })
     }
 
     /// Conditions one under the other, each after the same sign.
@@ -355,11 +363,13 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
             {
                 let bound: Bound = bound_of_selection(*left, *right)?;
                 Some(Expression::Selection {
+                    selected: SelectedMembers::Several,
                     bound: Box::new(bound),
                     condition: Box::new(self.read_expression(LOOSEST_PRECEDENCE)?),
                 })
             }
             value => Some(Expression::ValuePerMember {
+                gathering: Gathering::Set,
                 bounds: self.read_bounds()?,
                 value: Box::new(value),
             }),
@@ -387,6 +397,7 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                 let bounds: Vec<Bound> = reader.read_bounds()?;
                 reader.pass("|->")?;
                 Some(Expression::ValuePerMember {
+                    gathering: Gathering::Function,
                     bounds,
                     value: Box::new(reader.read_expression(LOOSEST_PRECEDENCE)?),
                 })
@@ -499,6 +510,7 @@ impl<'t, 'a> ExpressionReader<'t, 'a> {
                 value
             } else {
                 Expression::ValuePerMember {
+                    gathering: Gathering::Function,
                     bounds,
                     value: Box::new(value),
                 }

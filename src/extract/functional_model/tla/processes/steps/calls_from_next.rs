@@ -56,7 +56,9 @@ fn add_calls<'e, 'a>(
                 add_calls(value_reader, action_id, operand, scope, calls);
             }
         }
-        Expression::Condition { bounds, condition } => {
+        Expression::Condition {
+            bounds, condition, ..
+        } => {
             let inside: Scope = value_reader.with_bounds(bounds, scope);
             add_calls(value_reader, action_id, condition, &inside, calls);
         }

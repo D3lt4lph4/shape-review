@@ -1,4 +1,5 @@
-//! The routes of the HTTP contract: a method and an address, with what each comes from.
+//! The routes of the HTTP contract: a method, an address and perhaps a query, with what each
+//! comes from.
 
 mod http_method;
 mod http_route;

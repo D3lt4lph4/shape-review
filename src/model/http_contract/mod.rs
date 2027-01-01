@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// routes are then only those that could still be told.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct HttpContract {
-    /// By address, then by method.
+    /// By address, then by query, the routes without one first, then by method.
     pub routes: Vec<HttpRoute>,
     /// The actions and the state functions that have none, in the order of the files. A variable that
     /// is not served is not told.

@@ -237,12 +237,16 @@ impl<'e, 's, 'a> ValueTracer<'e, 's, 'a> {
             Expression::Operation { operator, operands } => {
                 self.trace_operation(operator, operands, scope)
             }
-            Expression::Condition { bounds, condition } => {
+            Expression::Condition {
+                bounds, condition, ..
+            } => {
                 let inside: ScopeOf = self.scope_with_members(bounds, scope);
                 self.trace(condition, &inside);
                 ValueOrigins::default()
             }
-            Expression::Selection { bound, condition } => {
+            Expression::Selection {
+                bound, condition, ..
+            } => {
                 let inside: ScopeOf = self.scope_with_members(std::slice::from_ref(bound), scope);
                 self.trace(condition, &inside);
                 match (&bound.names[..], &bound.set) {
@@ -250,7 +254,7 @@ impl<'e, 's, 'a> ValueTracer<'e, 's, 'a> {
                     _ => ValueOrigins::untraced(),
                 }
             }
-            Expression::ValuePerMember { bounds, value } => {
+            Expression::ValuePerMember { bounds, value, .. } => {
                 let inside: ScopeOf = self.scope_with_members(bounds, scope);
                 self.trace(value, &inside)
             }

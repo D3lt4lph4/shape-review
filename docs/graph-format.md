@@ -1,4 +1,4 @@
-# Graph file format (version 17)
+# Graph file format (version 18)
 
 The graph file is the contract between the two halves of the project. The extractor writes it and the viewer reads it. It is one JSON object.
 
@@ -8,7 +8,7 @@ The extractor reads Java, Rust and TypeScript (with Vue single-file components),
 
 ```json
 {
-  "version": 17,
+  "version": 18,
   "repo": "btlr",
   "base": { "ref": "main", "commit": "fff906d" },
   "head": { "ref": "epic-8-phase-4-frontend", "commit": "7edacbf" },
@@ -51,6 +51,8 @@ Version 15 adds `httpContract` on the graph: the routes that follow from the TLA
 Version 16 adds `readers` on served variables and state functions: the names of the actors that read each, which `@served` now gives. It also adds the kinds `servedWithoutReader`, `programAsReader` and `readerNamedTwice` of `modelFaults`; `undeclaredActor` and `noActorsModule` now tell of readers too, and `actorWithoutAction` no longer tells of an actor that only reads. The routes did not change.
 
 Version 17 adds `processes` on the graph: the lives of the members of kept collections through a status, read from the TLA+ model (see "Processes"). Nothing else changed.
+
+Version 18 changes the routes that follow from a model (see "The HTTP contract"): a collection is also read as a list, a selection of a variable is read at the address of the variable with a `query`, one record per member of a collection joins the routes of the collection (`joinedElements`), and the methods `PATCH` and `DELETE` change and remove one member. It adds the kinds `joinsUnservedCollection` and `joinedForOtherReaders` of faults of `httpContract`.
 
 The TypeScript reader added, still in version 4 because every addition has a default and no existing field changed shape: `lang` on class and package nodes, the class types `component`, `store` and `composable`, the field kind `event`, the relations `requests` and `renders`, and `trigger` and `request` on methods. A reader that does not know them can ignore them. Later additions in the same way: `source` and `sourceBefore` on methods; `uses` links from classes to libraries (the format always allowed `uses` links, but no graph had any), and `usedIn` on overlaps; `touched` and `stack` on methods (see "Call stacks"); `findings` (see "Findings"), which a reader of an older file takes as absent rather than empty; `project` on class nodes and `projects` on the graph (see "Projects"), absent in an older file. A graph of a repository with several languages has a common top package above the language roots (see "Several languages"), so the root of a language's tree then has a parent.
 
@@ -426,7 +428,9 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
   "routes": [
     { "method": "GET", "address": "/api/shed-rule", "element": "variable:ToolShed/shedRule" },
     { "method": "PUT", "address": "/api/shed-rule", "element": "action:ToolShed/ChangeLongestLoan" },
-    { "method": "PUT", "address": "/api/shed-rule", "element": "action:ToolShed/CloseShed" } ],
+    { "method": "PUT", "address": "/api/shed-rule", "element": "action:ToolShed/CloseShed" },
+    { "method": "GET", "address": "/api/tool-loans", "element": "variable:ToolShed/toolLoans", "joinedElements": [ "stateFunction:ToolShed/DueDays" ] },
+    { "method": "GET", "address": "/api/tool-loans", "query": "only=late-tool-loans", "element": "stateFunction:ToolShed/LateToolLoans" } ],
   "elementsWithoutRoute": [ { "element": "action:ToolShed/ForgetWornTool", "reason": "doneByProgramOnly" } ],
   "faults": [ { "kind": "actionWithoutActor", "text": "LendTool has no @actor saying who does it", "place": { "file": "model/tla/ToolShed.tla", "line": 46 } } ],
   "warnings": [ { "kind": "sharedRoute", "text": "PUT /api/shed-rule: action ChangeLongestLoan and action CloseShed give the same route; the convention cannot tell them apart yet", "elements": [ "action:ToolShed/ChangeLongestLoan", "action:ToolShed/CloseShed" ] } ] }
@@ -434,16 +438,27 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
 
 `httpContract` stands on the graph, beside `nodes`, and is absent without a TLA+ model. No route is written in a model: each follows from what the model serves (`@served`) and from who does its actions (`@actor`). An `element` is the id of a node, which has the name and the rest; the node does not repeat its routes. Who reaches a route is on that node: the `readers` of what is served, the `actors` of an action. Every route has at least one person or service among them. In a comparison of two commits the contract is that of the head, and its routes have no status.
 
-`routes` are in the order of their addresses, then of their methods. In an address, a name is in lower case with a hyphen between its words, and `{id}` stands for the id of one member of a collection:
+`routes` are in the order of their addresses, then of their queries (the routes without one first), then of the names of their methods. Two routes are the same only when their `method`, `address` and `query` are all equal. In an address and in a query, a name is in lower case with a hyphen between its words, and `{id}` stands for the id of one member of a collection. `query` is what follows the `?` of the address, absent when there is none:
 
-| `method` | `address` | the element |
-|---|---|---|
-| `GET` | `/api/<name>` | a served variable that is one aggregate, or a served state function |
-| `GET` | `/api/<name>/{id}` | a served variable that is a collection |
-| `POST` | `/api/<variable>` | an action of a person or a service on a collection |
-| `PUT` | `/api/<variable>` | an action of a person or a service on a variable that is one aggregate |
+| `method` | `address` | `query` | the element |
+|---|---|---|---|
+| `GET` | `/api/<name>` | | a served variable: one aggregate, or the list of a collection |
+| `GET` | `/api/<name>/{id}` | | a served variable that is a collection |
+| `GET` | `/api/<variable>` | `only=<name>` | a served state function that is a selection of one variable, which may itself not be served |
+| `GET` | `/api/<name>` | | any other served state function that does not join a collection |
+| `PUT` | `/api/<variable>` | | an action of a person or a service on a variable that is one aggregate |
+| `PATCH` | `/api/<variable>/{id}` | | an action of one on a collection, that changes one member |
+| `DELETE` | `/api/<variable>/{id}` | | an action of one on a collection, that removes one member |
+| `POST` | `/api/<variable>` | | any other action of one on a collection: it adds a member, touches several at once, or is written in another way |
 
-`elementsWithoutRoute` are the actions and the state functions that nobody reaches over HTTP, in the order of the files. A variable that is not served is not told. The `reason` is `notServed` (a state function without `@served`) or `doneByProgramOnly` (an action whose actors are all of the kind `program`).
+What a state function gives is read from the way its body is written, when it has no parameter. Parentheses around it are passed over; anything that is not written so, a `LET` included, is "any other":
+
+- a selection gives values of one variable unchanged: `{x \in S : condition}` and `CHOOSE x \in S : condition`, where `S` is a collection or a selection of one; `IF condition THEN value ELSE None`, in either order of the branches, where `value` is a selection or the variable itself; or the name of a definition without parameters that is a selection;
+- one record per member is `{[field |-> value, ...] : x \in V}`, where `V` is a collection. Such a state function has no route of its own: its fields join those of each member, and the two `GET` routes of `V` name it in `joinedElements`, the ids of the state functions that join, in the order of the files. The field is absent when there is none.
+
+What an action does to a collection is read in the same way, with `m` or `key` a name that `\E` binds in the same definition: `V' = (V \ {m}) \cup {[m EXCEPT ...]}` and `V' = [V EXCEPT ![key]...]`, every replacement at the same key, change one member; `V' = V \ {m}` removes one. The definitions that the action names are read too, without what is passed to their parameters. An action that gives `V'` in several places does what all of them do, and is "any other" when they differ or when it uses `V'` in another way.
+
+`elementsWithoutRoute` are the actions and the state functions that nobody reaches over HTTP, in the order of the files. A variable that is not served is not told. A served state function that joins a collection is not among them. The `reason` is `notServed` (a state function without `@served`) or `doneByProgramOnly` (an action whose actors are all of the kind `program`).
 
 `faults` prevent the contract: with one, the routes are only those that could still be told. They are in the order of their places.
 
@@ -453,6 +468,8 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
 | `markOutsideModels` | `@served` or `@actor` on something that is in no model |
 | `variableWithoutAggregate` | a variable that is neither one aggregate nor a collection of aggregates of one kind |
 | `actionNotOnOneVariable` | an action of a person or a service that changes no variable, or several |
+| `joinsUnservedCollection` | a served state function that gives one record per member of a collection that is not served |
+| `joinedForOtherReaders` | the same for a collection that is served, but not to every reader of the state function |
 | `servedWithoutReader`, `programAsReader`, `readerNamedTwice`, `undeclaredActor`, `actorWithoutAction`, `actorDeclaredTwice`, `actorWithoutSentence`, `noActorsModule` | the same fault of `modelFaults` |
 | `unknownMark`, `misplacedMark` | the same fault of `modelFaults`, when the mark is `@served`, `@actor`, `@person`, `@service` or `@program` |
 
@@ -460,7 +477,7 @@ An action with neither `inSteps` nor `oneStepReason` is not reported: whether it
 
 | `kind` | what it reports |
 |---|---|
-| `sharedRoute` | two elements or more that give one method at one address |
+| `sharedRoute` | two elements or more that give one method at one address with one query. The actions that change one member of the same collection share their `PATCH` by design, and give none: what is sent says which fields change |
 
 `elementsWithoutRoute`, `faults` and `warnings` are each absent when there is none.
 

@@ -1,0 +1,10 @@
+GET   /api/repairs       variable repairs
+POST  /api/repairs       action TakeInTool
+GET   /api/repairs/{id}  variable repairs
+PATCH /api/repairs/{id}  action StartRepair
+PATCH /api/repairs/{id}  action EndRepair
+PATCH /api/repairs/{id}  action ReopenRepair
+
+no route
+  computed WaitingRepairs: not served
+  action GiveUpOldRepairs: of the program only

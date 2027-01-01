@@ -1,7 +1,8 @@
 //! Which elements of a model have a route, at which address, and why the others have none.
 
 use super::{
-    actors_of_reading_room, http_contract_of, http_contract_with, reading_room, routes_from,
+    actors_of_reading_room, http_contract_of, http_contract_with, reading_room, requests_from,
+    routes_from,
 };
 use crate::extract::functional_model::tla::tests::{model_of, UNEXTENDED};
 use crate::model::{ElementWithoutRoute, HttpContract, HttpMethod, HttpRoute, ReasonWithoutRoute};
@@ -16,22 +17,23 @@ fn a_sound_model_has_no_fault() {
 }
 
 #[test]
-fn the_routes_are_in_the_order_of_their_addresses_then_of_their_methods() {
+fn the_routes_are_in_the_order_of_their_addresses_then_of_their_queries_then_of_their_methods() {
     let http_contract: HttpContract = room();
-    let methods_and_addresses: Vec<(HttpMethod, &str)> = http_contract
+    let requests: Vec<String> = http_contract
         .routes
         .iter()
-        .map(|route: &HttpRoute| (route.method, route.address.as_str()))
+        .map(HttpRoute::written_request)
         .collect();
     assert_eq!(
-        methods_and_addresses,
+        requests,
         [
-            (HttpMethod::Post, "/api/book-loans"),
-            (HttpMethod::Get, "/api/book-loans/{id}"),
-            (HttpMethod::Get, "/api/late-loans"),
-            (HttpMethod::Get, "/api/opening-hours"),
-            (HttpMethod::Put, "/api/opening-hours"),
-            (HttpMethod::Put, "/api/visitor-count"),
+            "GET /api/book-loans",
+            "POST /api/book-loans",
+            "GET /api/book-loans?only=late-loans",
+            "GET /api/book-loans/{id}",
+            "GET /api/opening-hours",
+            "PUT /api/opening-hours",
+            "PUT /api/visitor-count",
         ]
     );
 }
@@ -42,24 +44,39 @@ fn a_served_variable_of_one_aggregate_is_read_at_its_name() {
     let expected: HttpRoute = HttpRoute {
         method: HttpMethod::Get,
         address: "/api/opening-hours".to_string(),
+        query: None,
         element_id: "variable:ReadingRoom/openingHours".to_string(),
+        joined_element_ids: vec![],
     };
     assert!(http_contract.routes.contains(&expected));
 }
 
 #[test]
-fn a_served_collection_is_read_one_member_at_a_time() {
+fn a_served_collection_is_read_as_a_list_and_one_member_at_a_time() {
     assert_eq!(
         routes_from(&room(), "variable:ReadingRoom/bookLoans"),
-        [(HttpMethod::Get, "/api/book-loans/{id}")]
+        [
+            (HttpMethod::Get, "/api/book-loans"),
+            (HttpMethod::Get, "/api/book-loans/{id}")
+        ]
     );
 }
 
 #[test]
 fn a_served_state_function_is_read_at_its_name() {
+    let http_contract: HttpContract =
+        http_contract_with("HasHours ==", "\\* @served librarian\nHasHours ==");
     assert_eq!(
-        routes_from(&room(), "stateFunction:ReadingRoom/LateLoans"),
-        [(HttpMethod::Get, "/api/late-loans")]
+        routes_from(&http_contract, "stateFunction:ReadingRoom/HasHours"),
+        [(HttpMethod::Get, "/api/has-hours")]
+    );
+}
+
+#[test]
+fn a_served_selection_is_read_at_the_address_of_its_variable_with_a_query() {
+    assert_eq!(
+        requests_from(&room(), "stateFunction:ReadingRoom/LateLoans"),
+        ["GET /api/book-loans?only=late-loans"]
     );
 }
 

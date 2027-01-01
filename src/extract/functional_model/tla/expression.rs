@@ -42,17 +42,20 @@ pub(super) enum Expression<'a> {
     },
     /// `\A`, `\E` and `LAMBDA`.
     Condition {
+        quantifier: Quantifier,
         bounds: Vec<Bound<'a>>,
         condition: Box<Expression<'a>>,
     },
     /// `CHOOSE name \in Set : condition` and `{name \in Set : condition}`: a member, or some, of the
     /// set.
     Selection {
+        selected: SelectedMembers,
         bound: Box<Bound<'a>>,
         condition: Box<Expression<'a>>,
     },
     /// `{value : name \in Set}` and `[name \in Set |-> value]`.
     ValuePerMember {
+        gathering: Gathering,
         bounds: Vec<Bound<'a>>,
         value: Box<Expression<'a>>,
     },
@@ -81,6 +84,35 @@ pub(super) enum Expression<'a> {
     },
     /// What gives a value that is not followed, with the expressions inside it.
     Unfollowed(Vec<Expression<'a>>),
+}
+
+/// What says for which values of the names it binds a condition is to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Quantifier {
+    /// `\A` and `\AA`.
+    ForAll,
+    /// `\E` and `\EE`.
+    ThereIs,
+    /// `LAMBDA`: for the values it is called with.
+    Lambda,
+}
+
+/// How many members of its set a selection gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SelectedMembers {
+    /// `CHOOSE name \in Set : condition`.
+    One,
+    /// `{name \in Set : condition}`.
+    Several,
+}
+
+/// What the values made from the members of a set stand together in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gathering {
+    /// `{value : name \in Set}`.
+    Set,
+    /// `[name \in Set |-> value]`, or `Name[name \in Set] == value`.
+    Function,
 }
 
 /// The signs that compare a value to another, or to those of a set.

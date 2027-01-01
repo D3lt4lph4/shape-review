@@ -1,11 +1,15 @@
 //! The HTTP contract that follows from a model, on a reading room (`fixtures/reading_room/`), on the
-//! lending library that the Python tool reads too (`fixtures/lending_library/`) and on a tool shed
-//! whose elements share routes (`fixtures/tool_shed/`).
+//! lending library that the Python tool reads too (`fixtures/lending_library/`), on a tool shed whose
+//! elements share routes (`fixtures/tool_shed/`) and on a bike hire that has every kind of route
+//! (`fixtures/bike_hire/`), whose contract is compared whole with that of the Python tool.
 
 mod aggregates;
 mod agreement_with_python_tool;
+mod collection_changes;
 mod faults;
+mod records_per_member;
 mod routes;
+mod selections;
 mod warnings;
 
 use super::model_of;
@@ -39,6 +43,22 @@ fn replaced(text: &str, written: &str, replacement: &str) -> String {
     text.replace(written, replacement)
 }
 
+/// The room with these definitions before `Next`, which also names `action_names`.
+fn reading_room_with(definitions: &[&str], action_names: &[&str]) -> String {
+    let more_alternatives: String = action_names
+        .iter()
+        .map(|action_name: &&str| format!("{action_name} \\/ "))
+        .collect();
+    replaced(
+        &reading_room(),
+        "Next == ChangeHours",
+        &format!(
+            "{}\n\nNext == {more_alternatives}ChangeHours",
+            definitions.join("\n\n")
+        ),
+    )
+}
+
 /// The contract of the room with `written` replaced by `replacement`.
 fn http_contract_with(written: &str, replacement: &str) -> HttpContract {
     http_contract_of(
@@ -57,6 +77,16 @@ fn routes_from<'c>(
         .iter()
         .filter(|route: &&HttpRoute| route.element_id == element_id)
         .map(|route: &HttpRoute| (route.method, route.address.as_str()))
+        .collect()
+}
+
+/// The requests of the routes that come from an element: `GET /api/book-loans?only=late-loans`.
+fn requests_from(http_contract: &HttpContract, element_id: &str) -> Vec<String> {
+    http_contract
+        .routes
+        .iter()
+        .filter(|route: &&HttpRoute| route.element_id == element_id)
+        .map(HttpRoute::written_request)
         .collect()
 }
 
