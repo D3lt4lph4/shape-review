@@ -1,10 +1,10 @@
 {
-  "version": 17,
+  "version": 18,
   "repo": "tool-shed",
   "base": null,
   "head": {
     "ref": "main",
-    "commit": "44a5cd3"
+    "commit": "7c0fb66"
   },
   "nodes": [
     {
@@ -556,24 +556,29 @@
         "element": "stateFunction:ToolShed/ToolCount"
       },
       {
+        "method": "GET",
+        "address": "/api/tool-loans",
+        "element": "variable:ToolShed/toolLoans"
+      },
+      {
         "method": "POST",
         "address": "/api/tool-loans",
         "element": "action:ToolShed/LendTool"
       },
       {
-        "method": "POST",
-        "address": "/api/tool-loans",
-        "element": "action:ToolShed/RenewLoan"
-      },
-      {
-        "method": "POST",
-        "address": "/api/tool-loans",
+        "method": "DELETE",
+        "address": "/api/tool-loans/{id}",
         "element": "action:ToolShed/TakeToolBack"
       },
       {
         "method": "GET",
         "address": "/api/tool-loans/{id}",
         "element": "variable:ToolShed/toolLoans"
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/tool-loans/{id}",
+        "element": "action:ToolShed/RenewLoan"
       }
     ],
     "elementsWithoutRoute": [
@@ -598,16 +603,8 @@
           "variable:ToolShed/toolCount",
           "stateFunction:ToolShed/ToolCount"
         ]
-      },
-      {
-        "kind": "sharedRoute",
-        "text": "POST /api/tool-loans: action LendTool, action RenewLoan and action TakeToolBack give the same route; the convention cannot tell them apart yet",
-        "elements": [
-          "action:ToolShed/LendTool",
-          "action:ToolShed/RenewLoan",
-          "action:ToolShed/TakeToolBack"
-        ]
       }
     ]
-  }
+  },
+  "processes": []
 }

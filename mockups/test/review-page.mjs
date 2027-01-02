@@ -41,9 +41,11 @@ class PageElement {
 
 /**
  * Starts the page on a graph, at a computer's width where `isWide`, from an address that ends with `addressParameters`
- * (the call stacks and the address wait for the next turn). Gives the bar of tabs, the findings, the stacks, the places of
- * the drawings with the bar over them, the sheet, `select`, which goes to an element as a finding does, and `show`,
- * which starts the same page on another graph.
+ * (the call stacks are drawn and the address followed only once `finishLoading` is awaited). Gives the bar of tabs,
+ * the findings, the stacks, the places of the drawings with the bar over them, the sheet, `select`, which goes to an
+ * element as a finding does, and `show`, which starts the same page on another graph.
+ *
+ * The page's timers are held here and run by `finishLoading`, so that no test depends on how long the machine takes.
  */
 export function startReviewPage(graph, size = { width: 0, height: 0 }, { isWide = false, addressParameters = '' } = {}) {
   const page = fs.readFileSync(new URL('../review-app.html', import.meta.url), 'utf8');
@@ -54,8 +56,9 @@ export function startReviewPage(graph, size = { width: 0, height: 0 }, { isWide 
     body: newElement('body'), getElementById: elementWithId, querySelector: (selector) => (selector === '.rv-tabs' ? tabs : pane),
     createElement: newElement, createElementNS: (_, tag) => newElement(tag), createTextNode: (text) => text,
   };
+  const heldTimerCallbacks = [];
   const context = {
-    document, console, URLSearchParams, setTimeout, performance, location: { search: addressParameters }, scrollY: 0, scrollTo() {}, addEventListener() {}, matchMedia: () => ({ matches: isWide }),
+    document, console, URLSearchParams, setTimeout: (callback) => { heldTimerCallbacks.push(callback); }, performance, location: { search: addressParameters }, scrollY: 0, scrollTo() {}, addEventListener() {}, matchMedia: () => ({ matches: isWide }),
     requestAnimationFrame: () => 0, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} },
   };
   context.window = context; vm.createContext(context);
@@ -64,11 +67,13 @@ export function startReviewPage(graph, size = { width: 0, height: 0 }, { isWide 
   RV.startMap = () => {}; RV.mapShown = () => {}; RV.trace = () => {};
   const show = (anyGraph) => RV.show(JSON.stringify(anyGraph), null, anyGraph);
   show(graph);
+  // `setImmediate` comes after every promise callback that is waiting, among them the one that draws the call stacks.
+  const finishLoading = async () => { await new Promise(setImmediate); heldTimerCallbacks.splice(0).forEach((callback) => callback()); };
   const offeredButtons = () => tabs.all('button').filter((button) => !button.hidden);
   return {
     tabs, tabNames: () => offeredButtons().map((button) => button.textContent), openTab: (name) => offeredButtons().find((button) => button.textContent === name).onclick(),
     shownTab: () => tabs.all('button').find((button) => button.attributes['aria-pressed'] === 'true').textContent, followLinkToTab: RV.tab,
     findings: elementWithId('fd'), stacks: elementWithId('cs'),modelPane: elementWithId('rv-md'), bar: elementWithId('mv-bar'), sheet: elementWithId('mv-sheet'), variables: elementWithId('mv-variables'), openedVariable: elementWithId('mv-variable'),
-    full: elementWithId('mv-full'), contract: elementWithId('mv-contract'), processes: elementWithId('mv-processes'), rules: elementWithId('mv-rules'), select: RV.modelFocus, show,
+    full: elementWithId('mv-full'), contract: elementWithId('mv-contract'), processes: elementWithId('mv-processes'), rules: elementWithId('mv-rules'), select: RV.modelFocus, show, finishLoading,
   };
 }

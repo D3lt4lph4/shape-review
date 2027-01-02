@@ -259,9 +259,12 @@
     describeTlaPlaces([actor]);
   }
   function describeRoute(route) {
-    addTitle(route.method + ' ' + route.address, 'route', '');
+    addTitle(route.method + ' ' + addressWithQuery(route), 'route', '');
     if (route.sharedRouteText) addElement(sheet, 'p', 'mv-missing', route.sharedRouteText);
-    addElementList('Comes from', contract.rows.filter(function (row) { return row.route === route; }).map(function (row) { return row.element; }));
+    var rows = contract.rows.filter(function (row) { return row.route === route; });
+    function elementsOfRows(areJoined) { return rows.filter(function (row) { return row.isJoined === areJoined; }).map(function (row) { return row.element; }); }
+    addElementList('Comes from', elementsOfRows(false));
+    addElementList('Also carries', elementsOfRows(true));
   }
   /** What covers a rule, by its full path, which is also its place; a check of every state has only the place of the rule. */
   function describeRuleCover(ruleCover) {

@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "repo": "repair-desk",
   "base": null,
   "head": {
@@ -398,29 +398,34 @@
   "httpContract": {
     "routes": [
       {
+        "method": "GET",
+        "address": "/api/repairs",
+        "element": "variable:RepairDesk/repairs"
+      },
+      {
         "method": "POST",
         "address": "/api/repairs",
         "element": "action:RepairDesk/TakeInTool"
       },
       {
-        "method": "POST",
-        "address": "/api/repairs",
-        "element": "action:RepairDesk/StartRepair"
-      },
-      {
-        "method": "POST",
-        "address": "/api/repairs",
-        "element": "action:RepairDesk/EndRepair"
-      },
-      {
-        "method": "POST",
-        "address": "/api/repairs",
-        "element": "action:RepairDesk/ReopenRepair"
-      },
-      {
         "method": "GET",
         "address": "/api/repairs/{id}",
         "element": "variable:RepairDesk/repairs"
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/repairs/{id}",
+        "element": "action:RepairDesk/StartRepair"
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/repairs/{id}",
+        "element": "action:RepairDesk/EndRepair"
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/repairs/{id}",
+        "element": "action:RepairDesk/ReopenRepair"
       }
     ],
     "elementsWithoutRoute": [
@@ -431,18 +436,6 @@
       {
         "element": "action:RepairDesk/GiveUpOldRepairs",
         "reason": "doneByProgramOnly"
-      }
-    ],
-    "warnings": [
-      {
-        "kind": "sharedRoute",
-        "text": "POST /api/repairs: action TakeInTool, action StartRepair, action EndRepair and action ReopenRepair give the same route; the convention cannot tell them apart yet",
-        "elements": [
-          "action:RepairDesk/TakeInTool",
-          "action:RepairDesk/StartRepair",
-          "action:RepairDesk/EndRepair",
-          "action:RepairDesk/ReopenRepair"
-        ]
       }
     ]
   },

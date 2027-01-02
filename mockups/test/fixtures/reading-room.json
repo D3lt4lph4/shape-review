@@ -1,10 +1,10 @@
 {
-  "version": 17,
+  "version": 18,
   "repo": "reading-room",
   "base": null,
   "head": {
     "ref": "main",
-    "commit": "d29d339"
+    "commit": "708370d"
   },
   "nodes": [
     {
@@ -470,19 +470,25 @@
   "httpContract": {
     "routes": [
       {
+        "method": "GET",
+        "address": "/api/book-loans",
+        "element": "variable:ReadingRoom/bookLoans"
+      },
+      {
         "method": "POST",
         "address": "/api/book-loans",
         "element": "action:ReadingRoom/LendBook"
       },
       {
         "method": "GET",
-        "address": "/api/book-loans/{id}",
-        "element": "variable:ReadingRoom/bookLoans"
+        "address": "/api/book-loans",
+        "query": "only=late-loans",
+        "element": "stateFunction:ReadingRoom/LateLoans"
       },
       {
         "method": "GET",
-        "address": "/api/late-loans",
-        "element": "stateFunction:ReadingRoom/LateLoans"
+        "address": "/api/book-loans/{id}",
+        "element": "variable:ReadingRoom/bookLoans"
       },
       {
         "method": "GET",
@@ -510,5 +516,6 @@
         "reason": "doneByProgramOnly"
       }
     ]
-  }
+  },
+  "processes": []
 }

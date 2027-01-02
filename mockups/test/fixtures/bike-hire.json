@@ -1,0 +1,762 @@
+{
+  "version": 18,
+  "repo": "bike-hire",
+  "base": null,
+  "head": {
+    "ref": "main",
+    "commit": "b52fd42"
+  },
+  "nodes": [
+    {
+      "kind": "model",
+      "id": "model:BikeHire",
+      "name": "BikeHire",
+      "status": "unchanged",
+      "sentence": "A shop that hires bikes out, with what is read of its hires and how one hire changes.",
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 1
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "variable:BikeHire/hirePrice",
+      "name": "hirePrice",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "What a day costs, once the keeper has said it.",
+      "cover": "declared",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 13
+      },
+      "heldParts": [
+        {
+          "part": "part:BikeHire/HirePrice",
+          "multiplicity": "optional"
+        }
+      ],
+      "served": true,
+      "readers": [
+        "keeper",
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "variable",
+      "id": "variable:BikeHire/hires",
+      "name": "hires",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "Every hire that was not cancelled.",
+      "cover": "declared",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 16
+      },
+      "heldParts": [
+        {
+          "part": "part:BikeHire/Hire",
+          "multiplicity": "many"
+        }
+      ],
+      "served": true,
+      "readers": [
+        "keeper",
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:BikeHire/HirePrice",
+      "name": "HirePrice",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "What a day costs.",
+      "cover": "declared",
+      "definition": "[perDay : Nat]",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 19
+      },
+      "fields": [
+        {
+          "name": "perDay",
+          "set": "Nat"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "part",
+      "id": "part:BikeHire/Hire",
+      "name": "Hire",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "One bike hired by somebody.",
+      "cover": "declared",
+      "definition": "[id : Nat, bike : Bikes, dayCount : Nat, state : {\"running\", \"ended\"}]",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 22
+      },
+      "fields": [
+        {
+          "name": "id",
+          "set": "Nat"
+        },
+        {
+          "name": "bike",
+          "set": "Bikes"
+        },
+        {
+          "name": "dayCount",
+          "set": "Nat"
+        },
+        {
+          "name": "state",
+          "set": "{\"running\", \"ended\"}"
+        }
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/ChangeHirePrice",
+      "name": "ChangeHirePrice",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The keeper says what a day costs.",
+      "cover": "declared",
+      "definition": "hirePrice' \\in HirePrice /\\ UNCHANGED hires",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 52
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/HireBike",
+      "name": "HireBike",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "A hirer takes a bike that is not out.",
+      "cover": "declared",
+      "definition": "/\\ hirePrice # None /\\ \\E newHire \\in Hire : /\\ newHire.state = \"running\" /\\ \\A hire \\in hires : hire.id < newHire.id /\\ \\A hire \\in RunningHires : hire.bike # newHire.bike /\\ hires' = hires \\cup {newHire} /\\ UNCHANGED hirePrice",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 56
+      },
+      "actors": [
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/ExtendHire",
+      "name": "ExtendHire",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "A hirer keeps the bike one day more.",
+      "cover": "declared",
+      "definition": "/\\ \\E hire \\in RunningHires : hires' = (hires \\ {hire}) \\cup {[hire EXCEPT !.dayCount = @ + 1]} /\\ UNCHANGED hirePrice",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 67
+      },
+      "actors": [
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/EndHire",
+      "name": "EndHire",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "A hirer brings the bike back.",
+      "cover": "declared",
+      "definition": "/\\ \\E hire \\in RunningHires : hires' = (hires \\ {hire}) \\cup {[hire EXCEPT !.state = \"ended\"]} /\\ UNCHANGED hirePrice",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 74
+      },
+      "actors": [
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/CancelHire",
+      "name": "CancelHire",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The keeper cancels a hire, which is then forgotten.",
+      "cover": "declared",
+      "definition": "/\\ \\E hire \\in hires : hires' = hires \\ {hire} /\\ UNCHANGED hirePrice",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 81
+      },
+      "actors": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "action",
+      "id": "action:BikeHire/ForgetEndedHires",
+      "name": "ForgetEndedHires",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "Every hire that ended is forgotten.",
+      "cover": "declared",
+      "definition": "hires' = RunningHires /\\ UNCHANGED hirePrice",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 87
+      },
+      "actors": [
+        "clock"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:BikeHire/PriceToPay",
+      "name": "PriceToPay",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The price, when it is not for nothing.",
+      "cover": "declared",
+      "definition": "IF hirePrice # None /\\ hirePrice.perDay > 0 THEN hirePrice ELSE None",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 26
+      },
+      "served": true,
+      "readers": [
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:BikeHire/RunningHires",
+      "name": "RunningHires",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The hires whose bike is out.",
+      "cover": "declared",
+      "definition": "{hire \\in hires : hire.state = \"running\"}",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 30
+      },
+      "served": true,
+      "readers": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:BikeHire/LatestRunningHire",
+      "name": "LatestRunningHire",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The running hire that began last, if a bike is out.",
+      "cover": "declared",
+      "definition": "IF RunningHires = {} THEN None ELSE CHOOSE hire \\in RunningHires : \\A otherHire \\in RunningHires : otherHire.id <= hire.id",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 34
+      },
+      "served": true,
+      "readers": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:BikeHire/HireCosts",
+      "name": "HireCosts",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "What each hire costs.",
+      "cover": "declared",
+      "definition": "{[hireId |-> hire.id, cost |-> hire.dayCount * hirePrice.perDay] : hire \\in hires}",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 40
+      },
+      "served": true,
+      "readers": [
+        "hirer"
+      ],
+      "code": []
+    },
+    {
+      "kind": "stateFunction",
+      "id": "stateFunction:BikeHire/HiresLasting",
+      "name": "HiresLasting",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "The hires that last this many days.",
+      "cover": "declared",
+      "definition": "{hire \\in hires : hire.dayCount = dayCount}",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 44
+      },
+      "served": true,
+      "readers": [
+        "keeper"
+      ],
+      "code": []
+    },
+    {
+      "kind": "invariant",
+      "id": "invariant:BikeHire/TypeOk",
+      "name": "TypeOk",
+      "status": "unchanged",
+      "models": [
+        "model:BikeHire"
+      ],
+      "sentence": "What is kept has its shape.",
+      "cover": "declared",
+      "definition": "/\\ hirePrice \\in HirePrice \\cup {None} /\\ hires \\subseteq Hire",
+      "section": {
+        "file": "BikeHire"
+      },
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 99
+      },
+      "statedBy": []
+    }
+  ],
+  "links": [
+    {
+      "from": "variable:BikeHire/hirePrice",
+      "to": "part:BikeHire/HirePrice",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "variable:BikeHire/hires",
+      "to": "part:BikeHire/Hire",
+      "kind": "holds",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/ChangeHirePrice",
+      "to": "variable:BikeHire/hirePrice",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/HireBike",
+      "to": "variable:BikeHire/hires",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/HireBike",
+      "to": "variable:BikeHire/hirePrice",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/HireBike",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/ExtendHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/ExtendHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/EndHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/EndHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/CancelHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/CancelHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/ForgetEndedHires",
+      "to": "variable:BikeHire/hires",
+      "kind": "changes",
+      "status": "unchanged"
+    },
+    {
+      "from": "action:BikeHire/ForgetEndedHires",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/PriceToPay",
+      "to": "variable:BikeHire/hirePrice",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/RunningHires",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/LatestRunningHire",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/LatestRunningHire",
+      "to": "stateFunction:BikeHire/RunningHires",
+      "kind": "builtFrom",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/HireCosts",
+      "to": "variable:BikeHire/hirePrice",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/HireCosts",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "stateFunction:BikeHire/HiresLasting",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "variable:BikeHire/hirePrice",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "variable:BikeHire/hires",
+      "kind": "reads",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/ChangeHirePrice",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/HireBike",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/ExtendHire",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/EndHire",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/CancelHire",
+      "kind": "keptBy",
+      "status": "unchanged"
+    },
+    {
+      "from": "invariant:BikeHire/TypeOk",
+      "to": "action:BikeHire/ForgetEndedHires",
+      "kind": "keptBy",
+      "status": "unchanged"
+    }
+  ],
+  "overlaps": [],
+  "findings": [
+    {
+      "kind": "invariantWithoutTest",
+      "text": "No test states 1 invariant.",
+      "element": "invariant:BikeHire/TypeOk",
+      "evidence": [
+        {
+          "text": "TypeOk: What is kept has its shape.",
+          "element": "invariant:BikeHire/TypeOk"
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "name": "keeper",
+      "kind": "person",
+      "sentence": "Sets the price and cancels hires.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 4
+      }
+    },
+    {
+      "name": "hirer",
+      "kind": "person",
+      "sentence": "Hires the bikes and brings them back.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 5
+      }
+    },
+    {
+      "name": "clock",
+      "kind": "program",
+      "sentence": "Forgets the hires that ended.",
+      "place": {
+        "file": "model/tla/actors/Actors.tla",
+        "line": 6
+      }
+    }
+  ],
+  "httpContract": {
+    "routes": [
+      {
+        "method": "GET",
+        "address": "/api/hire-price",
+        "element": "variable:BikeHire/hirePrice"
+      },
+      {
+        "method": "PUT",
+        "address": "/api/hire-price",
+        "element": "action:BikeHire/ChangeHirePrice"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hire-price",
+        "query": "only=price-to-pay",
+        "element": "stateFunction:BikeHire/PriceToPay"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hires",
+        "element": "variable:BikeHire/hires",
+        "joinedElements": [
+          "stateFunction:BikeHire/HireCosts"
+        ]
+      },
+      {
+        "method": "POST",
+        "address": "/api/hires",
+        "element": "action:BikeHire/HireBike"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hires",
+        "query": "only=latest-running-hire",
+        "element": "stateFunction:BikeHire/LatestRunningHire"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hires",
+        "query": "only=running-hires",
+        "element": "stateFunction:BikeHire/RunningHires"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hires-lasting",
+        "element": "stateFunction:BikeHire/HiresLasting"
+      },
+      {
+        "method": "DELETE",
+        "address": "/api/hires/{id}",
+        "element": "action:BikeHire/CancelHire"
+      },
+      {
+        "method": "GET",
+        "address": "/api/hires/{id}",
+        "element": "variable:BikeHire/hires",
+        "joinedElements": [
+          "stateFunction:BikeHire/HireCosts"
+        ]
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/hires/{id}",
+        "element": "action:BikeHire/ExtendHire"
+      },
+      {
+        "method": "PATCH",
+        "address": "/api/hires/{id}",
+        "element": "action:BikeHire/EndHire"
+      }
+    ],
+    "elementsWithoutRoute": [
+      {
+        "element": "action:BikeHire/ForgetEndedHires",
+        "reason": "doneByProgramOnly"
+      }
+    ]
+  },
+  "processes": [
+    {
+      "part": "part:BikeHire/Hire",
+      "field": "state",
+      "statuses": [
+        "running",
+        "ended"
+      ],
+      "steps": [
+        {
+          "action": "action:BikeHire/HireBike",
+          "kind": "creates",
+          "from": [],
+          "to": [
+            "running"
+          ]
+        },
+        {
+          "action": "action:BikeHire/EndHire",
+          "kind": "moves",
+          "from": [
+            "running"
+          ],
+          "to": [
+            "ended"
+          ]
+        }
+      ]
+    }
+  ],
+  "unfollowedComparisons": [
+    {
+      "kind": "untracedSide",
+      "definition": "HiresLasting",
+      "place": {
+        "file": "model/tla/BikeHire.tla",
+        "line": 44
+      }
+    }
+  ]
+}

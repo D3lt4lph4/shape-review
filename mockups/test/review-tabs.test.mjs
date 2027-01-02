@@ -94,13 +94,12 @@ test('a finding about a class leads to the map only where there is one', () => {
   assert.deepEqual(waysOf(page), []); assert.equal(page.findings.querySelector('.fd-main'), null);
 });
 
-const nextTurn = () => new Promise((resolve) => { setTimeout(resolve, 5); });
 /** The graph with classes as if its model were written in TLA+. */
 const classesWithModelInTla = { ...withoutModel, nodes: [...withoutModel.nodes, ...toolShed.nodes], links: [...withoutModel.links, ...toolShed.links], httpContract: toolShed.httpContract };
 
 test('a stack leads to the map only where there is one', async () => {
   const waysToMap = async (graph) => {
-    const page = startReviewPage(graph); await nextTurn();
+    const page = startReviewPage(graph); await page.finishLoading();
     page.stacks.querySelector('.cs-ep').onclick(); assert.ok(page.stacks.querySelector('.cs-row'));
     return page.stacks.querySelectorAll('.cs-map').length;
   };
@@ -108,7 +107,7 @@ test('a stack leads to the map only where there is one', async () => {
 });
 
 test('an address with a tab opens it, and one of a stack on the map opens the entry points where there is no map', async () => {
-  const openedBy = async (graph, addressParameters) => { const page = startReviewPage(graph, undefined, { addressParameters }); await nextTurn(); return page.shownTab(); };
+  const openedBy = async (graph, addressParameters) => { const page = startReviewPage(graph, undefined, { addressParameters }); await page.finishLoading(); return page.shownTab(); };
   assert.equal(await openedBy(classesWithModelInTla, '?tab=md'), 'State'); assert.equal(await openedBy(classesWithModelInTla, '?tab=rules'), 'Rules');
   assert.equal(await openedBy(classesWithModelInTla, '?trace=1'), 'Entry points'); assert.equal(await openedBy(modelInToml, '?tab=md'), 'Model');
 });

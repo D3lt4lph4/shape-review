@@ -89,7 +89,7 @@ test('an actor named after its kind is said once', () => {
 
 test('what is served says who reads it and its own route, not those of the actions at the same address', () => {
   assert.deepEqual(overHttp(readingRoom, 'variable:ReadingRoom/openingHours'), ['librarian, person', 'gate, service', 'GET/api/opening-hours']);
-  assert.deepEqual(overHttp(readingRoom, 'stateFunction:ReadingRoom/LateLoans'), ['librarian, person', 'GET/api/late-loans']);
+  assert.deepEqual(overHttp(readingRoom, 'stateFunction:ReadingRoom/LateLoans'), ['librarian, person', 'GET/api/book-loans?only=late-loans']);
 });
 
 test('what is not served says nothing of HTTP', () => {

@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "repo": "shop",
   "base": null,
   "head": { "ref": "main", "commit": "0000000000000000000000000000000000000001" },

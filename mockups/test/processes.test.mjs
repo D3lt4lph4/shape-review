@@ -1,6 +1,6 @@
 // The Processes tab: the order of the statuses, the arrows, where everything stands, and what the built page draws and
 // opens: node --test mockups/test/
-// The graph of repair-desk.json is written by hand, for a model of the repairs of tools.
+// The graph of repair-desk.json is that which `shape snapshot` writes for the model of the fixture repair_desk.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -160,7 +160,7 @@ test('a tap on the name of an action opens its sheet, which leads to the contrac
   const page = openProcesses(repairDesk), [name] = buttonsNamed(page, 'StartRepair');
   name.onclick();
   assert.match(page.sheet.textContent, /^×StartRepairaction/); assert.ok(name.classNames.includes('selected'));
-  page.sheet.all('button').find((button) => button.textContent === 'POST/api/repairs').onclick();
+  page.sheet.all('button').find((button) => button.textContent === 'PATCH/api/repairs/{id}').onclick();
   assert.equal(page.shownTab(), 'Contract');
   page.sheet.all('button').find((button) => button.textContent === 'back').onclick();
   assert.equal(page.shownTab(), 'Processes'); assert.match(page.sheet.textContent, /^×StartRepairaction/);
